@@ -1,26 +1,37 @@
-//Assign a district to each establishment and 
-package Exercise; 
+package Exercise;
 
 import java.util.Objects;
 
 public class RehabilitationExercise {
+    private final String name;
     private AnatomicalDistrict anatomicalDistrict;
 
-    public RehabilitationExercise(AnatomicalDistrict anatomicalDistrict) {
+    public RehabilitationExercise(String name, AnatomicalDistrict anatomicalDistrict) {
+        Objects.requireNonNull(name, "name");
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("Exercise name must not be empty or blank");
+        }
+        this.name = name.strip();
         setAnatomicalDistrict(anatomicalDistrict);
     }
 
-    public AnatomicalDistrict getAnatomicalDistrict() { //allows you to read the anatomical district associated with the exercise.
+    public String name() {
+        return name;
+    }
+
+    public AnatomicalDistrict getAnatomicalDistrict() {
         return anatomicalDistrict;
     }
 
-    public void setAnatomicalDistrict(AnatomicalDistrict anatomicalDistrict) { //allows for the assignment or modification of the anatomical region.
-        this.anatomicalDistrict = Objects.requireNonNull(  /*This serves to check that the received value is not null.
-                                                                - If the district is valid, it is assigned.
-                                                                - If the district is null, Java throws a NullPointerException with the message "An anatomical district is required".
-                                                                This prevents the creation of an exercise without an anatomical district.*/
+    public void setAnatomicalDistrict(AnatomicalDistrict anatomicalDistrict) {
+        this.anatomicalDistrict = Objects.requireNonNull(
                 anatomicalDistrict,
                 "An anatomical district is required"
         );
+    }
+
+    @Override
+    public String toString() {
+        return name;
     }
 }
