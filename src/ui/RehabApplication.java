@@ -18,6 +18,7 @@ import javax.swing.SwingUtilities;
 public class RehabApplication {
 
     private final ExerciseCatalogController controller = new ExerciseCatalogController(new ExerciseCatalog());
+    private final ProtocolEditorController protocolController = new ProtocolEditorController();
 
     private void show() {
         // Task 8: creation form fields
@@ -75,7 +76,31 @@ public class RehabApplication {
         root.add(createButton);
         root.add(messageLabel);
 
-        JFrame frame = new JFrame("Create a catalog exercise");
+        JPanel protocolForm = new JPanel(new GridLayout(0, 2, 10, 10));
+        protocolForm.setBorder(BorderFactory.createTitledBorder("Create a therapy protocol"));
+
+        JTextField protocolNameField = new JTextField(20);
+        JLabel protocolMessageLabel = new JLabel(" ");
+        JButton createProtocolButton = new JButton("Create protocol");
+        createProtocolButton.addActionListener(event -> {
+            ProtocolEditorController.CreationResult result =
+                    protocolController.tryCreateProtocol(protocolNameField.getText());
+
+            if (result.isSuccess()) {
+                protocolMessageLabel.setText("Created: " + result.protocol().name());
+                protocolNameField.setText("");
+            } else {
+                protocolMessageLabel.setText(result.errorMessage());
+            }
+        });
+
+        protocolForm.add(new JLabel("Protocol name"));
+        protocolForm.add(protocolNameField);
+        protocolForm.add(createProtocolButton);
+        protocolForm.add(protocolMessageLabel);
+        root.add(protocolForm);
+
+        JFrame frame = new JFrame("Rehabilitation session manager");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setContentPane(root);
         frame.pack();
