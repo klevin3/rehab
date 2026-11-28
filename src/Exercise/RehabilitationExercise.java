@@ -6,6 +6,7 @@ public class RehabilitationExercise {
     private final String name;
     private AnatomicalDistrict anatomicalDistrict;
     private final ExerciseGoal goal;
+    private int maxSafeHeartRateBpm;
 
     public RehabilitationExercise(String name, AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal) {
         Objects.requireNonNull(name, "name");
@@ -15,6 +16,16 @@ public class RehabilitationExercise {
         this.name = name.strip();
         setAnatomicalDistrict(anatomicalDistrict);
         this.goal = Objects.requireNonNull(goal, "goal");
+    }
+
+    public RehabilitationExercise(
+            String name,
+            AnatomicalDistrict anatomicalDistrict,
+            ExerciseGoal goal,
+            int maxSafeHeartRateBpm
+    ) {
+        this(name, anatomicalDistrict, goal);
+        setMaxSafeHeartRateBpm(maxSafeHeartRateBpm);
     }
 
     public String name() {
@@ -36,8 +47,30 @@ public class RehabilitationExercise {
         return goal;
     }
 
+    public int getMaxSafeHeartRateBpm() {
+        return maxSafeHeartRateBpm;
+    }
+
+    public void setMaxSafeHeartRateBpm(int maxSafeHeartRateBpm) {
+        ExerciseSafetyLimits.validateMaxSafeHeartRateBpm(maxSafeHeartRateBpm);
+        this.maxSafeHeartRateBpm = maxSafeHeartRateBpm;
+    }
+
+    public String getDisplayText() {
+        if (maxSafeHeartRateBpm == 0) {
+            return name + " — maximum safe heart rate not set";
+        }
+        return name + " — maximum safe heart rate: " + maxSafeHeartRateBpm + " BPM";
+    }
+
     @Override
     public String toString() {
         return name;
     }
 }
+
+
+
+
+
+
