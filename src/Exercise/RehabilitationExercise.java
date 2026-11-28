@@ -3,6 +3,9 @@ package Exercise;
 import java.util.Objects;
 
 public class RehabilitationExercise {
+    public static final int MIN_TARGET_INTENSITY = ExerciseIntensityLimits.MIN_INTENSITY;
+    public static final int MAX_TARGET_INTENSITY = ExerciseIntensityLimits.MAX_INTENSITY;
+
     private final String name;
     private AnatomicalDistrict anatomicalDistrict;
     private final ExerciseGoal goal;
@@ -90,9 +93,3 @@ public class RehabilitationExercise {
         return name;
     }
 }
-
-
-
-
-
-

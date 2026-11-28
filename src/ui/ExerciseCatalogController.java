@@ -5,9 +5,11 @@ import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseSafetyLimits;
 import Exercise.RehabilitationExercise;
+import Organization.ExerciseCatalog;
 
-import javax.swing.JLabel;
+import java.util.Objects;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
@@ -20,6 +22,7 @@ public class ExerciseCatalogController {
     private static final String INTENSITY_ERROR_MESSAGE =
             "Enter a whole-number target intensity between 0 and 10.";
 
+    private final ExerciseCatalog catalog;
     private final JTextField maxSafeHeartRateInput = new JTextField(6);
     private final JComboBox<ExerciseGoal.Type> goalTypeInput =
             new JComboBox<>(ExerciseGoal.Type.values());
@@ -27,7 +30,19 @@ public class ExerciseCatalogController {
     private final JTextField targetIntensityInput = new JTextField(4);
 
     public ExerciseCatalogController() {
+        this(new ExerciseCatalog());
+    }
+
+    public ExerciseCatalogController(ExerciseCatalog catalog) {
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
         goalTypeInput.setSelectedItem(null);
+    }
+
+    /** Outcome of a form submission, with an error message when creation fails. */
+    public record CreationResult(RehabilitationExercise exercise, String errorMessage) {
+        public boolean isSuccess() {
+            return exercise != null;
+        }
     }
 
     /** Input component for choosing a timed or repetition-based exercise goal. */
@@ -56,23 +71,18 @@ public class ExerciseCatalogController {
         return input;
     }
 
-    /** Creates an exercise with the heart-rate limit entered in the form. */
+    /** Creates a catalog exercise using the values entered in the controller form. */
     public RehabilitationExercise createExercise(
             String name,
             AnatomicalDistrict district,
             ExerciseGoal goal
     ) {
         int targetIntensity = getEnteredTargetIntensity();
-        return new RehabilitationExercise(
-                name,
-                district,
-                goal,
-                targetIntensity,
-                getEnteredMaxSafeHeartRateBpm()
-        );
+        int maxSafeHeartRateBpm = getEnteredMaxSafeHeartRateBpm();
+        return catalog.createExercise(name, district, goal, targetIntensity, maxSafeHeartRateBpm);
     }
 
-    /** Creates an exercise from the goal type and target entered in the form. */
+    /** Creates an exercise using the goal type and target entered in the form. */
     public RehabilitationExercise createExercise(String name, AnatomicalDistrict district) {
         final ExerciseGoal goal;
         try {
@@ -85,6 +95,52 @@ public class ExerciseCatalogController {
             throw exception;
         }
         return createExercise(name, district, goal);
+    }
+
+    /** Reads and validates the UI values without displaying dialogs. */
+    public CreationResult tryCreateExercise(
+            String name,
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText
+    ) {
+        if (district == null) {
+            return failure("Select an anatomical district");
+        }
+        if (goalType == null) {
+            return failure("Select a goal type (duration or repetitions)");
+        }
+
+        final ExerciseGoal goal;
+        try {
+            goal = ExerciseGoal.fromInput(goalType, targetText);
+        } catch (IllegalArgumentException exception) {
+            return failure(exception.getMessage());
+        }
+
+        final int maxSafeHeartRateBpm;
+        try {
+            maxSafeHeartRateBpm = ExerciseSafetyLimits.parseMaxSafeHeartRateBpm(
+                    maxSafeHeartRateInput.getText());
+        } catch (IllegalArgumentException exception) {
+            return failure(exception.getMessage());
+        }
+
+        final int targetIntensity;
+        try {
+            targetIntensity = ExerciseIntensityLimits.parse(targetIntensityInput.getText());
+        } catch (IllegalArgumentException exception) {
+            return failure(exception.getMessage());
+        }
+
+        try {
+            return new CreationResult(
+                    catalog.createExercise(name, district, goal, targetIntensity, maxSafeHeartRateBpm),
+                    null
+            );
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return failure(exception.getMessage());
+        }
     }
 
     /** Loads the selected exercise's heart-rate limit into the edit form. */
@@ -113,9 +169,16 @@ public class ExerciseCatalogController {
         exercise.setTargetIntensity(getEnteredTargetIntensity());
     }
 
-    /** Text to show in the exercise catalog, including its heart-rate limit. */
     public String getExerciseDisplayText(RehabilitationExercise exercise) {
         return exercise.getDisplayText();
+    }
+
+    public void clearHeartRateInput() {
+        maxSafeHeartRateInput.setText("");
+    }
+
+    public void clearTargetIntensityInput() {
+        targetIntensityInput.setText("");
     }
 
     private int getEnteredMaxSafeHeartRateBpm() {
@@ -161,5 +224,9 @@ public class ExerciseCatalogController {
                 "Invalid heart rate",
                 JOptionPane.ERROR_MESSAGE
         );
+    }
+
+    private CreationResult failure(String message) {
+        return new CreationResult(null, message);
     }
 }
