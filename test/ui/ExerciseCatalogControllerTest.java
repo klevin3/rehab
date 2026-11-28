@@ -192,6 +192,79 @@ class ExerciseCatalogControllerTest {
     }
 
     @Test
+    void updateSavesTheFormValuesToTheExercise() {
+        RehabilitationExercise squat = controller.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        getHeartRateTextField(controller).setText("150");
+        getIntensityTextField(controller).setText("8");
+
+        var result = controller.tryUpdateExercise(
+                squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.REPETITIONS, "12");
+
+        assertTrue(result.isSuccess());
+        assertSame(squat, result.exercise());
+        assertEquals("Deep squat", squat.name());
+        assertEquals(AnatomicalDistrict.CARDIO, squat.getAnatomicalDistrict());
+        assertEquals(new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12), squat.getGoal());
+        assertEquals(8, squat.getTargetIntensity());
+        assertEquals(150, squat.getMaxSafeHeartRateBpm());
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void updateWithoutASelectedExerciseReturnsMessage() {
+        var result = controller.tryUpdateExercise(
+                null, "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60");
+
+        assertFalse(result.isSuccess());
+        assertEquals("Select an exercise to edit", result.errorMessage());
+    }
+
+    @Test
+    void updateCanKeepTheExerciseOwnName() {
+        RehabilitationExercise squat = controller.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        var result = controller.tryUpdateExercise(
+                squat, "Squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "90");
+
+        assertTrue(result.isSuccess());
+        assertEquals(90, squat.getGoal().target());
+    }
+
+    @Test
+    void updateWithInvalidValuesReturnsMessageAndChangesNothing() {
+        controller.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        RehabilitationExercise squat = controller.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        assertUpdateFails(squat, "plank", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+        assertUpdateFails(squat, "   ", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+        assertUpdateFails(squat, "Deep squat", null, ExerciseGoal.Type.DURATION, "60");
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, null, "60");
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "abc");
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "0");
+
+        getHeartRateTextField(controller).setText("221");
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+
+        getHeartRateTextField(controller).setText("130");
+        getIntensityTextField(controller).setText("11");
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+
+        assertEquals(0, controller.errorMessagesShown);
+    }
+
+    private void assertUpdateFails(RehabilitationExercise exercise, String name, AnatomicalDistrict district,
+                                   ExerciseGoal.Type goalType, String targetText) {
+        var result = controller.tryUpdateExercise(exercise, name, district, goalType, targetText);
+
+        assertFalse(result.isSuccess());
+        assertNotNull(result.errorMessage());
+        assertFalse(result.errorMessage().isBlank());
+        assertEquals("Squat", exercise.name());
+        assertEquals(AnatomicalDistrict.LOWER_LIMB, exercise.getAnatomicalDistrict());
+        assertEquals(GOAL, exercise.getGoal());
+    }
+
+    @Test
     void rowShowsAllFieldsOfAnExercise() {
         RehabilitationExercise exercise = new RehabilitationExercise(
                 "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 7, 130);

@@ -1,6 +1,7 @@
 package ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import Exercise.AnatomicalDistrict;
@@ -79,6 +80,16 @@ class ExerciseCatalogTableModelTest {
 
         assertEquals(1, notifications[0]);
         assertEquals(1, model.getRowCount());
+    }
+
+    @Test
+    void exerciseAtReturnsTheExerciseOfThatRow() {
+        var squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 130);
+        var plank = catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL, 120);
+
+        assertSame(squat, model.getExerciseAt(0));
+        assertSame(plank, model.getExerciseAt(1));
+        assertThrows(IndexOutOfBoundsException.class, () -> model.getExerciseAt(2));
     }
 
     @Test

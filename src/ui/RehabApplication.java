@@ -2,6 +2,7 @@ package ui;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
+import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 
 import java.awt.Dimension;
@@ -16,6 +17,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 
 public class RehabApplication {
@@ -45,9 +47,35 @@ public class RehabApplication {
         JScrollPane tableScrollPane = new JScrollPane(exerciseTable);
         tableScrollPane.setPreferredSize(new Dimension(520, 160));
 
+        // E1-09: selecting a row loads that exercise into the form fields
+        exerciseTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        exerciseTable.getSelectionModel().addListSelectionListener(event -> {
+            int row = exerciseTable.getSelectedRow();
+            if (event.getValueIsAdjusting() || row < 0) {
+                return;
+            }
+            RehabilitationExercise selected = tableModel.getExerciseAt(row);
+            nameField.setText(selected.name());
+            districtBox.setSelectedItem(selected.getAnatomicalDistrict());
+            goalTypeBox.setSelectedItem(selected.getGoal().type());
+            targetField.setText(Integer.toString(selected.getGoal().target()));
+            controller.loadHeartRateLimitForEdit(selected);
+            controller.loadTargetIntensityForEdit(selected);
+        });
+
         // E1-08: message shown while the catalog has no exercises
         JLabel emptyCatalogLabel = new JLabel("No exercises in the catalog");
         emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
+
+        // empties every form field, used after a successful create or save
+        Runnable clearForm = () -> {
+            nameField.setText("");
+            districtBox.setSelectedIndex(-1);
+            goalTypeBox.setSelectedIndex(-1);
+            targetField.setText("");
+            controller.clearHeartRateInput();
+            controller.clearTargetIntensityInput();
+        };
 
         // Task 8: "Create" button, calls the controller and shows its result
         JButton createButton = new JButton("Create");
@@ -60,15 +88,33 @@ public class RehabApplication {
 
             if (result.isSuccess()) {
                 messageLabel.setText("Created: " + result.exercise().name());
-                nameField.setText("");
-                districtBox.setSelectedIndex(-1);
-                goalTypeBox.setSelectedIndex(-1);
-                targetField.setText("");
-                controller.clearHeartRateInput();
-                controller.clearTargetIntensityInput();
+                clearForm.run();
                 // E1-08: show the new exercise in the table and hide the "empty" message
                 tableModel.refresh();
                 emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
+            } else {
+                messageLabel.setText(result.errorMessage());
+            }
+        });
+
+        // E1-09: "Save" button, writes the form values to the selected exercise
+        JButton saveButton = new JButton("Save");
+        saveButton.addActionListener(event -> {
+            int row = exerciseTable.getSelectedRow();
+            RehabilitationExercise selected = row < 0 ? null : tableModel.getExerciseAt(row);
+
+            ExerciseCatalogController.CreationResult result = controller.tryUpdateExercise(
+                    selected,
+                    nameField.getText(),
+                    (AnatomicalDistrict) districtBox.getSelectedItem(),
+                    (ExerciseGoal.Type) goalTypeBox.getSelectedItem(),
+                    targetField.getText());
+
+            if (result.isSuccess()) {
+                messageLabel.setText("Updated: " + result.exercise().name());
+                clearForm.run();
+                // redraw the row with the new values
+                tableModel.refresh();
             } else {
                 messageLabel.setText(result.errorMessage());
             }
@@ -90,7 +136,10 @@ public class RehabApplication {
         root.add(form);
         root.add(controller.getMaxSafeHeartRateInput());
         root.add(controller.getTargetIntensityInput());
-        root.add(createButton);
+        JPanel buttons = new JPanel();
+        buttons.add(createButton);
+        buttons.add(saveButton);
+        root.add(buttons);
         root.add(messageLabel);
         root.add(tableScrollPane);
         root.add(emptyCatalogLabel);

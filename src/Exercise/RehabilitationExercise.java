@@ -6,20 +6,16 @@ public class RehabilitationExercise {
     public static final int MIN_TARGET_INTENSITY = ExerciseIntensityLimits.MIN_INTENSITY;
     public static final int MAX_TARGET_INTENSITY = ExerciseIntensityLimits.MAX_INTENSITY;
 
-    private final String name;
+    private String name;
     private AnatomicalDistrict anatomicalDistrict;
-    private final ExerciseGoal goal;
+    private ExerciseGoal goal;
     private int targetIntensity;
     private int maxSafeHeartRateBpm;
 
     public RehabilitationExercise(String name, AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal) {
-        Objects.requireNonNull(name, "name");
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("Exercise name must not be empty or blank");
-        }
-        this.name = name.strip();
+        setName(name);
         setAnatomicalDistrict(anatomicalDistrict);
-        this.goal = Objects.requireNonNull(goal, "goal");
+        setGoal(goal);
     }
 
     public RehabilitationExercise(
@@ -48,6 +44,15 @@ public class RehabilitationExercise {
         return name;
     }
 
+    // E1-09: the name can be edited, with the same rules as at creation
+    public void setName(String name) {
+        Objects.requireNonNull(name, "name");
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("Exercise name must not be empty or blank");
+        }
+        this.name = name.strip();
+    }
+
     public AnatomicalDistrict getAnatomicalDistrict() {
         return anatomicalDistrict;
     }
@@ -61,6 +66,11 @@ public class RehabilitationExercise {
 
     public ExerciseGoal getGoal() {
         return goal;
+    }
+
+    // E1-09: the goal can be edited, with the same rules as at creation
+    public void setGoal(ExerciseGoal goal) {
+        this.goal = Objects.requireNonNull(goal, "goal");
     }
 
     public int getTargetIntensity() {
