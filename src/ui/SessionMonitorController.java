@@ -110,6 +110,19 @@ public class SessionMonitorController {
         return activeSession != null && activeSession.isRunning();
     }
 
+    /** Returns whether the protocol is tied to a session being prepared or run. */
+    public boolean isProtocolInUse(TherapyProtocol protocol) {
+        if (protocol == null) {
+            return false;
+        }
+        if (preparedSession != null && preparedSession.getPreparedProtocol() == protocol) {
+            return preparedSession != activeSession || preparedSession.isRunning();
+        }
+        return activeSession != null
+                && activeSession.getPreparedProtocol() == protocol
+                && activeSession.isRunning();
+    }
+
     /** Advances the active session's simulated patient telemetry. */
     public TelemetrySample advanceTelemetry(int deltaSeconds) {
         if (!isSessionRunning()) {

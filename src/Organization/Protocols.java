@@ -33,6 +33,10 @@ public class Protocols {
         return Collections.unmodifiableList(protocols);
     }
 
+    public boolean removeProtocol(TherapyProtocol protocol) {
+        return protocols.remove(protocol);
+    }
+
     // E1-11: the protocols that contain this exact exercise, in creation order
     public List<TherapyProtocol> findProtocolsUsing(RehabilitationExercise exercise) {
         return protocols.stream()

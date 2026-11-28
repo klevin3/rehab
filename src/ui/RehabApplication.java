@@ -320,6 +320,90 @@ public class RehabApplication {
         JPanel protocolForm = new JPanel(new GridLayout(0, 2, 10, 10));
         protocolForm.setBorder(BorderFactory.createTitledBorder("Create a therapy protocol"));
 
+        DefaultListModel<TherapyProtocol> availableProtocolsModel = new DefaultListModel<>();
+        for (TherapyProtocol protocol : protocolController.getProtocols()) {
+            availableProtocolsModel.addElement(protocol);
+        }
+        JList<TherapyProtocol> availableProtocolsList = new JList<>(availableProtocolsModel);
+        availableProtocolsList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        availableProtocolsList.setVisibleRowCount(4);
+        JScrollPane availableProtocolsScrollPane = new JScrollPane(availableProtocolsList);
+        availableProtocolsScrollPane.setPreferredSize(new Dimension(260, 90));
+        JLabel emptyProtocolsLabel = new JLabel("No therapy protocols available");
+        emptyProtocolsLabel.setVisible(availableProtocolsModel.isEmpty());
+        JLabel protocolDeletionSelectionLabel = new JLabel("No protocol selected for deletion");
+        JLabel protocolMessageLabel = new JLabel(" ");
+        JButton deleteProtocolButton = new JButton("Delete selected protocol");
+        deleteProtocolButton.setEnabled(false);
+        availableProtocolsList.addListSelectionListener(event -> {
+            if (event.getValueIsAdjusting()) {
+                return;
+            }
+            TherapyProtocol selectedProtocol = availableProtocolsList.getSelectedValue();
+            protocolController.selectProtocolForDeletion(selectedProtocol);
+            protocolDeletionSelectionLabel.setText(selectedProtocol == null
+                    ? "No protocol selected for deletion"
+                    : "Selected for deletion: " + selectedProtocol.name());
+            deleteProtocolButton.setEnabled(selectedProtocol != null);
+        });
+        Runnable refreshProtocolViews = () -> {
+            TherapyProtocol selectedForStarting =
+                    (TherapyProtocol) protocolToStartBox.getSelectedItem();
+            if (!protocolController.getProtocols().contains(selectedForStarting)) {
+                selectedForStarting = null;
+            }
+
+            availableProtocolsModel.clear();
+            for (TherapyProtocol protocol : protocolController.getProtocols()) {
+                availableProtocolsModel.addElement(protocol);
+            }
+            protocolToStartBox.removeAllItems();
+            for (TherapyProtocol protocol : protocolController.getProtocols()) {
+                protocolToStartBox.addItem(protocol);
+            }
+            if (selectedForStarting != null) {
+                protocolToStartBox.setSelectedItem(selectedForStarting);
+            }
+            availableProtocolsList.clearSelection();
+            emptyProtocolsLabel.setVisible(protocolController.getProtocols().isEmpty());
+        };
+        deleteProtocolButton.addActionListener(event -> {
+            TherapyProtocol selectedProtocol = protocolController.getSelectedProtocolForDeletion();
+            if (selectedProtocol == null) {
+                protocolMessageLabel.setText("Select a protocol before deleting it.");
+                return;
+            }
+            if (sessionMonitorController.isProtocolInUse(selectedProtocol)) {
+                protocolMessageLabel.setText(
+                        "Cannot delete a protocol with a prepared or running session.");
+                JOptionPane.showMessageDialog(
+                        null,
+                        "This protocol is being used by a prepared or running session.",
+                        "Protocol in use",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            int confirmation = JOptionPane.showConfirmDialog(
+                    null,
+                    "Are you sure you want to delete the protocol \"" + selectedProtocol.name() + "\"?",
+                    "Confirm protocol deletion",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE
+            );
+            if (confirmation == JOptionPane.YES_OPTION) {
+                if (protocolController.deleteSelectedProtocol()) {
+                    refreshProtocolViews.run();
+                    protocolMessageLabel.setText("Deleted protocol: " + selectedProtocol.name());
+                } else {
+                    protocolMessageLabel.setText("The selected protocol is no longer available.");
+                }
+            } else {
+                protocolMessageLabel.setText("Protocol deletion canceled.");
+            }
+        });
+
         JTextField protocolNameField = new JTextField(20);
         JComboBox<ClinicalProfileType> targetProfileBox = new JComboBox<>(ClinicalProfileType.values());
         targetProfileBox.setSelectedIndex(-1);
@@ -356,7 +440,6 @@ public class RehabApplication {
                 selectedProtocolLabel.setText(exception.getMessage());
             }
         });
-        JLabel protocolMessageLabel = new JLabel(" ");
         JButton createProtocolButton = new JButton("Create protocol");
         createProtocolButton.addActionListener(event -> {
             ProtocolEditorController.CreationResult result =
@@ -368,6 +451,8 @@ public class RehabApplication {
                 protocolMessageLabel.setText("Created: " + result.protocol().name());
                 protocolNameField.setText("");
                 targetProfileBox.setSelectedIndex(-1);
+                availableProtocolsModel.addElement(result.protocol());
+                emptyProtocolsLabel.setVisible(false);
                 protocolToStartBox.addItem(result.protocol());
                 protocolToStartBox.setSelectedItem(result.protocol());
             } else {
@@ -377,6 +462,14 @@ public class RehabApplication {
 
         protocolForm.add(new JLabel("Protocol name"));
         protocolForm.add(protocolNameField);
+        protocolForm.add(new JLabel("Available therapy protocols"));
+        protocolForm.add(availableProtocolsScrollPane);
+        protocolForm.add(new JLabel("Deletion selection"));
+        protocolForm.add(protocolDeletionSelectionLabel);
+        protocolForm.add(new JLabel(""));
+        protocolForm.add(deleteProtocolButton);
+        protocolForm.add(new JLabel(""));
+        protocolForm.add(emptyProtocolsLabel);
         protocolForm.add(new JLabel("Target patient profile"));
         protocolForm.add(targetProfileBox);
         protocolForm.add(new JLabel("Protocol to start"));

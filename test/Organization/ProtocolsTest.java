@@ -86,6 +86,17 @@ class ProtocolsTest {
     }
 
     @Test
+    void removesOnlyTheRequestedProtocol() {
+        TherapyProtocol first = protocols.createProtocol("Warm-up");
+        TherapyProtocol second = protocols.createProtocol("Strength");
+
+        assertTrue(protocols.removeProtocol(first));
+
+        assertEquals(java.util.List.of(second), protocols.getProtocols());
+        assertTrue(!protocols.removeProtocol(first));
+    }
+
+    @Test
     void findProtocolsUsingReturnsOnlyTheProtocolsThatContainThatExercise() {
         RehabilitationExercise squat = new RehabilitationExercise(
                 "Squat", AnatomicalDistrict.LOWER_LIMB, new ExerciseGoal(ExerciseGoal.Type.DURATION, 60));
