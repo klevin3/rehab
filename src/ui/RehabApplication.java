@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import Session.SessionContext;
 import medsim.ClinicalProfileType;
 
 import java.awt.Dimension;
@@ -20,12 +21,14 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 public class RehabApplication {
 
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final ExerciseCatalogController controller = new ExerciseCatalogController(catalog);
     private final ProtocolEditorController protocolController = new ProtocolEditorController();
+    private final SessionMonitorController sessionMonitorController = new SessionMonitorController();
 
     private void show() {
         // Task 8: creation form fields
@@ -45,23 +48,112 @@ public class RehabApplication {
         // E1-08: table listing the catalog exercises, inside a scroll pane
         ExerciseCatalogTableModel tableModel = new ExerciseCatalogTableModel(catalog, controller);
         JTable exerciseTable = new JTable(tableModel);
+        exerciseTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         JScrollPane tableScrollPane = new JScrollPane(exerciseTable);
         tableScrollPane.setPreferredSize(new Dimension(520, 160));
 
-        // E1-09: selecting a row loads that exercise into the form fields
-        exerciseTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        exerciseTable.getSelectionModel().addListSelectionListener(event -> {
-            int row = exerciseTable.getSelectedRow();
-            if (event.getValueIsAdjusting() || row < 0) {
+        JLabel selectedExerciseLabel = new JLabel("Select an exercise from the catalog to prepare it for a session.");
+        JLabel sessionPreparationLabel = new JLabel("Choose a patient profile to prepare the session.");
+        JLabel sessionStatusValue = new JLabel("Idle");
+        JLabel sessionExerciseValue = new JLabel("None");
+        JLabel sessionProfileValue = new JLabel("None");
+        JLabel telemetryStatusValue = new JLabel("Not running");
+        JPanel sessionMonitorPanel = new JPanel(new GridLayout(0, 2, 10, 5));
+        sessionMonitorPanel.setBorder(BorderFactory.createTitledBorder("Session Monitor"));
+        sessionMonitorPanel.add(new JLabel("Status"));
+        sessionMonitorPanel.add(sessionStatusValue);
+        sessionMonitorPanel.add(new JLabel("Exercise"));
+        sessionMonitorPanel.add(sessionExerciseValue);
+        sessionMonitorPanel.add(new JLabel("Patient profile"));
+        sessionMonitorPanel.add(sessionProfileValue);
+        sessionMonitorPanel.add(new JLabel("Telemetry simulation"));
+        sessionMonitorPanel.add(telemetryStatusValue);
+        JComboBox<ClinicalProfileType> patientProfileBox =
+                new JComboBox<>(ClinicalProfileType.values());
+        patientProfileBox.setSelectedIndex(-1);
+        JButton prepareSessionButton = new JButton("Prepare single-exercise session");
+        prepareSessionButton.setEnabled(false);
+        JButton startSessionButton = new JButton("Start exercise");
+        startSessionButton.setEnabled(false);
+        Timer telemetryTimer = new Timer(1000, event -> sessionMonitorController.advanceTelemetry(1));
+        prepareSessionButton.addActionListener(event -> {
+            RehabilitationExercise selectedExercise = sessionMonitorController.getSelectedExercise();
+            ClinicalProfileType profile = (ClinicalProfileType) patientProfileBox.getSelectedItem();
+            if (selectedExercise == null) {
+                sessionPreparationLabel.setText("Select an exercise from the catalog first.");
                 return;
             }
-            RehabilitationExercise selected = tableModel.getExerciseAt(row);
-            nameField.setText(selected.name());
-            districtBox.setSelectedItem(selected.getAnatomicalDistrict());
-            goalTypeBox.setSelectedItem(selected.getGoal().type());
-            targetField.setText(Integer.toString(selected.getGoal().target()));
-            controller.loadHeartRateLimitForEdit(selected);
-            controller.loadTargetIntensityForEdit(selected);
+            if (profile == null) {
+                sessionPreparationLabel.setText("Select a patient profile first.");
+                return;
+            }
+
+            SessionContext session = sessionMonitorController.prepareSession(profile, System.nanoTime());
+            sessionPreparationLabel.setText("Session prepared. Press Start exercise when ready.");
+            sessionStatusValue.setText("Prepared");
+            sessionExerciseValue.setText(session.getPreparedExercise().name());
+            sessionProfileValue.setText(session.getProfileType().toString());
+            telemetryStatusValue.setText("Waiting for session start");
+            prepareSessionButton.setEnabled(false);
+            startSessionButton.setEnabled(true);
+        });
+
+        startSessionButton.addActionListener(event -> {
+            try {
+                SessionContext session = sessionMonitorController.startSession();
+                sessionPreparationLabel.setText("Exercise started.");
+                sessionStatusValue.setText("In progress");
+                sessionExerciseValue.setText(session.getActiveExercise().name());
+                sessionProfileValue.setText(session.getProfileType().toString());
+                telemetryStatusValue.setText("Running");
+                telemetryTimer.start();
+                startSessionButton.setEnabled(false);
+                exerciseTable.setEnabled(false);
+                patientProfileBox.setEnabled(false);
+            } catch (IllegalStateException exception) {
+                sessionPreparationLabel.setText(exception.getMessage());
+            }
+        });
+
+        exerciseTable.getSelectionModel().addListSelectionListener(event -> {
+            if (event.getValueIsAdjusting()) {
+                return;
+            }
+            int selectedViewRow = exerciseTable.getSelectedRow();
+            if (selectedViewRow < 0) {
+                sessionMonitorController.clearSelectedExercise();
+                selectedExerciseLabel.setText("Select an exercise from the catalog to prepare it for a session.");
+                sessionPreparationLabel.setText("Choose an exercise and patient profile to prepare the session.");
+                prepareSessionButton.setEnabled(false);
+                startSessionButton.setEnabled(false);
+                if (!sessionMonitorController.isSessionRunning()) {
+                    sessionStatusValue.setText("Idle");
+                    sessionExerciseValue.setText("None");
+                    sessionProfileValue.setText("None");
+                    telemetryStatusValue.setText("Not running");
+                }
+                return;
+            }
+
+            int selectedModelRow = exerciseTable.convertRowIndexToModel(selectedViewRow);
+            RehabilitationExercise selectedExercise = tableModel.getExerciseAt(selectedModelRow);
+            sessionMonitorController.selectExercise(selectedExercise);
+            nameField.setText(selectedExercise.name());
+            districtBox.setSelectedItem(selectedExercise.getAnatomicalDistrict());
+            goalTypeBox.setSelectedItem(selectedExercise.getGoal().type());
+            targetField.setText(Integer.toString(selectedExercise.getGoal().target()));
+            controller.loadHeartRateLimitForEdit(selectedExercise);
+            controller.loadTargetIntensityForEdit(selectedExercise);
+            selectedExerciseLabel.setText("Selected for session: " + selectedExercise.name());
+            if (!sessionMonitorController.isSessionRunning()) {
+                sessionPreparationLabel.setText("Choose a patient profile to prepare the session.");
+                sessionStatusValue.setText("Not started");
+                sessionExerciseValue.setText(selectedExercise.name());
+                sessionProfileValue.setText("None");
+                telemetryStatusValue.setText("Not running");
+                prepareSessionButton.setEnabled(true);
+                startSessionButton.setEnabled(false);
+            }
         });
 
         // E1-08: message shown while the catalog has no exercises
@@ -144,6 +236,13 @@ public class RehabApplication {
         root.add(messageLabel);
         root.add(tableScrollPane);
         root.add(emptyCatalogLabel);
+        root.add(selectedExerciseLabel);
+        root.add(new JLabel("Patient profile for the session"));
+        root.add(patientProfileBox);
+        root.add(prepareSessionButton);
+        root.add(startSessionButton);
+        root.add(sessionPreparationLabel);
+        root.add(sessionMonitorPanel);
 
         JPanel protocolForm = new JPanel(new GridLayout(0, 2, 10, 10));
         protocolForm.setBorder(BorderFactory.createTitledBorder("Create a therapy protocol"));
