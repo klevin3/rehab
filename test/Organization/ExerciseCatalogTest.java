@@ -1,0 +1,112 @@
+package Organization;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import Exercise.AnatomicalDistrict;
+import Exercise.ExerciseGoal;
+import Exercise.RehabilitationExercise;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * E1-07 - Create a catalog exercise.
+ */
+class ExerciseCatalogTest {
+
+    private static final ExerciseGoal GOAL = new ExerciseGoal(ExerciseGoal.Type.DURATION, 60);
+
+    private ExerciseCatalog catalog;
+
+    @BeforeEach
+    void setUp() {
+        catalog = new ExerciseCatalog();
+    }
+
+    @Test
+    void newCatalogIsEmpty() {
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void createdExerciseIsAddedAndReturned() {
+        RehabilitationExercise created = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        assertEquals(1, catalog.getExercises().size());
+        assertSame(created, catalog.getExercises().get(0));
+        assertEquals("Squat", created.name());
+        assertEquals(AnatomicalDistrict.LOWER_LIMB, created.getAnatomicalDistrict());
+        assertEquals(GOAL, created.getGoal());
+    }
+
+    @Test
+    void exercisesKeepInsertionOrder() {
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        catalog.createExercise("Bicep curl", AnatomicalDistrict.UPPER_LIMB, GOAL);
+
+        assertEquals("Squat", catalog.getExercises().get(0).name());
+        assertEquals("Plank", catalog.getExercises().get(1).name());
+        assertEquals("Bicep curl", catalog.getExercises().get(2).name());
+    }
+
+    @Test
+    void blankNameIsRejectedAndCatalogUnchanged() {
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("   ", AnatomicalDistrict.CORE, GOAL));
+
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void nullFieldsAreRejectedAndCatalogUnchanged() {
+        assertThrows(NullPointerException.class,
+                () -> catalog.createExercise(null, AnatomicalDistrict.CORE, GOAL));
+        assertThrows(NullPointerException.class,
+                () -> catalog.createExercise("Plank", null, GOAL));
+        assertThrows(NullPointerException.class,
+                () -> catalog.createExercise("Plank", AnatomicalDistrict.CORE, null));
+
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void invalidGoalIsRejectedAndCatalogUnchanged() {
+        assertThrows(IllegalArgumentException.class, () -> catalog.createExercise(
+                "Plank", AnatomicalDistrict.CORE, new ExerciseGoal(ExerciseGoal.Type.DURATION, 0)));
+
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void duplicateNameIsRejectedAndCatalogUnchanged() {
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL));
+
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void duplicateNameIgnoresCaseAndSurroundingWhitespace() {
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("SQUAT", AnatomicalDistrict.LOWER_LIMB, GOAL));
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("  squat  ", AnatomicalDistrict.LOWER_LIMB, GOAL));
+
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void returnedListCannotBeModified() {
+        RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        assertThrows(UnsupportedOperationException.class, () -> catalog.getExercises().add(exercise));
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+}
