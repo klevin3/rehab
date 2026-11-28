@@ -8,7 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
+import Organization.TherapyProtocol;
 import medsim.ClinicalProfileType;
+import medsim.PatientTelemetrySimulator;
+import medsim.TelemetrySample;
 import org.junit.jupiter.api.Test;
 
 class SessionMonitorControllerTest {
@@ -64,6 +67,85 @@ class SessionMonitorControllerTest {
         var sample = controller.advanceTelemetry(1);
         assertEquals(1, sample.getElapsedSeconds());
         assertSame(sample, controller.getActiveSession().getLatestSample());
+    }
+
+    @Test
+    void rejectsProtocolsWithoutExercisesOrAssignedProfile() {
+        var controller = new SessionMonitorController();
+        var protocol = new TherapyProtocol("Empty protocol");
+        controller.selectProtocol(protocol);
+
+        assertTrue(!controller.canStartSelectedProtocol());
+        assertThrows(IllegalStateException.class, () -> controller.prepareProtocolSession(12L));
+
+        protocol.setTargetProfile(ClinicalProfileType.ATHLETIC);
+        assertTrue(!controller.canStartSelectedProtocol());
+        assertThrows(IllegalStateException.class, () -> controller.prepareProtocolSession(12L));
+    }
+
+    @Test
+    void preparesAndStartsProtocolWithItsProfileAndFirstExercise() {
+        var controller = new SessionMonitorController();
+        var first = exercise("Squat", 6);
+        var second = exercise("Step-up", 4);
+        var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.CARDIAC_REHAB);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        controller.selectProtocol(protocol);
+
+        assertTrue(controller.canStartSelectedProtocol());
+        var prepared = controller.prepareProtocolSession(42L);
+        assertSame(protocol, prepared.getPreparedProtocol());
+        assertEquals(ClinicalProfileType.CARDIAC_REHAB, prepared.getProfileType());
+        assertEquals(java.util.List.of(first, second), prepared.getPreparedExercises());
+        assertTrue(!prepared.isRunning());
+
+        var running = controller.startSession();
+        assertSame(prepared, running);
+        assertSame(first, running.getActiveExercise());
+        assertTrue(controller.isSessionRunning());
+    }
+
+    @Test
+    void protocolTelemetryUsesItsProfileAndActiveExerciseIntensity() {
+        var controller = new SessionMonitorController();
+        var first = exercise("Squat", 6);
+        var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.CARDIAC_REHAB);
+        protocol.addExercise(first);
+        controller.selectProtocol(protocol);
+        controller.prepareProtocolSession(42L);
+        controller.startSession();
+
+        var expectedSimulator = new PatientTelemetrySimulator(ClinicalProfileType.CARDIAC_REHAB, 42L);
+        var expected = expectedSimulator.step(3, 6, false);
+        var actual = controller.advanceTelemetry(3);
+        assertSampleEquals(expected, actual);
+    }
+
+    @Test
+    void cannotPrepareAnotherProtocolSessionWhileOneIsRunning() {
+        var controller = new SessionMonitorController();
+        var firstProtocol = protocolWithExercise("First", exercise("Squat", 6));
+        controller.selectProtocol(firstProtocol);
+        controller.prepareProtocolSession(1L);
+        controller.startSession();
+
+        controller.selectProtocol(protocolWithExercise("Second", exercise("Step-up", 4)));
+        assertThrows(IllegalStateException.class, () -> controller.prepareProtocolSession(2L));
+    }
+
+    private static TherapyProtocol protocolWithExercise(String name, RehabilitationExercise exercise) {
+        var protocol = new TherapyProtocol(name, ClinicalProfileType.ATHLETIC);
+        protocol.addExercise(exercise);
+        return protocol;
+    }
+
+    private static void assertSampleEquals(TelemetrySample expected, TelemetrySample actual) {
+        assertEquals(expected.getElapsedSeconds(), actual.getElapsedSeconds());
+        assertEquals(expected.getHeartRateBpm(), actual.getHeartRateBpm());
+        assertEquals(expected.getSpo2Percentage(), actual.getSpo2Percentage());
+        assertEquals(expected.getFatigueIndex(), actual.getFatigueIndex());
+        assertEquals(expected.getPainScore(), actual.getPainScore());
     }
 
     private static RehabilitationExercise exercise(String name, int intensity) {

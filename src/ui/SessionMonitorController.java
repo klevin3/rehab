@@ -1,6 +1,7 @@
 package ui;
 
 import Exercise.RehabilitationExercise;
+import Organization.TherapyProtocol;
 import Session.SessionContext;
 import java.util.Objects;
 import medsim.ClinicalProfileType;
@@ -8,6 +9,7 @@ import medsim.TelemetrySample;
 
 public class SessionMonitorController {
     private RehabilitationExercise selectedExercise;
+    private TherapyProtocol selectedProtocol;
     private SessionContext preparedSession;
     private SessionContext activeSession;
 
@@ -19,6 +21,51 @@ public class SessionMonitorController {
 
     public RehabilitationExercise getSelectedExercise() {
         return selectedExercise;
+    }
+
+    public void selectProtocol(TherapyProtocol protocol) {
+        selectedProtocol = Objects.requireNonNull(protocol, "protocol");
+        if (!isSessionRunning()) {
+            preparedSession = null;
+        }
+    }
+
+    public TherapyProtocol getSelectedProtocol() {
+        return selectedProtocol;
+    }
+
+    public void clearSelectedProtocol() {
+        selectedProtocol = null;
+    }
+
+    public String getSelectedProtocolStartError() {
+        if (selectedProtocol == null) {
+            return "Select a protocol first";
+        }
+        if (selectedProtocol.getTargetProfile() == null) {
+            return "Assign a target patient profile to the protocol first";
+        }
+        if (!selectedProtocol.hasExercises()) {
+            return "Add at least one exercise to the protocol before starting it";
+        }
+        return null;
+    }
+
+    public boolean canStartSelectedProtocol() {
+        return getSelectedProtocolStartError() == null;
+    }
+
+    /** Prepares a session from the selected protocol and its assigned patient profile. */
+    public SessionContext prepareProtocolSession(long seed) {
+        if (isSessionRunning()) {
+            throw new IllegalStateException("A session is already running");
+        }
+        String error = getSelectedProtocolStartError();
+        if (error != null) {
+            throw new IllegalStateException(error);
+        }
+        preparedSession = new SessionContext(selectedProtocol, seed);
+        return preparedSession;
     }
 
     public void clearSelectedExercise() {
@@ -68,6 +115,6 @@ public class SessionMonitorController {
         if (!isSessionRunning()) {
             throw new IllegalStateException("Start a session before advancing telemetry");
         }
-        return activeSession.tick(deltaSeconds, activeSession.getActiveExercise());
+        return activeSession.tick(deltaSeconds);
     }
 }
