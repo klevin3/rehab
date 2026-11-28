@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
 
+import java.awt.Dimension;
 import java.awt.GridLayout;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -12,15 +13,18 @@ import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
 public class RehabApplication {
 
-    private final ExerciseCatalogController controller = new ExerciseCatalogController(new ExerciseCatalog());
+    private final ExerciseCatalog catalog = new ExerciseCatalog();
+    private final ExerciseCatalogController controller = new ExerciseCatalogController(catalog);
 
     private void show() {
-        // Task 8: creation form fields
+        // creation form fields
         JTextField nameField = new JTextField(20);
 
         JComboBox<AnatomicalDistrict> districtBox = new JComboBox<>(AnatomicalDistrict.values());
@@ -31,10 +35,20 @@ public class RehabApplication {
 
         JTextField targetField = new JTextField(20);
 
-        // Task 8: feedback shown to the user after each creation attempt
+        // feedback shown to the user after each creation attempt
         JLabel messageLabel = new JLabel(" ");
 
-        // Task 8: "Create" button, calls the controller and shows its result
+        // table listing the catalog exercises, inside a scroll pane
+        ExerciseCatalogTableModel tableModel = new ExerciseCatalogTableModel(catalog, controller);
+        JTable exerciseTable = new JTable(tableModel);
+        JScrollPane tableScrollPane = new JScrollPane(exerciseTable);
+        tableScrollPane.setPreferredSize(new Dimension(520, 160));
+
+        // message shown while the catalog has no exercises
+        JLabel emptyCatalogLabel = new JLabel("No exercises in the catalog");
+        emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
+
+        // "Create" button, calls the controller and shows its result
         JButton createButton = new JButton("Create");
         createButton.addActionListener(event -> {
             ExerciseCatalogController.CreationResult result = controller.tryCreateExercise(
@@ -50,6 +64,9 @@ public class RehabApplication {
                 goalTypeBox.setSelectedIndex(-1);
                 targetField.setText("");
                 controller.clearHeartRateInput();
+                // Task 6: show the new exercise in the table and hide the "empty" message
+                tableModel.refresh();
+                emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
             } else {
                 messageLabel.setText(result.errorMessage());
             }
@@ -72,6 +89,8 @@ public class RehabApplication {
         root.add(controller.getMaxSafeHeartRateInput());
         root.add(createButton);
         root.add(messageLabel);
+        root.add(tableScrollPane);
+        root.add(emptyCatalogLabel);
 
         JFrame frame = new JFrame("Create a catalog exercise");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

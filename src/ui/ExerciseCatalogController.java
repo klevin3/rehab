@@ -110,6 +110,35 @@ public class ExerciseCatalogController {
         return exercise.getDisplayText();
     }
 
+    // Task 3: cell values of one catalog row: name, district, goal, intensity, max heart rate
+    public String[] getExerciseRow(RehabilitationExercise exercise) {
+        return new String[] {
+                exercise.name(),
+                formatDistrict(exercise.getAnatomicalDistrict()),
+                formatGoal(exercise.getGoal()),
+                Integer.toString(exercise.getTargetIntensity()),
+                formatHeartRate(exercise.getMaxSafeHeartRateBpm())
+        };
+    }
+
+    // LOWER_LIMB -> "Lower limb"
+    private static String formatDistrict(AnatomicalDistrict district) {
+        String text = district.name().replace('_', ' ').toLowerCase();
+        return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+    }
+
+    // 60 s for a duration, 12 reps for repetitions
+    private static String formatGoal(ExerciseGoal goal) {
+        return goal.type() == ExerciseGoal.Type.DURATION
+                ? goal.target() + " s"
+                : goal.target() + " reps";
+    }
+
+    // 0 means the limit has not been set
+    private static String formatHeartRate(int heartRateBpm) {
+        return heartRateBpm == 0 ? "not set" : heartRateBpm + " BPM";
+    }
+
     /** Clears the heart-rate field after an exercise has been created. */
     public void clearHeartRateInput() {
         maxSafeHeartRateInput.setText("");

@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -175,6 +176,54 @@ class ExerciseCatalogControllerTest {
 
         assertEquals(0, catalogController.errorMessagesShown);
         assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void rowShowsAllFieldsOfAnExercise() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 130);
+        exercise.setTargetIntensity(7);
+
+        assertArrayEquals(
+                new String[] {"Squat", "Lower limb", "60 s", "7", "130 BPM"},
+                catalogController.getExerciseRow(exercise));
+    }
+
+    @Test
+    void rowShowsRepetitionsGoal() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Plank", AnatomicalDistrict.CORE, new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12), 120);
+
+        assertEquals("12 reps", catalogController.getExerciseRow(exercise)[2]);
+    }
+
+    @Test
+    void rowShowsNotSetWhenHeartRateIsMissing() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.CORE, GOAL);
+
+        assertEquals("not set", catalogController.getExerciseRow(exercise)[4]);
+    }
+
+    @Test
+    void rowShowsIntensityAsNumberEvenWhenZero() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.CORE, GOAL, 120);
+
+        assertEquals("0", catalogController.getExerciseRow(exercise)[3]);
+    }
+
+    @Test
+    void rowFormatsEveryDistrict() {
+        assertEquals("Upper limb", districtCell(AnatomicalDistrict.UPPER_LIMB));
+        assertEquals("Lower limb", districtCell(AnatomicalDistrict.LOWER_LIMB));
+        assertEquals("Core", districtCell(AnatomicalDistrict.CORE));
+        assertEquals("Cardio", districtCell(AnatomicalDistrict.CARDIO));
+    }
+
+    private String districtCell(AnatomicalDistrict district) {
+        return catalogController.getExerciseRow(
+                new RehabilitationExercise("Exercise", district, GOAL, 120))[1];
     }
 
     private void assertFailure(ExerciseCatalogController.CreationResult result) {
