@@ -8,7 +8,7 @@ import javax.swing.table.AbstractTableModel;
 
 public class ExerciseCatalogTableModel extends AbstractTableModel {
 
-    // Task 4: table columns, in display order
+    // table columns, in display order
     private static final String[] COLUMN_NAMES = {
             "Name", "District", "Goal", "Intensity", "Max heart rate"
     };
@@ -21,7 +21,7 @@ public class ExerciseCatalogTableModel extends AbstractTableModel {
         this.controller = Objects.requireNonNull(controller, "controller");
     }
 
-    // Task 4: one row per catalog exercise, in insertion order
+    //  one row per catalog exercise, in insertion order
     @Override
     public int getRowCount() {
         return catalog.getExercises().size();
@@ -37,15 +37,19 @@ public class ExerciseCatalogTableModel extends AbstractTableModel {
         return COLUMN_NAMES[column];
     }
 
-    // Task 6: tell the table the catalog changed, so it redraws its rows
+    // tell the table the catalog changed, so it redraws its rows
     public void refresh() {
         fireTableDataChanged();
     }
 
-    // Task 4: cell text, formatted by the controller
+    // the exercise shown in a table row
+    public RehabilitationExercise getExerciseAt(int row) {
+        return catalog.getExercises().get(row);
+    }
+
+    // cell text, formatted by the controller
     @Override
     public Object getValueAt(int row, int column) {
-        RehabilitationExercise exercise = catalog.getExercises().get(row);
-        return controller.getExerciseRow(exercise)[column];
+        return controller.getExerciseRow(getExerciseAt(row))[column];
     }
 }

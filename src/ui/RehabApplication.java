@@ -15,11 +15,11 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.ListSelectionModel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
@@ -126,16 +126,24 @@ public class RehabApplication {
                 sessionPreparationLabel.setText("Choose an exercise and patient profile to prepare the session.");
                 prepareSessionButton.setEnabled(false);
                 startSessionButton.setEnabled(false);
-                sessionStatusValue.setText("Idle");
-                sessionExerciseValue.setText("None");
-                sessionProfileValue.setText("None");
-                telemetryStatusValue.setText("Not running");
+                if (!sessionMonitorController.isSessionRunning()) {
+                    sessionStatusValue.setText("Idle");
+                    sessionExerciseValue.setText("None");
+                    sessionProfileValue.setText("None");
+                    telemetryStatusValue.setText("Not running");
+                }
                 return;
             }
 
             int selectedModelRow = exerciseTable.convertRowIndexToModel(selectedViewRow);
-            var selectedExercise = catalog.getExercises().get(selectedModelRow);
+            RehabilitationExercise selectedExercise = tableModel.getExerciseAt(selectedModelRow);
             sessionMonitorController.selectExercise(selectedExercise);
+            nameField.setText(selectedExercise.name());
+            districtBox.setSelectedItem(selectedExercise.getAnatomicalDistrict());
+            goalTypeBox.setSelectedItem(selectedExercise.getGoal().type());
+            targetField.setText(Integer.toString(selectedExercise.getGoal().target()));
+            controller.loadHeartRateLimitForEdit(selectedExercise);
+            controller.loadTargetIntensityForEdit(selectedExercise);
             selectedExerciseLabel.setText("Selected for session: " + selectedExercise.name());
             if (!sessionMonitorController.isSessionRunning()) {
                 sessionPreparationLabel.setText("Choose a patient profile to prepare the session.");
@@ -152,6 +160,16 @@ public class RehabApplication {
         JLabel emptyCatalogLabel = new JLabel("No exercises in the catalog");
         emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
 
+        // empties every form field, used after a successful create or save
+        Runnable clearForm = () -> {
+            nameField.setText("");
+            districtBox.setSelectedIndex(-1);
+            goalTypeBox.setSelectedIndex(-1);
+            targetField.setText("");
+            controller.clearHeartRateInput();
+            controller.clearTargetIntensityInput();
+        };
+
         // Task 8: "Create" button, calls the controller and shows its result
         JButton createButton = new JButton("Create");
         createButton.addActionListener(event -> {
@@ -163,15 +181,33 @@ public class RehabApplication {
 
             if (result.isSuccess()) {
                 messageLabel.setText("Created: " + result.exercise().name());
-                nameField.setText("");
-                districtBox.setSelectedIndex(-1);
-                goalTypeBox.setSelectedIndex(-1);
-                targetField.setText("");
-                controller.clearHeartRateInput();
-                controller.clearTargetIntensityInput();
+                clearForm.run();
                 // E1-08: show the new exercise in the table and hide the "empty" message
                 tableModel.refresh();
                 emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
+            } else {
+                messageLabel.setText(result.errorMessage());
+            }
+        });
+
+        // E1-09: "Save" button, writes the form values to the selected exercise
+        JButton saveButton = new JButton("Save");
+        saveButton.addActionListener(event -> {
+            int row = exerciseTable.getSelectedRow();
+            RehabilitationExercise selected = row < 0 ? null : tableModel.getExerciseAt(row);
+
+            ExerciseCatalogController.CreationResult result = controller.tryUpdateExercise(
+                    selected,
+                    nameField.getText(),
+                    (AnatomicalDistrict) districtBox.getSelectedItem(),
+                    (ExerciseGoal.Type) goalTypeBox.getSelectedItem(),
+                    targetField.getText());
+
+            if (result.isSuccess()) {
+                messageLabel.setText("Updated: " + result.exercise().name());
+                clearForm.run();
+                // redraw the row with the new values
+                tableModel.refresh();
             } else {
                 messageLabel.setText(result.errorMessage());
             }
@@ -193,7 +229,10 @@ public class RehabApplication {
         root.add(form);
         root.add(controller.getMaxSafeHeartRateInput());
         root.add(controller.getTargetIntensityInput());
-        root.add(createButton);
+        JPanel buttons = new JPanel();
+        buttons.add(createButton);
+        buttons.add(saveButton);
+        root.add(buttons);
         root.add(messageLabel);
         root.add(tableScrollPane);
         root.add(emptyCatalogLabel);
@@ -209,15 +248,20 @@ public class RehabApplication {
         protocolForm.setBorder(BorderFactory.createTitledBorder("Create a therapy protocol"));
 
         JTextField protocolNameField = new JTextField(20);
+        JComboBox<ClinicalProfileType> targetProfileBox = new JComboBox<>(ClinicalProfileType.values());
+        targetProfileBox.setSelectedIndex(-1);
         JLabel protocolMessageLabel = new JLabel(" ");
         JButton createProtocolButton = new JButton("Create protocol");
         createProtocolButton.addActionListener(event -> {
             ProtocolEditorController.CreationResult result =
-                    protocolController.tryCreateProtocol(protocolNameField.getText());
+                    protocolController.tryCreateProtocol(
+                            protocolNameField.getText(),
+                            (ClinicalProfileType) targetProfileBox.getSelectedItem());
 
             if (result.isSuccess()) {
                 protocolMessageLabel.setText("Created: " + result.protocol().name());
                 protocolNameField.setText("");
+                targetProfileBox.setSelectedIndex(-1);
             } else {
                 protocolMessageLabel.setText(result.errorMessage());
             }
@@ -225,6 +269,8 @@ public class RehabApplication {
 
         protocolForm.add(new JLabel("Protocol name"));
         protocolForm.add(protocolNameField);
+        protocolForm.add(new JLabel("Target patient profile"));
+        protocolForm.add(targetProfileBox);
         protocolForm.add(createProtocolButton);
         protocolForm.add(protocolMessageLabel);
         root.add(protocolForm);

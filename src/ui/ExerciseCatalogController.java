@@ -104,43 +104,60 @@ public class ExerciseCatalogController {
             ExerciseGoal.Type goalType,
             String targetText
     ) {
-        if (district == null) {
-            return failure("Select an anatomical district");
-        }
-        if (goalType == null) {
-            return failure("Select a goal type (duration or repetitions)");
-        }
-
-        final ExerciseGoal goal;
         try {
-            goal = ExerciseGoal.fromInput(goalType, targetText);
-        } catch (IllegalArgumentException exception) {
-            return failure(exception.getMessage());
-        }
-
-        final int maxSafeHeartRateBpm;
-        try {
-            maxSafeHeartRateBpm = ExerciseSafetyLimits.parseMaxSafeHeartRateBpm(
-                    maxSafeHeartRateInput.getText());
-        } catch (IllegalArgumentException exception) {
-            return failure(exception.getMessage());
-        }
-
-        final int targetIntensity;
-        try {
-            targetIntensity = ExerciseIntensityLimits.parse(targetIntensityInput.getText());
-        } catch (IllegalArgumentException exception) {
-            return failure(exception.getMessage());
-        }
-
-        try {
+            FormValues values = readFormValues(district, goalType, targetText);
             return new CreationResult(
-                    catalog.createExercise(name, district, goal, targetIntensity, maxSafeHeartRateBpm),
+                    catalog.createExercise(
+                            name, district, values.goal(), values.targetIntensity(), values.maxSafeHeartRateBpm()),
                     null
             );
         } catch (IllegalArgumentException | NullPointerException exception) {
             return failure(exception.getMessage());
         }
+    }
+
+    /**
+     * Saves the form values to an existing catalog exercise, without displaying dialogs.
+     * On any error the exercise is left unchanged and the result carries the message.
+     */
+    public CreationResult tryUpdateExercise(
+            RehabilitationExercise exercise,
+            String name,
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText
+    ) {
+        if (exercise == null) {
+            return failure("Select an exercise to edit");
+        }
+        try {
+            FormValues values = readFormValues(district, goalType, targetText);
+            return new CreationResult(
+                    catalog.updateExercise(
+                            exercise, name, district, values.goal(),
+                            values.targetIntensity(), values.maxSafeHeartRateBpm()),
+                    null
+            );
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return failure(exception.getMessage());
+        }
+    }
+
+    private record FormValues(ExerciseGoal goal, int targetIntensity, int maxSafeHeartRateBpm) {
+    }
+
+    /** Reads the form values shared by create and edit; the exception message is meant for the user. */
+    private FormValues readFormValues(AnatomicalDistrict district, ExerciseGoal.Type goalType, String targetText) {
+        if (district == null) {
+            throw new IllegalArgumentException("Select an anatomical district");
+        }
+        if (goalType == null) {
+            throw new IllegalArgumentException("Select a goal type (duration or repetitions)");
+        }
+        ExerciseGoal goal = ExerciseGoal.fromInput(goalType, targetText);
+        int maxSafeHeartRateBpm = ExerciseSafetyLimits.parseMaxSafeHeartRateBpm(maxSafeHeartRateInput.getText());
+        int targetIntensity = ExerciseIntensityLimits.parse(targetIntensityInput.getText());
+        return new FormValues(goal, targetIntensity, maxSafeHeartRateBpm);
     }
 
     /** Loads the selected exercise's heart-rate limit into the edit form. */
