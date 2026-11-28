@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
 
+import java.awt.Dimension;
 import java.awt.GridLayout;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -12,12 +13,15 @@ import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
 public class RehabApplication {
 
-    private final ExerciseCatalogController controller = new ExerciseCatalogController(new ExerciseCatalog());
+    private final ExerciseCatalog catalog = new ExerciseCatalog();
+    private final ExerciseCatalogController controller = new ExerciseCatalogController(catalog);
     private final ProtocolEditorController protocolController = new ProtocolEditorController();
 
     private void show() {
@@ -34,6 +38,16 @@ public class RehabApplication {
 
         // Task 8: feedback shown to the user after each creation attempt
         JLabel messageLabel = new JLabel(" ");
+
+        // E1-08: table listing the catalog exercises, inside a scroll pane
+        ExerciseCatalogTableModel tableModel = new ExerciseCatalogTableModel(catalog, controller);
+        JTable exerciseTable = new JTable(tableModel);
+        JScrollPane tableScrollPane = new JScrollPane(exerciseTable);
+        tableScrollPane.setPreferredSize(new Dimension(520, 160));
+
+        // E1-08: message shown while the catalog has no exercises
+        JLabel emptyCatalogLabel = new JLabel("No exercises in the catalog");
+        emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
 
         // Task 8: "Create" button, calls the controller and shows its result
         JButton createButton = new JButton("Create");
@@ -52,6 +66,9 @@ public class RehabApplication {
                 targetField.setText("");
                 controller.clearHeartRateInput();
                 controller.clearTargetIntensityInput();
+                // E1-08: show the new exercise in the table and hide the "empty" message
+                tableModel.refresh();
+                emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
             } else {
                 messageLabel.setText(result.errorMessage());
             }
@@ -75,6 +92,8 @@ public class RehabApplication {
         root.add(controller.getTargetIntensityInput());
         root.add(createButton);
         root.add(messageLabel);
+        root.add(tableScrollPane);
+        root.add(emptyCatalogLabel);
 
         JPanel protocolForm = new JPanel(new GridLayout(0, 2, 10, 10));
         protocolForm.setBorder(BorderFactory.createTitledBorder("Create a therapy protocol"));
