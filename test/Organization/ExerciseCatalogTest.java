@@ -103,6 +103,32 @@ class ExerciseCatalogTest {
     }
 
     @Test
+    void exerciseCanBeCreatedWithMaxSafeHeartRate() {
+        RehabilitationExercise created = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 130);
+
+        assertEquals(130, created.getMaxSafeHeartRateBpm());
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void invalidHeartRateIsRejectedAndCatalogUnchanged() {
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 221));
+
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void duplicateNameIsRejectedAlsoWithHeartRate() {
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 130);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("squat", AnatomicalDistrict.CORE, GOAL, 120));
+
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
     void returnedListCannotBeModified() {
         RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
 

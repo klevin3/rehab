@@ -16,7 +16,16 @@ public class ExerciseCatalog {
     // Task 4: create an exercise and add it to the catalog
     public RehabilitationExercise createExercise(String name, AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal) {
         // The constructor validates the fields and throws if any is null or invalid
-        RehabilitationExercise exercise = new RehabilitationExercise(name, anatomicalDistrict, goal);
+        return addToCatalog(new RehabilitationExercise(name, anatomicalDistrict, goal));
+    }
+
+    // Task 4: same as above, also recording the maximum safe heart rate
+    public RehabilitationExercise createExercise(String name, AnatomicalDistrict anatomicalDistrict,
+                                                 ExerciseGoal goal, int maxSafeHeartRateBpm) {
+        return addToCatalog(new RehabilitationExercise(name, anatomicalDistrict, goal, maxSafeHeartRateBpm));
+    }
+
+    private RehabilitationExercise addToCatalog(RehabilitationExercise exercise) {
         // Task 5: reject a name already in the catalog (case-insensitive)
         if (containsName(exercise.name())) {
             throw new IllegalArgumentException("An exercise named \"" + exercise.name() + "\" already exists");

@@ -3,78 +3,85 @@ package ui;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
-import javafx.application.Application;
-import javafx.geometry.Insets;
-import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
-import javafx.scene.control.Label;
-import javafx.scene.control.TextField;
-import javafx.scene.layout.GridPane;
-import javafx.scene.layout.VBox;
-import javafx.stage.Stage;
 
-public class RehabApplication extends Application {
+import java.awt.GridLayout;
+import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+
+public class RehabApplication {
 
     private final ExerciseCatalogController controller = new ExerciseCatalogController(new ExerciseCatalog());
 
-    @Override
-    public void start(Stage stage) {
+    private void show() {
         // Task 8: creation form fields
-        TextField nameField = new TextField();
-        nameField.setPromptText("Exercise name");
+        JTextField nameField = new JTextField(20);
 
-        ComboBox<AnatomicalDistrict> districtBox = new ComboBox<>();
-        districtBox.getItems().addAll(AnatomicalDistrict.values());
-        districtBox.setPromptText("Select a district");
+        JComboBox<AnatomicalDistrict> districtBox = new JComboBox<>(AnatomicalDistrict.values());
+        districtBox.setSelectedIndex(-1);
 
-        ComboBox<ExerciseGoal.Type> goalTypeBox = new ComboBox<>();
-        goalTypeBox.getItems().addAll(ExerciseGoal.Type.values());
-        goalTypeBox.setPromptText("Select a goal type");
+        JComboBox<ExerciseGoal.Type> goalTypeBox = new JComboBox<>(ExerciseGoal.Type.values());
+        goalTypeBox.setSelectedIndex(-1);
 
-        TextField targetField = new TextField();
-        targetField.setPromptText("Seconds or repetitions");
+        JTextField targetField = new JTextField(20);
 
         // Task 8: feedback shown to the user after each creation attempt
-        Label messageLabel = new Label();
+        JLabel messageLabel = new JLabel(" ");
 
         // Task 8: "Create" button, calls the controller and shows its result
-        Button createButton = new Button("Create");
-        createButton.setOnAction(event -> {
-            ExerciseCatalogController.CreationResult result = controller.createExercise(
+        JButton createButton = new JButton("Create");
+        createButton.addActionListener(event -> {
+            ExerciseCatalogController.CreationResult result = controller.tryCreateExercise(
                     nameField.getText(),
-                    districtBox.getValue(),
-                    goalTypeBox.getValue(),
+                    (AnatomicalDistrict) districtBox.getSelectedItem(),
+                    (ExerciseGoal.Type) goalTypeBox.getSelectedItem(),
                     targetField.getText());
 
             if (result.isSuccess()) {
                 messageLabel.setText("Created: " + result.exercise().name());
-                nameField.clear();
-                districtBox.setValue(null);
-                goalTypeBox.setValue(null);
-                targetField.clear();
+                nameField.setText("");
+                districtBox.setSelectedIndex(-1);
+                goalTypeBox.setSelectedIndex(-1);
+                targetField.setText("");
+                controller.clearHeartRateInput();
             } else {
                 messageLabel.setText(result.errorMessage());
             }
         });
 
-        GridPane form = new GridPane();
-        form.setHgap(10);
-        form.setVgap(10);
-        form.addRow(0, new Label("Name"), nameField);
-        form.addRow(1, new Label("District"), districtBox);
-        form.addRow(2, new Label("Goal type"), goalTypeBox);
-        form.addRow(3, new Label("Target"), targetField);
+        JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
+        form.add(new JLabel("Name"));
+        form.add(nameField);
+        form.add(new JLabel("District"));
+        form.add(districtBox);
+        form.add(new JLabel("Goal type"));
+        form.add(goalTypeBox);
+        form.add(new JLabel("Target (seconds or repetitions)"));
+        form.add(targetField);
 
-        VBox root = new VBox(15, form, createButton, messageLabel);
-        root.setPadding(new Insets(20));
+        JPanel root = new JPanel();
+        root.setLayout(new BoxLayout(root, BoxLayout.Y_AXIS));
+        root.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        root.add(form);
+        root.add(controller.getMaxSafeHeartRateInput());
+        root.add(createButton);
+        root.add(messageLabel);
 
-        stage.setTitle("Create a catalog exercise");
-        stage.setScene(new Scene(root, 380, 280));
-        stage.show();
+        JFrame frame = new JFrame("Create a catalog exercise");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setContentPane(root);
+        frame.pack();
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
     }
 
     public static void main(String[] args) {
-        launch(args);
+        SwingUtilities.invokeLater(() -> new RehabApplication().show());
     }
 }
