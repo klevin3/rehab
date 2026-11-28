@@ -517,9 +517,32 @@ public class RehabApplication {
             }
         });
 
+        // E1-12: removes the exercise selected in the protocol list; the catalog is not changed
+        JButton removeExerciseFromProtocolButton = new JButton("Remove selected from protocol");
+        removeExerciseFromProtocolButton.addActionListener(event -> {
+            TherapyProtocol sourceProtocol = (TherapyProtocol) protocolToStartBox.getSelectedItem();
+
+            ProtocolEditorController.RemoveExerciseResult removeResult =
+                    protocolController.tryRemoveExerciseFromProtocol(
+                            sourceProtocol, protocolExercisesList.getSelectedIndex());
+
+            if (removeResult.isSuccess()) {
+                protocolMessageLabel.setText(
+                        "Removed " + removeResult.exercise().name() + " from " + sourceProtocol.name());
+                refreshProtocolExercises.run();
+                // the protocol may no longer be ready to start, so refresh its start state
+                onProtocolSelected.run();
+            } else {
+                protocolMessageLabel.setText(removeResult.errorMessage());
+            }
+        });
+
         JPanel protocolExercisesPanel = new JPanel(new BorderLayout());
         protocolExercisesPanel.setBorder(BorderFactory.createTitledBorder("Exercises in the selected protocol"));
-        protocolExercisesPanel.add(addExerciseToProtocolButton, BorderLayout.NORTH);
+        JPanel protocolExerciseButtons = new JPanel();
+        protocolExerciseButtons.add(addExerciseToProtocolButton);
+        protocolExerciseButtons.add(removeExerciseFromProtocolButton);
+        protocolExercisesPanel.add(protocolExerciseButtons, BorderLayout.NORTH);
         protocolExercisesPanel.add(protocolExercisesScrollPane, BorderLayout.CENTER);
         root.add(protocolExercisesPanel);
 
