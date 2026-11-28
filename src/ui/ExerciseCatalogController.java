@@ -143,6 +143,22 @@ public class ExerciseCatalogController {
         }
     }
 
+    /**
+     * Deletes the given exercise from the catalog, without displaying dialogs.
+     * On success the result carries the deleted exercise; otherwise it carries the message.
+     */
+    public CreationResult tryDeleteExercise(RehabilitationExercise exercise) {
+        if (exercise == null) {
+            return failure("Select an exercise to delete");
+        }
+        try {
+            catalog.deleteExercise(exercise);
+            return new CreationResult(exercise, null);
+        } catch (IllegalArgumentException exception) {
+            return failure(exception.getMessage());
+        }
+    }
+
     private record FormValues(ExerciseGoal goal, int targetIntensity, int maxSafeHeartRateBpm) {
     }
 

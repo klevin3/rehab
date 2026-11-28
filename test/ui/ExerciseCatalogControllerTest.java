@@ -265,6 +265,54 @@ class ExerciseCatalogControllerTest {
     }
 
     @Test
+    void deleteRemovesTheExerciseFromTheCatalog() {
+        controller.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        RehabilitationExercise squat = controller.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var result = controller.tryDeleteExercise(squat);
+
+        assertTrue(result.isSuccess());
+        assertSame(squat, result.exercise());
+        assertEquals(1, catalog.getExercises().size());
+        assertEquals("Plank", catalog.getExercises().get(0).name());
+    }
+
+    @Test
+    void deleteWithoutASelectedExerciseReturnsMessage() {
+        controller.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var result = controller.tryDeleteExercise(null);
+
+        assertFalse(result.isSuccess());
+        assertEquals("Select an exercise to delete", result.errorMessage());
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void deleteOfAnExerciseOutsideTheCatalogReturnsMessage() {
+        controller.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        RehabilitationExercise outsider = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        var result = controller.tryDeleteExercise(outsider);
+
+        assertFalse(result.isSuccess());
+        assertFalse(result.errorMessage().isBlank());
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void deletingTheSameExerciseTwiceReturnsMessage() {
+        RehabilitationExercise squat = controller.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        controller.tryDeleteExercise(squat);
+
+        var result = controller.tryDeleteExercise(squat);
+
+        assertFalse(result.isSuccess());
+        assertFalse(result.errorMessage().isBlank());
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
     void rowShowsAllFieldsOfAnExercise() {
         RehabilitationExercise exercise = new RehabilitationExercise(
                 "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 7, 130);

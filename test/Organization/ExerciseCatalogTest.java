@@ -199,6 +199,58 @@ class ExerciseCatalogTest {
     }
 
     @Test
+    void deleteRemovesOnlyThatExerciseAndKeepsTheOrderOfTheOthers() {
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        RehabilitationExercise plank = catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        RehabilitationExercise curl = catalog.createExercise("Curl", AnatomicalDistrict.UPPER_LIMB, GOAL);
+
+        catalog.deleteExercise(plank);
+
+        assertEquals(2, catalog.getExercises().size());
+        assertSame(squat, catalog.getExercises().get(0));
+        assertSame(curl, catalog.getExercises().get(1));
+    }
+
+    @Test
+    void deleteCanEmptyTheCatalog() {
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        catalog.deleteExercise(squat);
+
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void deletedNameCanBeUsedAgain() {
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+        catalog.deleteExercise(squat);
+
+        RehabilitationExercise again = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        assertSame(again, catalog.getExercises().get(0));
+    }
+
+    @Test
+    void deleteRejectsAnExerciseThatIsNotInTheCatalog() {
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+        RehabilitationExercise sameNameOutsider = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        assertThrows(IllegalArgumentException.class, () -> catalog.deleteExercise(sameNameOutsider));
+        assertThrows(NullPointerException.class, () -> catalog.deleteExercise(null));
+
+        assertEquals(1, catalog.getExercises().size());
+        assertSame(squat, catalog.getExercises().get(0));
+    }
+
+    @Test
+    void deletingTwiceIsRejected() {
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+        catalog.deleteExercise(squat);
+
+        assertThrows(IllegalArgumentException.class, () -> catalog.deleteExercise(squat));
+    }
+
+    @Test
     void returnedListCannotBeModified() {
         RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
 
