@@ -137,6 +137,77 @@ class ProtocolEditorControllerTest {
     }
 
     @Test
+    void exerciseIsRemovedFromTheProtocolButStaysInTheCatalog() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up");
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        RehabilitationExercise plank = catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        controller.tryAddExerciseToProtocol(protocol, squat);
+        controller.tryAddExerciseToProtocol(protocol, plank);
+
+        var result = controller.tryRemoveExerciseFromProtocol(protocol, 0);
+
+        assertTrue(result.isSuccess());
+        assertSame(squat, result.exercise());
+        assertEquals(1, protocol.getExercises().size());
+        assertSame(plank, protocol.getExercises().get(0));
+        assertEquals(2, catalog.getExercises().size());
+    }
+
+    @Test
+    void removingOneOccurrenceKeepsTheOtherOne() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up");
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        controller.tryAddExerciseToProtocol(protocol, squat);
+        controller.tryAddExerciseToProtocol(protocol, squat);
+
+        controller.tryRemoveExerciseFromProtocol(protocol, 1);
+
+        assertEquals(1, protocol.getExercises().size());
+        assertSame(squat, protocol.getExercises().get(0));
+    }
+
+    @Test
+    void removeWithoutProtocolOrExerciseReturnsAnError() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up");
+        controller.tryAddExerciseToProtocol(
+                protocol, catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL));
+
+        var noProtocol = controller.tryRemoveExerciseFromProtocol(null, 0);
+        var noSelection = controller.tryRemoveExerciseFromProtocol(protocol, -1);
+        var outOfRange = controller.tryRemoveExerciseFromProtocol(protocol, 5);
+
+        assertFalse(noProtocol.isSuccess());
+        assertEquals("Select a protocol", noProtocol.errorMessage());
+        assertFalse(noSelection.isSuccess());
+        assertEquals("Select an exercise to remove", noSelection.errorMessage());
+        assertFalse(outOfRange.isSuccess());
+        assertEquals("Select an exercise to remove", outOfRange.errorMessage());
+        assertEquals(1, protocol.getExercises().size());
+    }
+
+    @Test
+    void removeFromAProtocolOutsideTheListIsRejected() {
+        ProtocolEditorController controller = new ProtocolEditorController(new Protocols(), new ExerciseCatalog());
+        TherapyProtocol outsider = new TherapyProtocol("Not created through the controller");
+        outsider.addExercise(new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL));
+
+        var result = controller.tryRemoveExerciseFromProtocol(outsider, 0);
+
+        assertFalse(result.isSuccess());
+        assertEquals("The protocol does not exist", result.errorMessage());
+        assertEquals(1, outsider.getExercises().size());
+    }
+
+    @Test
     void missingTargetProfileReturnsAnErrorWithoutStoringProtocol() {
         Protocols protocols = new Protocols();
         ProtocolEditorController controller = new ProtocolEditorController(protocols);

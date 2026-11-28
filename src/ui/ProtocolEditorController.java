@@ -87,6 +87,32 @@ public class ProtocolEditorController {
         return new AddExerciseResult(null, message);
     }
 
+    /** Outcome of removing an exercise from a protocol, with an error message when it fails. */
+    public record RemoveExerciseResult(RehabilitationExercise exercise, String errorMessage) {
+        public boolean isSuccess() {
+            return exercise != null;
+        }
+    }
+
+    // E1-12: remove the exercise at the given position of a protocol; the catalog is not changed
+    public RemoveExerciseResult tryRemoveExerciseFromProtocol(TherapyProtocol protocol, int exerciseIndex) {
+        if (protocol == null) {
+            return removeFailure("Select a protocol");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return removeFailure("The protocol does not exist");
+        }
+        if (exerciseIndex < 0 || exerciseIndex >= protocol.getExercises().size()) {
+            return removeFailure("Select an exercise to remove");
+        }
+
+        return new RemoveExerciseResult(protocol.removeExerciseAt(exerciseIndex), null);
+    }
+
+    private RemoveExerciseResult removeFailure(String message) {
+        return new RemoveExerciseResult(null, message);
+    }
+
     private CreationResult failure(String message) {
         return new CreationResult(null, message);
     }

@@ -5,6 +5,7 @@ import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
+import Organization.TherapyProtocol;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -309,6 +310,24 @@ class ExerciseCatalogControllerTest {
         assertNull(sharedController.getDeleteBlockedReason(null));
         assertTrue(sharedController.tryDeleteExercise(plank).isSuccess());
         assertEquals(1, sharedCatalog.getExercises().size());
+    }
+
+    @Test
+    void exerciseBecomesDeletableAfterItIsRemovedFromEveryProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog sharedCatalog = new ExerciseCatalog();
+        ExerciseCatalogController sharedController = new ExerciseCatalogController(sharedCatalog, protocols);
+        RehabilitationExercise squat = sharedCatalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        TherapyProtocol warmUp = protocols.createProtocol("Warm-up");
+        warmUp.addExercise(squat);
+        warmUp.addExercise(squat);
+
+        warmUp.removeExerciseAt(0);
+        assertFalse(sharedController.tryDeleteExercise(squat).isSuccess());
+
+        warmUp.removeExerciseAt(0);
+        assertTrue(sharedController.tryDeleteExercise(squat).isSuccess());
+        assertTrue(sharedCatalog.getExercises().isEmpty());
     }
 
     @Test

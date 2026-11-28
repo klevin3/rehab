@@ -43,6 +43,15 @@ public class TherapyProtocol {
         exercises.add(Objects.requireNonNull(exercise, "exercise"));
     }
 
+    // E1-12: remove the exercise at this position; the same exercise may appear several times,
+    // so it is identified by position. The catalog is not touched.
+    public RehabilitationExercise removeExerciseAt(int index) {
+        if (index < 0 || index >= exercises.size()) {
+            throw new IndexOutOfBoundsException("No exercise at position " + index);
+        }
+        return exercises.remove(index);
+    }
+
     public List<RehabilitationExercise> getExercises() {
         return Collections.unmodifiableList(exercises);
     }
