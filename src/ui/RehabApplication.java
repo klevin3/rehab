@@ -50,6 +50,7 @@ public class RehabApplication {
                 goalTypeBox.setSelectedIndex(-1);
                 targetField.setText("");
                 controller.clearHeartRateInput();
+                controller.clearTargetIntensityInput();
             } else {
                 messageLabel.setText(result.errorMessage());
             }
@@ -70,6 +71,7 @@ public class RehabApplication {
         root.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
         root.add(form);
         root.add(controller.getMaxSafeHeartRateInput());
+        root.add(controller.getTargetIntensityInput());
         root.add(createButton);
         root.add(messageLabel);
 
