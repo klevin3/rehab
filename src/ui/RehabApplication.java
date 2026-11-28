@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import Organization.TherapyProtocol;
 import Session.SessionContext;
 import medsim.ClinicalProfileType;
 
@@ -55,6 +56,7 @@ public class RehabApplication {
         JLabel selectedExerciseLabel = new JLabel("Select an exercise from the catalog to prepare it for a session.");
         JLabel sessionPreparationLabel = new JLabel("Choose a patient profile to prepare the session.");
         JLabel sessionStatusValue = new JLabel("Idle");
+        JLabel sessionProtocolValue = new JLabel("None");
         JLabel sessionExerciseValue = new JLabel("None");
         JLabel sessionProfileValue = new JLabel("None");
         JLabel telemetryStatusValue = new JLabel("Not running");
@@ -62,6 +64,8 @@ public class RehabApplication {
         sessionMonitorPanel.setBorder(BorderFactory.createTitledBorder("Session Monitor"));
         sessionMonitorPanel.add(new JLabel("Status"));
         sessionMonitorPanel.add(sessionStatusValue);
+        sessionMonitorPanel.add(new JLabel("Protocol"));
+        sessionMonitorPanel.add(sessionProtocolValue);
         sessionMonitorPanel.add(new JLabel("Exercise"));
         sessionMonitorPanel.add(sessionExerciseValue);
         sessionMonitorPanel.add(new JLabel("Patient profile"));
@@ -76,6 +80,13 @@ public class RehabApplication {
         JButton startSessionButton = new JButton("Start exercise");
         startSessionButton.setEnabled(false);
         Timer telemetryTimer = new Timer(1000, event -> sessionMonitorController.advanceTelemetry(1));
+        JComboBox<TherapyProtocol> protocolToStartBox = new JComboBox<>();
+        for (TherapyProtocol protocol : protocolController.getProtocols()) {
+            protocolToStartBox.addItem(protocol);
+        }
+        JLabel selectedProtocolLabel = new JLabel("No protocol selected");
+        JButton prepareProtocolSessionButton = new JButton("Prepare protocol session");
+        prepareProtocolSessionButton.setEnabled(false);
         prepareSessionButton.addActionListener(event -> {
             RehabilitationExercise selectedExercise = sessionMonitorController.getSelectedExercise();
             ClinicalProfileType profile = (ClinicalProfileType) patientProfileBox.getSelectedItem();
@@ -91,6 +102,7 @@ public class RehabApplication {
             SessionContext session = sessionMonitorController.prepareSession(profile, System.nanoTime());
             sessionPreparationLabel.setText("Session prepared. Press Start exercise when ready.");
             sessionStatusValue.setText("Prepared");
+            sessionProtocolValue.setText("None");
             sessionExerciseValue.setText(session.getPreparedExercise().name());
             sessionProfileValue.setText(session.getProfileType().toString());
             telemetryStatusValue.setText("Waiting for session start");
@@ -106,6 +118,18 @@ public class RehabApplication {
                 sessionExerciseValue.setText(session.getActiveExercise().name());
                 sessionProfileValue.setText(session.getProfileType().toString());
                 telemetryStatusValue.setText("Running");
+                TherapyProtocol activeProtocol = session.getPreparedProtocol();
+                if (activeProtocol != null) {
+                    sessionStatusValue.setText("Protocol in progress");
+                    sessionProtocolValue.setText(activeProtocol.name());
+                    sessionPreparationLabel.setText(
+                            "Started protocol " + activeProtocol.name()
+                                    + "; current exercise: " + session.getActiveExercise().name());
+                    protocolToStartBox.setEnabled(false);
+                    prepareProtocolSessionButton.setEnabled(false);
+                } else {
+                    sessionProtocolValue.setText("None");
+                }
                 telemetryTimer.start();
                 startSessionButton.setEnabled(false);
                 exerciseTable.setEnabled(false);
@@ -128,6 +152,7 @@ public class RehabApplication {
                 startSessionButton.setEnabled(false);
                 if (!sessionMonitorController.isSessionRunning()) {
                     sessionStatusValue.setText("Idle");
+                    sessionProtocolValue.setText("None");
                     sessionExerciseValue.setText("None");
                     sessionProfileValue.setText("None");
                     telemetryStatusValue.setText("Not running");
@@ -148,6 +173,7 @@ public class RehabApplication {
             if (!sessionMonitorController.isSessionRunning()) {
                 sessionPreparationLabel.setText("Choose a patient profile to prepare the session.");
                 sessionStatusValue.setText("Not started");
+                sessionProtocolValue.setText("None");
                 sessionExerciseValue.setText(selectedExercise.name());
                 sessionProfileValue.setText("None");
                 telemetryStatusValue.setText("Not running");
@@ -250,6 +276,37 @@ public class RehabApplication {
         JTextField protocolNameField = new JTextField(20);
         JComboBox<ClinicalProfileType> targetProfileBox = new JComboBox<>(ClinicalProfileType.values());
         targetProfileBox.setSelectedIndex(-1);
+        protocolToStartBox.addActionListener(event -> {
+            TherapyProtocol selectedProtocol = (TherapyProtocol) protocolToStartBox.getSelectedItem();
+            if (selectedProtocol == null) {
+                sessionMonitorController.clearSelectedProtocol();
+                selectedProtocolLabel.setText("No protocol selected");
+                prepareProtocolSessionButton.setEnabled(false);
+            } else {
+                sessionMonitorController.selectProtocol(selectedProtocol);
+                String startError = sessionMonitorController.getSelectedProtocolStartError();
+                selectedProtocolLabel.setText(startError == null
+                        ? "Selected protocol: " + selectedProtocol.name() + " — ready to start"
+                        : selectedProtocol.name() + " cannot start: " + startError);
+                prepareProtocolSessionButton.setEnabled(sessionMonitorController.canStartSelectedProtocol());
+            }
+            startSessionButton.setEnabled(false);
+        });
+        prepareProtocolSessionButton.addActionListener(event -> {
+            try {
+                SessionContext session = sessionMonitorController.prepareProtocolSession(System.nanoTime());
+                sessionPreparationLabel.setText("Protocol session prepared. Press Start when ready.");
+                sessionStatusValue.setText("Protocol prepared");
+                sessionProtocolValue.setText(session.getPreparedProtocol().name());
+                sessionExerciseValue.setText("Ready (" + session.getPreparedExercises().size() + " exercises)");
+                sessionProfileValue.setText(session.getProfileType().toString());
+                telemetryStatusValue.setText("Waiting for session start");
+                prepareProtocolSessionButton.setEnabled(false);
+                startSessionButton.setEnabled(true);
+            } catch (IllegalStateException exception) {
+                selectedProtocolLabel.setText(exception.getMessage());
+            }
+        });
         JLabel protocolMessageLabel = new JLabel(" ");
         JButton createProtocolButton = new JButton("Create protocol");
         createProtocolButton.addActionListener(event -> {
@@ -262,6 +319,8 @@ public class RehabApplication {
                 protocolMessageLabel.setText("Created: " + result.protocol().name());
                 protocolNameField.setText("");
                 targetProfileBox.setSelectedIndex(-1);
+                protocolToStartBox.addItem(result.protocol());
+                protocolToStartBox.setSelectedItem(result.protocol());
             } else {
                 protocolMessageLabel.setText(result.errorMessage());
             }
@@ -271,6 +330,11 @@ public class RehabApplication {
         protocolForm.add(protocolNameField);
         protocolForm.add(new JLabel("Target patient profile"));
         protocolForm.add(targetProfileBox);
+        protocolForm.add(new JLabel("Protocol to start"));
+        protocolForm.add(protocolToStartBox);
+        protocolForm.add(new JLabel(""));
+        protocolForm.add(selectedProtocolLabel);
+        protocolForm.add(prepareProtocolSessionButton);
         protocolForm.add(createProtocolButton);
         protocolForm.add(protocolMessageLabel);
         root.add(protocolForm);

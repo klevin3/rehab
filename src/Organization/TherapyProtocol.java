@@ -1,13 +1,18 @@
 package Organization;
 
+import Exercise.RehabilitationExercise;
 import medsim.ClinicalProfileType;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /** A named therapy protocol. */
 public class TherapyProtocol {
     private final String name;
     private ClinicalProfileType targetProfile;
+    private final List<RehabilitationExercise> exercises = new ArrayList<>();
 
     public TherapyProtocol(String name) {
         Objects.requireNonNull(name, "name");
@@ -32,5 +37,22 @@ public class TherapyProtocol {
 
     public void setTargetProfile(ClinicalProfileType targetProfile) {
         this.targetProfile = Objects.requireNonNull(targetProfile, "targetProfile");
+    }
+
+    public void addExercise(RehabilitationExercise exercise) {
+        exercises.add(Objects.requireNonNull(exercise, "exercise"));
+    }
+
+    public List<RehabilitationExercise> getExercises() {
+        return Collections.unmodifiableList(exercises);
+    }
+
+    public boolean hasExercises() {
+        return !exercises.isEmpty();
+    }
+
+    @Override
+    public String toString() {
+        return name;
     }
 }

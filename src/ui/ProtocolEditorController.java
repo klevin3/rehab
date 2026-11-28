@@ -4,6 +4,7 @@ import Organization.Protocols;
 import Organization.TherapyProtocol;
 import medsim.ClinicalProfileType;
 
+import java.util.List;
 import java.util.Objects;
 
 public class ProtocolEditorController {
@@ -15,6 +16,10 @@ public class ProtocolEditorController {
 
     public ProtocolEditorController(Protocols protocols) {
         this.protocols = Objects.requireNonNull(protocols, "protocols");
+    }
+
+    public List<TherapyProtocol> getProtocols() {
+        return protocols.getProtocols();
     }
 
     public record CreationResult(TherapyProtocol protocol, String errorMessage) {
