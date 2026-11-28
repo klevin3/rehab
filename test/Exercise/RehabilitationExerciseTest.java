@@ -75,6 +75,45 @@ class RehabilitationExerciseTest {
     }
 
     @Test
+    void nameCanBeEditedAndIsStripped() {
+        RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
+
+        exercise.setName("  Deep squat  ");
+
+        assertEquals("Deep squat", exercise.name());
+    }
+
+    @Test
+    void invalidNameEditIsRejectedAndKeepsTheOldName() {
+        RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
+
+        assertThrows(NullPointerException.class, () -> exercise.setName(null));
+        assertThrows(IllegalArgumentException.class, () -> exercise.setName(""));
+        assertThrows(IllegalArgumentException.class, () -> exercise.setName("   "));
+
+        assertEquals("Squat", exercise.name());
+    }
+
+    @Test
+    void goalCanBeEdited() {
+        RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
+        ExerciseGoal repetitions = new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12);
+
+        exercise.setGoal(repetitions);
+
+        assertEquals(repetitions, exercise.getGoal());
+    }
+
+    @Test
+    void nullGoalEditIsRejectedAndKeepsTheOldGoal() {
+        RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
+
+        assertThrows(NullPointerException.class, () -> exercise.setGoal(null));
+
+        assertEquals(TIMED_GOAL, exercise.getGoal());
+    }
+
+    @Test
     void storesAndReturnsTargetIntensity() {
         RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
 

@@ -129,6 +129,76 @@ class ExerciseCatalogTest {
     }
 
     @Test
+    void updateChangesEveryFieldAndKeepsPosition() {
+        catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL, 3, 120);
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 5, 130);
+        ExerciseGoal newGoal = new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12);
+
+        catalog.updateExercise(squat, "Deep squat", AnatomicalDistrict.CARDIO, newGoal, 8, 150);
+
+        assertSame(squat, catalog.getExercises().get(1));
+        assertEquals("Deep squat", squat.name());
+        assertEquals(AnatomicalDistrict.CARDIO, squat.getAnatomicalDistrict());
+        assertEquals(newGoal, squat.getGoal());
+        assertEquals(8, squat.getTargetIntensity());
+        assertEquals(150, squat.getMaxSafeHeartRateBpm());
+    }
+
+    @Test
+    void updateCanKeepTheSameNameOrChangeItsCase() {
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 5, 130);
+
+        catalog.updateExercise(squat, "Squat", AnatomicalDistrict.CORE, GOAL, 6, 130);
+        assertEquals(6, squat.getTargetIntensity());
+
+        catalog.updateExercise(squat, "SQUAT", AnatomicalDistrict.CORE, GOAL, 6, 130);
+        assertEquals("SQUAT", squat.name());
+    }
+
+    @Test
+    void updateRejectsNameOfAnotherExerciseAndChangesNothing() {
+        catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL, 3, 120);
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 5, 130);
+
+        assertThrows(IllegalArgumentException.class, () -> catalog.updateExercise(
+                squat, "plank", AnatomicalDistrict.CARDIO, GOAL, 9, 200));
+
+        assertEquals("Squat", squat.name());
+        assertEquals(AnatomicalDistrict.LOWER_LIMB, squat.getAnatomicalDistrict());
+        assertEquals(5, squat.getTargetIntensity());
+        assertEquals(130, squat.getMaxSafeHeartRateBpm());
+    }
+
+    @Test
+    void updateWithAnInvalidValueChangesNothing() {
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 5, 130);
+
+        assertThrows(IllegalArgumentException.class, () -> catalog.updateExercise(
+                squat, "Deep squat", AnatomicalDistrict.CARDIO, GOAL, 11, 130));
+        assertThrows(IllegalArgumentException.class, () -> catalog.updateExercise(
+                squat, "   ", AnatomicalDistrict.CARDIO, GOAL, 5, 130));
+        assertThrows(IllegalArgumentException.class, () -> catalog.updateExercise(
+                squat, "Deep squat", AnatomicalDistrict.CARDIO, GOAL, 5, 221));
+        assertThrows(NullPointerException.class, () -> catalog.updateExercise(
+                squat, "Deep squat", null, GOAL, 5, 130));
+
+        assertEquals("Squat", squat.name());
+        assertEquals(AnatomicalDistrict.LOWER_LIMB, squat.getAnatomicalDistrict());
+        assertEquals(5, squat.getTargetIntensity());
+        assertEquals(130, squat.getMaxSafeHeartRateBpm());
+    }
+
+    @Test
+    void updateRejectsAnExerciseThatIsNotInTheCatalog() {
+        RehabilitationExercise outsider = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        assertThrows(IllegalArgumentException.class, () -> catalog.updateExercise(
+                outsider, "Squat", AnatomicalDistrict.CORE, GOAL, 5, 130));
+        assertThrows(NullPointerException.class, () -> catalog.updateExercise(
+                null, "Squat", AnatomicalDistrict.CORE, GOAL, 5, 130));
+    }
+
+    @Test
     void returnedListCannotBeModified() {
         RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
 
