@@ -3,6 +3,7 @@ package ui;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
+import medsim.ClinicalProfileType;
 
 import java.awt.GridLayout;
 import javax.swing.BorderFactory;
@@ -78,15 +79,20 @@ public class RehabApplication {
         protocolForm.setBorder(BorderFactory.createTitledBorder("Create a therapy protocol"));
 
         JTextField protocolNameField = new JTextField(20);
+        JComboBox<ClinicalProfileType> targetProfileBox = new JComboBox<>(ClinicalProfileType.values());
+        targetProfileBox.setSelectedIndex(-1);
         JLabel protocolMessageLabel = new JLabel(" ");
         JButton createProtocolButton = new JButton("Create protocol");
         createProtocolButton.addActionListener(event -> {
             ProtocolEditorController.CreationResult result =
-                    protocolController.tryCreateProtocol(protocolNameField.getText());
+                    protocolController.tryCreateProtocol(
+                            protocolNameField.getText(),
+                            (ClinicalProfileType) targetProfileBox.getSelectedItem());
 
             if (result.isSuccess()) {
                 protocolMessageLabel.setText("Created: " + result.protocol().name());
                 protocolNameField.setText("");
+                targetProfileBox.setSelectedIndex(-1);
             } else {
                 protocolMessageLabel.setText(result.errorMessage());
             }
@@ -94,6 +100,8 @@ public class RehabApplication {
 
         protocolForm.add(new JLabel("Protocol name"));
         protocolForm.add(protocolNameField);
+        protocolForm.add(new JLabel("Target patient profile"));
+        protocolForm.add(targetProfileBox);
         protocolForm.add(createProtocolButton);
         protocolForm.add(protocolMessageLabel);
         root.add(protocolForm);

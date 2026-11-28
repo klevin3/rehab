@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +29,22 @@ class ProtocolsTest {
         assertEquals("Knee recovery", created.name());
         assertEquals(1, protocols.getProtocols().size());
         assertSame(created, protocols.getProtocols().get(0));
+    }
+
+    @Test
+    void createdProtocolStoresTheSelectedTargetProfile() {
+        TherapyProtocol created = protocols.createProtocol("Cardiac rehab", ClinicalProfileType.CARDIAC_REHAB);
+
+        assertSame(ClinicalProfileType.CARDIAC_REHAB, created.getTargetProfile());
+        assertSame(created, protocols.getProtocols().get(0));
+    }
+
+    @Test
+    void nullTargetProfileIsRejectedWithoutChangingCollection() {
+        assertThrows(NullPointerException.class,
+                () -> protocols.createProtocol("Unassigned", null));
+
+        assertTrue(protocols.getProtocols().isEmpty());
     }
 
     @Test

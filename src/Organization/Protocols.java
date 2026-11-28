@@ -1,5 +1,7 @@
 package Organization;
 
+import medsim.ClinicalProfileType;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -8,7 +10,14 @@ public class Protocols {
     private final List<TherapyProtocol> protocols = new ArrayList<>();
 
     public TherapyProtocol createProtocol(String name) {
-        TherapyProtocol protocol = new TherapyProtocol(name);
+        return addProtocol(new TherapyProtocol(name));
+    }
+
+    public TherapyProtocol createProtocol(String name, ClinicalProfileType targetProfile) {
+        return addProtocol(new TherapyProtocol(name, targetProfile));
+    }
+
+    private TherapyProtocol addProtocol(TherapyProtocol protocol) {
         if (containsName(protocol.name())) {
             throw new IllegalArgumentException(
                     "A therapy protocol named \"" + protocol.name() + "\" already exists"
