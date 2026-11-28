@@ -9,6 +9,7 @@ import java.util.Objects;
 
 public class ProtocolEditorController {
     private final Protocols protocols;
+    private TherapyProtocol selectedProtocolForDeletion;
 
     public ProtocolEditorController() {
         this(new Protocols());
@@ -20,6 +21,28 @@ public class ProtocolEditorController {
 
     public List<TherapyProtocol> getProtocols() {
         return protocols.getProtocols();
+    }
+
+    public void selectProtocolForDeletion(TherapyProtocol protocol) {
+        if (protocol != null && !protocols.getProtocols().contains(protocol)) {
+            throw new IllegalArgumentException("The selected protocol is not available");
+        }
+        selectedProtocolForDeletion = protocol;
+    }
+
+    public TherapyProtocol getSelectedProtocolForDeletion() {
+        return selectedProtocolForDeletion;
+    }
+
+    public boolean deleteSelectedProtocol() {
+        if (selectedProtocolForDeletion == null) {
+            return false;
+        }
+        boolean removed = protocols.removeProtocol(selectedProtocolForDeletion);
+        if (removed) {
+            selectedProtocolForDeletion = null;
+        }
+        return removed;
     }
 
     public record CreationResult(TherapyProtocol protocol, String errorMessage) {

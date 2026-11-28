@@ -32,6 +32,10 @@ public class Protocols {
         return Collections.unmodifiableList(protocols);
     }
 
+    public boolean removeProtocol(TherapyProtocol protocol) {
+        return protocols.remove(protocol);
+    }
+
     private boolean containsName(String name) {
         return protocols.stream().anyMatch(existing -> existing.name().equalsIgnoreCase(name));
     }

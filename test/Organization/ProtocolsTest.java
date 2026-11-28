@@ -81,4 +81,15 @@ class ProtocolsTest {
 
         assertTrue(protocols.getProtocols().isEmpty());
     }
+
+    @Test
+    void removesOnlyTheRequestedProtocol() {
+        TherapyProtocol first = protocols.createProtocol("Warm-up");
+        TherapyProtocol second = protocols.createProtocol("Strength");
+
+        assertTrue(protocols.removeProtocol(first));
+
+        assertEquals(java.util.List.of(second), protocols.getProtocols());
+        assertTrue(!protocols.removeProtocol(first));
+    }
 }

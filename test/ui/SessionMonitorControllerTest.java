@@ -134,6 +134,20 @@ class SessionMonitorControllerTest {
         assertThrows(IllegalStateException.class, () -> controller.prepareProtocolSession(2L));
     }
 
+    @Test
+    void detectsProtocolsUsedByPreparedOrRunningSessions() {
+        var controller = new SessionMonitorController();
+        var protocol = protocolWithExercise("First", exercise("Squat", 6));
+        controller.selectProtocol(protocol);
+        controller.prepareProtocolSession(1L);
+
+        assertTrue(controller.isProtocolInUse(protocol));
+        controller.startSession();
+        assertTrue(controller.isProtocolInUse(protocol));
+        assertTrue(!controller.isProtocolInUse(
+                protocolWithExercise("Other", exercise("Step-up", 4))));
+    }
+
     private static TherapyProtocol protocolWithExercise(String name, RehabilitationExercise exercise) {
         var protocol = new TherapyProtocol(name, ClinicalProfileType.ATHLETIC);
         protocol.addExercise(exercise);

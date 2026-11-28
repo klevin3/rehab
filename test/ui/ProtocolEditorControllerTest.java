@@ -59,4 +59,28 @@ class ProtocolEditorControllerTest {
         assertEquals("Select a target patient profile", result.errorMessage());
         assertTrue(protocols.getProtocols().isEmpty());
     }
+
+    @Test
+    void confirmedDeletionRemovesOnlyTheSelectedProtocolAndClearsSelection() {
+        Protocols protocols = new Protocols();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols);
+        var first = controller.tryCreateProtocol("Warm-up").protocol();
+        var second = controller.tryCreateProtocol("Strength").protocol();
+        controller.selectProtocolForDeletion(first);
+
+        assertTrue(controller.deleteSelectedProtocol());
+
+        assertEquals(java.util.List.of(second), controller.getProtocols());
+        assertEquals(null, controller.getSelectedProtocolForDeletion());
+    }
+
+    @Test
+    void deletionWithoutASelectionDoesNothing() {
+        Protocols protocols = new Protocols();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols);
+        var remaining = controller.tryCreateProtocol("Warm-up").protocol();
+
+        assertFalse(controller.deleteSelectedProtocol());
+        assertEquals(java.util.List.of(remaining), controller.getProtocols());
+    }
 }
