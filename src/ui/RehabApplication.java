@@ -15,6 +15,7 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -229,9 +230,42 @@ public class RehabApplication {
         root.add(form);
         root.add(controller.getMaxSafeHeartRateInput());
         root.add(controller.getTargetIntensityInput());
+        // E1-10: "Delete" button, removes the selected exercise after a confirmation
+        JButton deleteButton = new JButton("Delete");
+        deleteButton.addActionListener(event -> {
+            int row = exerciseTable.getSelectedRow();
+            RehabilitationExercise selected = row < 0 ? null : tableModel.getExerciseAt(row);
+
+            // with no selection, skip the dialog: the controller reports the missing selection
+            if (selected != null) {
+                int answer = JOptionPane.showConfirmDialog(
+                        exerciseTable,
+                        "Delete \"" + selected.name() + "\" from the catalog?",
+                        "Delete exercise",
+                        JOptionPane.YES_NO_OPTION,
+                        JOptionPane.WARNING_MESSAGE);
+                if (answer != JOptionPane.YES_OPTION) {
+                    return;
+                }
+            }
+
+            ExerciseCatalogController.CreationResult result = controller.tryDeleteExercise(selected);
+
+            if (result.isSuccess()) {
+                messageLabel.setText("Deleted: " + result.exercise().name());
+                clearForm.run();
+                // remove the row and show the "empty" message if no exercise is left
+                tableModel.refresh();
+                emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
+            } else {
+                messageLabel.setText(result.errorMessage());
+            }
+        });
+
         JPanel buttons = new JPanel();
         buttons.add(createButton);
         buttons.add(saveButton);
+        buttons.add(deleteButton);
         root.add(buttons);
         root.add(messageLabel);
         root.add(tableScrollPane);

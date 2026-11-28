@@ -57,6 +57,15 @@ public class ExerciseCatalog {
         return exercise;
     }
 
+    // E1-10: remove an exercise from the catalog; it is found by identity, not by name
+    public void deleteExercise(RehabilitationExercise exercise) {
+        Objects.requireNonNull(exercise, "exercise");
+        boolean removed = exercises.removeIf(existing -> existing == exercise);
+        if (!removed) {
+            throw new IllegalArgumentException("The exercise is not in the catalog");
+        }
+    }
+
     private RehabilitationExercise addToCatalog(RehabilitationExercise exercise) {
         // Task 5: reject a name already in the catalog (case-insensitive)
         if (containsName(exercise.name(), null)) {

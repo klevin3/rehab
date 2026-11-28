@@ -93,6 +93,30 @@ class ExerciseCatalogTableModelTest {
     }
 
     @Test
+    void rowsShrinkAndShiftAfterAnExerciseIsDeleted() {
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 130);
+        var plank = catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL, 120);
+        catalog.createExercise("Curl", AnatomicalDistrict.UPPER_LIMB, GOAL, 110);
+
+        catalog.deleteExercise(plank);
+        model.refresh();
+
+        assertEquals(2, model.getRowCount());
+        assertEquals("Squat", model.getValueAt(0, 0));
+        assertEquals("Curl", model.getValueAt(1, 0));
+    }
+
+    @Test
+    void tableIsEmptyAgainWhenTheLastExerciseIsDeleted() {
+        var squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 130);
+
+        catalog.deleteExercise(squat);
+        model.refresh();
+
+        assertEquals(0, model.getRowCount());
+    }
+
+    @Test
     void rowOutsideTheCatalogIsRejected() {
         assertThrows(IndexOutOfBoundsException.class, () -> model.getValueAt(0, 0));
     }
