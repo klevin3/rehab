@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import Organization.Protocols;
+import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
 
 class ProtocolEditorControllerTest {
@@ -31,6 +32,31 @@ class ProtocolEditorControllerTest {
 
         assertFalse(result.isSuccess());
         assertTrue(result.errorMessage() != null && !result.errorMessage().isBlank());
+        assertTrue(protocols.getProtocols().isEmpty());
+    }
+
+    @Test
+    void selectedProfileIsPassedThroughAndStored() {
+        Protocols protocols = new Protocols();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols);
+
+        ProtocolEditorController.CreationResult result =
+                controller.tryCreateProtocol("Pulmonary rehab", ClinicalProfileType.PULMONARY_COPD);
+
+        assertTrue(result.isSuccess());
+        assertEquals(ClinicalProfileType.PULMONARY_COPD, result.protocol().getTargetProfile());
+        assertEquals(ClinicalProfileType.PULMONARY_COPD, protocols.getProtocols().get(0).getTargetProfile());
+    }
+
+    @Test
+    void missingTargetProfileReturnsAnErrorWithoutStoringProtocol() {
+        Protocols protocols = new Protocols();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols);
+
+        ProtocolEditorController.CreationResult result = controller.tryCreateProtocol("No profile", null);
+
+        assertFalse(result.isSuccess());
+        assertEquals("Select a target patient profile", result.errorMessage());
         assertTrue(protocols.getProtocols().isEmpty());
     }
 }
