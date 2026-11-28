@@ -73,4 +73,13 @@ class RehabilitationExerciseTest {
         assertEquals(ExerciseGoal.Type.REPETITIONS, exercise.getGoal().type());
         assertEquals(12, exercise.getGoal().target());
     }
+
+    @Test
+    void storesAndReturnsTargetIntensity() {
+        RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
+
+        exercise.setTargetIntensity(7);
+
+        assertEquals(7, exercise.getTargetIntensity());
+    }
 }
