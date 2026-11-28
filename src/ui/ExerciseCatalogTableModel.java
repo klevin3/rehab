@@ -19,6 +19,8 @@ public class ExerciseCatalogTableModel extends AbstractTableModel {
     public ExerciseCatalogTableModel(ExerciseCatalog catalog, ExerciseCatalogController controller) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.controller = Objects.requireNonNull(controller, "controller");
+        // E1-13: the table redraws itself whenever the catalog changes
+        catalog.addChangeListener(this::refresh);
     }
 
     //  one row per catalog exercise, in insertion order

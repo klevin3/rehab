@@ -192,6 +192,8 @@ public class RehabApplication {
         // E1-08: message shown while the catalog has no exercises
         JLabel emptyCatalogLabel = new JLabel("No exercises in the catalog");
         emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
+        // E1-13: the message follows the catalog, so no screen has to update it by hand
+        catalog.addChangeListener(() -> emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0));
 
         // empties every form field, used after a successful create or save
         Runnable clearForm = () -> {
@@ -215,9 +217,6 @@ public class RehabApplication {
             if (result.isSuccess()) {
                 messageLabel.setText("Created: " + result.exercise().name());
                 clearForm.run();
-                // E1-08: show the new exercise in the table and hide the "empty" message
-                tableModel.refresh();
-                emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
             } else {
                 messageLabel.setText(result.errorMessage());
             }
@@ -239,8 +238,6 @@ public class RehabApplication {
             if (result.isSuccess()) {
                 messageLabel.setText("Updated: " + result.exercise().name());
                 clearForm.run();
-                // redraw the row with the new values
-                tableModel.refresh();
             } else {
                 messageLabel.setText(result.errorMessage());
             }
@@ -293,9 +290,6 @@ public class RehabApplication {
             if (result.isSuccess()) {
                 messageLabel.setText("Deleted: " + result.exercise().name());
                 clearForm.run();
-                // remove the row and show the "empty" message if no exercise is left
-                tableModel.refresh();
-                emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
             } else {
                 messageLabel.setText(result.errorMessage());
             }

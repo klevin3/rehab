@@ -14,6 +14,26 @@ public class ExerciseCatalog {
     // internal collection of catalog exercises, kept in insertion order
     private final List<RehabilitationExercise> exercises = new ArrayList<>();
 
+    // E1-13: who is told when the exercise list changes
+    private final List<Runnable> changeListeners = new ArrayList<>();
+
+    // E1-13: register a listener; it runs after every successful create, update and delete
+    public void addChangeListener(Runnable listener) {
+        changeListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    // E1-13: stop notifying a listener
+    public void removeChangeListener(Runnable listener) {
+        changeListeners.remove(listener);
+    }
+
+    // notifies a copy of the listeners, so a listener can unregister itself while being notified
+    private void fireChanged() {
+        for (Runnable listener : new ArrayList<>(changeListeners)) {
+            listener.run();
+        }
+    }
+
     // create an exercise and add it to the catalog
     public RehabilitationExercise createExercise(String name, AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal) {
         // The constructor validates the fields and throws if any is null or invalid
@@ -54,6 +74,7 @@ public class ExerciseCatalog {
         exercise.setGoal(validated.getGoal());
         exercise.setTargetIntensity(validated.getTargetIntensity());
         exercise.setMaxSafeHeartRateBpm(validated.getMaxSafeHeartRateBpm());
+        fireChanged();
         return exercise;
     }
 
@@ -64,6 +85,7 @@ public class ExerciseCatalog {
         if (!removed) {
             throw new IllegalArgumentException("The exercise is not in the catalog");
         }
+        fireChanged();
     }
 
     private RehabilitationExercise addToCatalog(RehabilitationExercise exercise) {
@@ -73,6 +95,7 @@ public class ExerciseCatalog {
         }
         // Add only after successful creation, so a failure leaves the catalog unchanged
         exercises.add(exercise);
+        fireChanged();
         return exercise;
     }
 

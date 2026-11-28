@@ -343,6 +343,36 @@ class ExerciseCatalogControllerTest {
     }
 
     @Test
+    void operationsDoneThroughTheControllerNotifyCatalogObservers() {
+        int[] notifications = {0};
+        catalog.addChangeListener(() -> notifications[0]++);
+
+        var created = controller.tryCreateExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, ExerciseGoal.Type.DURATION, "60");
+        assertEquals(1, notifications[0]);
+
+        controller.tryUpdateExercise(
+                created.exercise(), "Deep squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "90");
+        assertEquals(2, notifications[0]);
+
+        controller.tryDeleteExercise(created.exercise());
+        assertEquals(3, notifications[0]);
+    }
+
+    @Test
+    void failedOperationsDoneThroughTheControllerDoNotNotifyObservers() {
+        RehabilitationExercise squat = controller.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        int[] notifications = {0};
+        catalog.addChangeListener(() -> notifications[0]++);
+
+        controller.tryCreateExercise("squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60");
+        controller.tryUpdateExercise(squat, "   ", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60");
+        controller.tryDeleteExercise(null);
+
+        assertEquals(0, notifications[0]);
+    }
+
+    @Test
     void deleteWithoutASelectedExerciseReturnsMessage() {
         controller.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
 
