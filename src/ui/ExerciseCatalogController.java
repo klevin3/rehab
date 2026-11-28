@@ -115,8 +115,20 @@ public class ExerciseCatalogController {
             ExerciseGoal.Type goalType,
             String targetText
     ) {
+        return tryCreateExercise(name, district, goalType, targetText,
+                maxSafeHeartRateInput.getText(), targetIntensityInput.getText());
+    }
+
+    CreationResult tryCreateExercise(
+            String name,
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText,
+            String maxSafeHeartRateText,
+            String targetIntensityText
+    ) {
         try {
-            FormValues values = readFormValues(district, goalType, targetText);
+            FormValues values = readFormValues(district, goalType, targetText, maxSafeHeartRateText, targetIntensityText);
             return new CreationResult(
                     catalog.createExercise(
                             name, district, values.goal(), values.targetIntensity(), values.maxSafeHeartRateBpm()),
@@ -138,11 +150,24 @@ public class ExerciseCatalogController {
             ExerciseGoal.Type goalType,
             String targetText
     ) {
+        return tryUpdateExercise(exercise, name, district, goalType, targetText,
+                maxSafeHeartRateInput.getText(), targetIntensityInput.getText());
+    }
+
+    CreationResult tryUpdateExercise(
+            RehabilitationExercise exercise,
+            String name,
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText,
+            String maxSafeHeartRateText,
+            String targetIntensityText
+    ) {
         if (exercise == null) {
             return failure("Select an exercise to edit");
         }
         try {
-            FormValues values = readFormValues(district, goalType, targetText);
+            FormValues values = readFormValues(district, goalType, targetText, maxSafeHeartRateText, targetIntensityText);
             return new CreationResult(
                     catalog.updateExercise(
                             exercise, name, district, values.goal(),
@@ -191,7 +216,13 @@ public class ExerciseCatalogController {
     }
 
     /** Reads the form values shared by create and edit; the exception message is meant for the user. */
-    private FormValues readFormValues(AnatomicalDistrict district, ExerciseGoal.Type goalType, String targetText) {
+    private FormValues readFormValues(
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText,
+            String maxSafeHeartRateText,
+            String targetIntensityText
+    ) {
         if (district == null) {
             throw new IllegalArgumentException("Select an anatomical district");
         }
@@ -199,8 +230,8 @@ public class ExerciseCatalogController {
             throw new IllegalArgumentException("Select a goal type (duration or repetitions)");
         }
         ExerciseGoal goal = ExerciseGoal.fromInput(goalType, targetText);
-        int maxSafeHeartRateBpm = ExerciseSafetyLimits.parseMaxSafeHeartRateBpm(maxSafeHeartRateInput.getText());
-        int targetIntensity = ExerciseIntensityLimits.parse(targetIntensityInput.getText());
+        int maxSafeHeartRateBpm = ExerciseSafetyLimits.parseMaxSafeHeartRateBpm(maxSafeHeartRateText);
+        int targetIntensity = ExerciseIntensityLimits.parse(targetIntensityText);
         return new FormValues(goal, targetIntensity, maxSafeHeartRateBpm);
     }
 

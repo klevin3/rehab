@@ -39,13 +39,17 @@ public class SessionMonitorController {
     }
 
     public String getSelectedProtocolStartError() {
-        if (selectedProtocol == null) {
+        return getProtocolStartError(selectedProtocol);
+    }
+
+    String getProtocolStartError(TherapyProtocol protocol) {
+        if (protocol == null) {
             return "Select a protocol first";
         }
-        if (selectedProtocol.getTargetProfile() == null) {
+        if (protocol.getTargetProfile() == null) {
             return "Assign a target patient profile to the protocol first";
         }
-        if (!selectedProtocol.hasExercises()) {
+        if (!protocol.hasExercises()) {
             return "Add at least one exercise to the protocol before starting it";
         }
         return null;
