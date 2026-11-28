@@ -72,9 +72,9 @@ class ExerciseCatalogTableModelTest {
 
     @Test
     void refreshNotifiesListenersSoTheTableRedraws() {
+        catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 120);
         int[] notifications = {0};
         model.addTableModelListener(event -> notifications[0]++);
-        catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 120);
 
         model.refresh();
 
@@ -114,6 +114,36 @@ class ExerciseCatalogTableModelTest {
         model.refresh();
 
         assertEquals(0, model.getRowCount());
+    }
+
+    @Test
+    void tableRedrawsByItselfWhenTheCatalogChanges() {
+        int[] redraws = {0};
+        model.addTableModelListener(event -> redraws[0]++);
+
+        var squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 5, 130);
+        assertEquals(1, redraws[0]);
+        assertEquals(1, model.getRowCount());
+
+        catalog.updateExercise(squat, "Deep squat", AnatomicalDistrict.CORE, GOAL, 6, 130);
+        assertEquals(2, redraws[0]);
+        assertEquals("Deep squat", model.getValueAt(0, 0));
+
+        catalog.deleteExercise(squat);
+        assertEquals(3, redraws[0]);
+        assertEquals(0, model.getRowCount());
+    }
+
+    @Test
+    void tableDoesNotRedrawWhenAnOperationFails() {
+        catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 5, 130);
+        int[] redraws = {0};
+        model.addTableModelListener(event -> redraws[0]++);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("squat", AnatomicalDistrict.CORE, GOAL));
+
+        assertEquals(0, redraws[0]);
     }
 
     @Test

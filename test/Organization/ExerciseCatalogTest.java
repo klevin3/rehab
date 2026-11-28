@@ -251,6 +251,88 @@ class ExerciseCatalogTest {
     }
 
     @Test
+    void listenerIsNotifiedAfterEachSuccessfulCreateUpdateAndDelete() {
+        int[] notifications = {0};
+        catalog.addChangeListener(() -> notifications[0]++);
+
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 5, 130);
+        assertEquals(1, notifications[0]);
+
+        catalog.updateExercise(squat, "Deep squat", AnatomicalDistrict.CORE, GOAL, 6, 130);
+        assertEquals(2, notifications[0]);
+
+        catalog.deleteExercise(squat);
+        assertEquals(3, notifications[0]);
+    }
+
+    @Test
+    void listenerSeesTheNewStateWhenNotified() {
+        int[] sizeSeen = {-1};
+        catalog.addChangeListener(() -> sizeSeen[0] = catalog.getExercises().size());
+
+        catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+        assertEquals(1, sizeSeen[0]);
+
+        catalog.deleteExercise(catalog.getExercises().get(0));
+        assertEquals(0, sizeSeen[0]);
+    }
+
+    @Test
+    void listenerIsNotNotifiedWhenAnOperationFails() {
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 5, 130);
+        int[] notifications = {0};
+        catalog.addChangeListener(() -> notifications[0]++);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("squat", AnatomicalDistrict.CORE, GOAL));
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.createExercise("   ", AnatomicalDistrict.CORE, GOAL));
+        assertThrows(IllegalArgumentException.class,
+                () -> catalog.updateExercise(squat, "Squat", AnatomicalDistrict.CORE, GOAL, 11, 130));
+        assertThrows(IllegalArgumentException.class, () -> catalog.deleteExercise(
+                new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL)));
+
+        assertEquals(0, notifications[0]);
+    }
+
+    @Test
+    void removedListenerIsNoLongerNotified() {
+        int[] notifications = {0};
+        Runnable listener = () -> notifications[0]++;
+        catalog.addChangeListener(listener);
+        catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        catalog.removeChangeListener(listener);
+        catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+
+        assertEquals(1, notifications[0]);
+    }
+
+    @Test
+    void severalListenersAreAllNotifiedAndOneMayUnregisterItself() {
+        int[] first = {0};
+        int[] second = {0};
+        Runnable[] selfRemoving = new Runnable[1];
+        selfRemoving[0] = () -> {
+            first[0]++;
+            catalog.removeChangeListener(selfRemoving[0]);
+        };
+        catalog.addChangeListener(selfRemoving[0]);
+        catalog.addChangeListener(() -> second[0]++);
+
+        catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+        catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+
+        assertEquals(1, first[0]);
+        assertEquals(2, second[0]);
+    }
+
+    @Test
+    void nullListenerIsRejected() {
+        assertThrows(NullPointerException.class, () -> catalog.addChangeListener(null));
+    }
+
+    @Test
     void returnedListCannotBeModified() {
         RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
 
