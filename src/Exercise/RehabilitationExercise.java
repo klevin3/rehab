@@ -3,14 +3,13 @@ package Exercise;
 import java.util.Objects;
 
 public class RehabilitationExercise {
-    public static final int MIN_TARGET_INTENSITY = 0;
-    public static final int MAX_TARGET_INTENSITY = 10;
+    public static final int MIN_TARGET_INTENSITY = ExerciseIntensityLimits.MIN_INTENSITY;
+    public static final int MAX_TARGET_INTENSITY = ExerciseIntensityLimits.MAX_INTENSITY;
 
-    /** Target intensity, expressed as an integer on the 0..10 scale. */
-    private int targetIntensity;
     private final String name;
     private AnatomicalDistrict anatomicalDistrict;
     private final ExerciseGoal goal;
+    private int targetIntensity;
     private int maxSafeHeartRateBpm;
 
     public RehabilitationExercise(String name, AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal) {
@@ -33,6 +32,18 @@ public class RehabilitationExercise {
         setMaxSafeHeartRateBpm(maxSafeHeartRateBpm);
     }
 
+    public RehabilitationExercise(
+            String name,
+            AnatomicalDistrict anatomicalDistrict,
+            ExerciseGoal goal,
+            int targetIntensity,
+            int maxSafeHeartRateBpm
+    ) {
+        this(name, anatomicalDistrict, goal);
+        setTargetIntensity(targetIntensity);
+        setMaxSafeHeartRateBpm(maxSafeHeartRateBpm);
+    }
+
     public String name() {
         return name;
     }
@@ -50,6 +61,15 @@ public class RehabilitationExercise {
 
     public ExerciseGoal getGoal() {
         return goal;
+    }
+
+    public int getTargetIntensity() {
+        return targetIntensity;
+    }
+
+    public void setTargetIntensity(int targetIntensity) {
+        ExerciseIntensityLimits.validate(targetIntensity);
+        this.targetIntensity = targetIntensity;
     }
 
     public int getMaxSafeHeartRateBpm() {
@@ -72,18 +92,4 @@ public class RehabilitationExercise {
     public String toString() {
         return name;
     }
-
-    public int getTargetIntensity() {
-        return targetIntensity;
-    }
-
-    public void setTargetIntensity(int targetIntensity) {
-        this.targetIntensity = targetIntensity;
-    }
 }
-
-
-
-
-
-

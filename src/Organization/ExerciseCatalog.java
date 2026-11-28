@@ -25,6 +25,13 @@ public class ExerciseCatalog {
         return addToCatalog(new RehabilitationExercise(name, anatomicalDistrict, goal, maxSafeHeartRateBpm));
     }
 
+    public RehabilitationExercise createExercise(String name, AnatomicalDistrict anatomicalDistrict,
+                                                 ExerciseGoal goal, int targetIntensity,
+                                                 int maxSafeHeartRateBpm) {
+        return addToCatalog(new RehabilitationExercise(
+                name, anatomicalDistrict, goal, targetIntensity, maxSafeHeartRateBpm));
+    }
+
     private RehabilitationExercise addToCatalog(RehabilitationExercise exercise) {
         // Task 5: reject a name already in the catalog (case-insensitive)
         if (containsName(exercise.name())) {

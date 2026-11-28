@@ -22,9 +22,10 @@ public class RehabApplication {
 
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final ExerciseCatalogController controller = new ExerciseCatalogController(catalog);
+    private final ProtocolEditorController protocolController = new ProtocolEditorController();
 
     private void show() {
-        // creation form fields
+        // Task 8: creation form fields
         JTextField nameField = new JTextField(20);
 
         JComboBox<AnatomicalDistrict> districtBox = new JComboBox<>(AnatomicalDistrict.values());
@@ -35,20 +36,20 @@ public class RehabApplication {
 
         JTextField targetField = new JTextField(20);
 
-        // feedback shown to the user after each creation attempt
+        // Task 8: feedback shown to the user after each creation attempt
         JLabel messageLabel = new JLabel(" ");
 
-        // table listing the catalog exercises, inside a scroll pane
+        // E1-08: table listing the catalog exercises, inside a scroll pane
         ExerciseCatalogTableModel tableModel = new ExerciseCatalogTableModel(catalog, controller);
         JTable exerciseTable = new JTable(tableModel);
         JScrollPane tableScrollPane = new JScrollPane(exerciseTable);
         tableScrollPane.setPreferredSize(new Dimension(520, 160));
 
-        // message shown while the catalog has no exercises
+        // E1-08: message shown while the catalog has no exercises
         JLabel emptyCatalogLabel = new JLabel("No exercises in the catalog");
         emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
 
-        // "Create" button, calls the controller and shows its result
+        // Task 8: "Create" button, calls the controller and shows its result
         JButton createButton = new JButton("Create");
         createButton.addActionListener(event -> {
             ExerciseCatalogController.CreationResult result = controller.tryCreateExercise(
@@ -64,7 +65,8 @@ public class RehabApplication {
                 goalTypeBox.setSelectedIndex(-1);
                 targetField.setText("");
                 controller.clearHeartRateInput();
-                // Task 6: show the new exercise in the table and hide the "empty" message
+                controller.clearTargetIntensityInput();
+                // E1-08: show the new exercise in the table and hide the "empty" message
                 tableModel.refresh();
                 emptyCatalogLabel.setVisible(tableModel.getRowCount() == 0);
             } else {
@@ -87,12 +89,37 @@ public class RehabApplication {
         root.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
         root.add(form);
         root.add(controller.getMaxSafeHeartRateInput());
+        root.add(controller.getTargetIntensityInput());
         root.add(createButton);
         root.add(messageLabel);
         root.add(tableScrollPane);
         root.add(emptyCatalogLabel);
 
-        JFrame frame = new JFrame("Create a catalog exercise");
+        JPanel protocolForm = new JPanel(new GridLayout(0, 2, 10, 10));
+        protocolForm.setBorder(BorderFactory.createTitledBorder("Create a therapy protocol"));
+
+        JTextField protocolNameField = new JTextField(20);
+        JLabel protocolMessageLabel = new JLabel(" ");
+        JButton createProtocolButton = new JButton("Create protocol");
+        createProtocolButton.addActionListener(event -> {
+            ProtocolEditorController.CreationResult result =
+                    protocolController.tryCreateProtocol(protocolNameField.getText());
+
+            if (result.isSuccess()) {
+                protocolMessageLabel.setText("Created: " + result.protocol().name());
+                protocolNameField.setText("");
+            } else {
+                protocolMessageLabel.setText(result.errorMessage());
+            }
+        });
+
+        protocolForm.add(new JLabel("Protocol name"));
+        protocolForm.add(protocolNameField);
+        protocolForm.add(createProtocolButton);
+        protocolForm.add(protocolMessageLabel);
+        root.add(protocolForm);
+
+        JFrame frame = new JFrame("Rehabilitation session manager");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setContentPane(root);
         frame.pack();
