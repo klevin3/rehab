@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
+import javafx.beans.InvalidationListener;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -74,7 +75,7 @@ class ExerciseCatalogTableModelTest {
     void refreshNotifiesListenersSoTheTableRedraws() {
         catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 120);
         int[] notifications = {0};
-        model.addTableModelListener(event -> notifications[0]++);
+        model.getRows().addListener((InvalidationListener) event -> notifications[0]++);
 
         model.refresh();
 
@@ -119,7 +120,7 @@ class ExerciseCatalogTableModelTest {
     @Test
     void tableRedrawsByItselfWhenTheCatalogChanges() {
         int[] redraws = {0};
-        model.addTableModelListener(event -> redraws[0]++);
+        model.getRows().addListener((InvalidationListener) event -> redraws[0]++);
 
         var squat = catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 5, 130);
         assertEquals(1, redraws[0]);
@@ -138,7 +139,7 @@ class ExerciseCatalogTableModelTest {
     void tableDoesNotRedrawWhenAnOperationFails() {
         catalog.createExercise("Squat", AnatomicalDistrict.CORE, GOAL, 5, 130);
         int[] redraws = {0};
-        model.addTableModelListener(event -> redraws[0]++);
+        model.getRows().addListener((InvalidationListener) event -> redraws[0]++);
 
         assertThrows(IllegalArgumentException.class,
                 () -> catalog.createExercise("squat", AnatomicalDistrict.CORE, GOAL));
