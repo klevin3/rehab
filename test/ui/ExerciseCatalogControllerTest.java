@@ -4,6 +4,8 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import Organization.Protocols;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -275,6 +277,50 @@ class ExerciseCatalogControllerTest {
         assertSame(squat, result.exercise());
         assertEquals(1, catalog.getExercises().size());
         assertEquals("Plank", catalog.getExercises().get(0).name());
+    }
+
+    @Test
+    void exerciseUsedInAProtocolCannotBeDeleted() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog sharedCatalog = new ExerciseCatalog();
+        ExerciseCatalogController sharedController = new ExerciseCatalogController(sharedCatalog, protocols);
+        RehabilitationExercise squat = sharedCatalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocols.createProtocol("Warm-up").addExercise(squat);
+        protocols.createProtocol("Cool-down").addExercise(squat);
+
+        var result = sharedController.tryDeleteExercise(squat);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.errorMessage().contains("Warm-up"));
+        assertTrue(result.errorMessage().contains("Cool-down"));
+        assertEquals(1, sharedCatalog.getExercises().size());
+    }
+
+    @Test
+    void blockedReasonIsNullWhenTheExerciseIsNotInAnyProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog sharedCatalog = new ExerciseCatalog();
+        ExerciseCatalogController sharedController = new ExerciseCatalogController(sharedCatalog, protocols);
+        RehabilitationExercise squat = sharedCatalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        RehabilitationExercise plank = sharedCatalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        protocols.createProtocol("Warm-up").addExercise(squat);
+
+        assertNull(sharedController.getDeleteBlockedReason(plank));
+        assertNull(sharedController.getDeleteBlockedReason(null));
+        assertTrue(sharedController.tryDeleteExercise(plank).isSuccess());
+        assertEquals(1, sharedCatalog.getExercises().size());
+    }
+
+    @Test
+    void exerciseCanBeDeletedAgainWhenNoProtocolContainsIt() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog sharedCatalog = new ExerciseCatalog();
+        ExerciseCatalogController sharedController = new ExerciseCatalogController(sharedCatalog, protocols);
+        RehabilitationExercise squat = sharedCatalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocols.createProtocol("Warm-up");
+
+        assertTrue(sharedController.tryDeleteExercise(squat).isSuccess());
+        assertTrue(sharedCatalog.getExercises().isEmpty());
     }
 
     @Test

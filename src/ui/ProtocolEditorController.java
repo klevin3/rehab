@@ -1,5 +1,7 @@
 package ui;
 
+import Exercise.RehabilitationExercise;
+import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
 import medsim.ClinicalProfileType;
@@ -10,13 +12,20 @@ import java.util.Objects;
 public class ProtocolEditorController {
     private final Protocols protocols;
     private TherapyProtocol selectedProtocolForDeletion;
+    private final ExerciseCatalog catalog;
 
     public ProtocolEditorController() {
         this(new Protocols());
     }
 
     public ProtocolEditorController(Protocols protocols) {
+        this(protocols, new ExerciseCatalog());
+    }
+
+    // the catalog is the only source of exercises that can be added to a protocol
+    public ProtocolEditorController(Protocols protocols, ExerciseCatalog catalog) {
         this.protocols = Objects.requireNonNull(protocols, "protocols");
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
     }
 
     public List<TherapyProtocol> getProtocols() {
@@ -69,6 +78,36 @@ public class ProtocolEditorController {
         } catch (IllegalArgumentException | NullPointerException exception) {
             return failure(exception.getMessage());
         }
+    }
+
+    /** Outcome of adding an exercise to a protocol, with an error message when it fails. */
+    public record AddExerciseResult(RehabilitationExercise exercise, String errorMessage) {
+        public boolean isSuccess() {
+            return exercise != null;
+        }
+    }
+
+    // E1-11: add a catalog exercise at the end of a protocol; the same exercise may be added more than once
+    public AddExerciseResult tryAddExerciseToProtocol(TherapyProtocol protocol, RehabilitationExercise exercise) {
+        if (protocol == null) {
+            return addFailure("Select a protocol");
+        }
+        if (exercise == null) {
+            return addFailure("Select an exercise");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return addFailure("The protocol does not exist");
+        }
+        if (catalog.getExercises().stream().noneMatch(existing -> existing == exercise)) {
+            return addFailure("The exercise is not in the catalog");
+        }
+
+        protocol.addExercise(exercise);
+        return new AddExerciseResult(exercise, null);
+    }
+
+    private AddExerciseResult addFailure(String message) {
+        return new AddExerciseResult(null, message);
     }
 
     private CreationResult failure(String message) {

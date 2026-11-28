@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import Exercise.AnatomicalDistrict;
+import Exercise.ExerciseGoal;
+import Exercise.RehabilitationExercise;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,5 +94,24 @@ class ProtocolsTest {
 
         assertEquals(java.util.List.of(second), protocols.getProtocols());
         assertTrue(!protocols.removeProtocol(first));
+    }
+
+    @Test
+    void findProtocolsUsingReturnsOnlyTheProtocolsThatContainThatExercise() {
+        RehabilitationExercise squat = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, new ExerciseGoal(ExerciseGoal.Type.DURATION, 60));
+        RehabilitationExercise plank = new RehabilitationExercise(
+                "Plank", AnatomicalDistrict.CORE, new ExerciseGoal(ExerciseGoal.Type.DURATION, 60));
+        TherapyProtocol warmUp = protocols.createProtocol("Warm-up");
+        TherapyProtocol coolDown = protocols.createProtocol("Cool-down");
+        protocols.createProtocol("Empty");
+        warmUp.addExercise(squat);
+        coolDown.addExercise(squat);
+        coolDown.addExercise(plank);
+
+        assertEquals(java.util.List.of(warmUp, coolDown), protocols.findProtocolsUsing(squat));
+        assertEquals(java.util.List.of(coolDown), protocols.findProtocolsUsing(plank));
+        assertTrue(protocols.findProtocolsUsing(new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.CORE, new ExerciseGoal(ExerciseGoal.Type.DURATION, 60))).isEmpty());
     }
 }

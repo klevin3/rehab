@@ -2,13 +2,20 @@ package ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import Exercise.AnatomicalDistrict;
+import Exercise.ExerciseGoal;
+import Exercise.RehabilitationExercise;
+import Organization.ExerciseCatalog;
 import Organization.Protocols;
+import Organization.TherapyProtocol;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
 
 class ProtocolEditorControllerTest {
+    private static final ExerciseGoal GOAL = new ExerciseGoal(ExerciseGoal.Type.DURATION, 60);
 
     @Test
     void successfulCreationReturnsProtocolAndStoresIt() {
@@ -46,6 +53,87 @@ class ProtocolEditorControllerTest {
         assertTrue(result.isSuccess());
         assertEquals(ClinicalProfileType.PULMONARY_COPD, result.protocol().getTargetProfile());
         assertEquals(ClinicalProfileType.PULMONARY_COPD, protocols.getProtocols().get(0).getTargetProfile());
+    }
+
+    @Test
+    void catalogExerciseIsAddedToTheProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up");
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var result = controller.tryAddExerciseToProtocol(protocol, squat);
+
+        assertTrue(result.isSuccess());
+        assertSame(squat, result.exercise());
+        assertEquals(1, protocol.getExercises().size());
+        assertSame(squat, protocol.getExercises().get(0));
+    }
+
+    @Test
+    void exercisesKeepInsertionOrderAndCanBeRepeated() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up");
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        RehabilitationExercise plank = catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+
+        controller.tryAddExerciseToProtocol(protocol, squat);
+        controller.tryAddExerciseToProtocol(protocol, plank);
+        controller.tryAddExerciseToProtocol(protocol, squat);
+
+        assertEquals(3, protocol.getExercises().size());
+        assertSame(squat, protocol.getExercises().get(0));
+        assertSame(plank, protocol.getExercises().get(1));
+        assertSame(squat, protocol.getExercises().get(2));
+    }
+
+    @Test
+    void missingProtocolOrExerciseReturnsAnError() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up");
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var noProtocol = controller.tryAddExerciseToProtocol(null, squat);
+        var noExercise = controller.tryAddExerciseToProtocol(protocol, null);
+
+        assertFalse(noProtocol.isSuccess());
+        assertEquals("Select a protocol", noProtocol.errorMessage());
+        assertFalse(noExercise.isSuccess());
+        assertEquals("Select an exercise", noExercise.errorMessage());
+        assertFalse(protocol.hasExercises());
+    }
+
+    @Test
+    void exerciseOutsideTheCatalogIsRejected() {
+        Protocols protocols = new Protocols();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, new ExerciseCatalog());
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up");
+        RehabilitationExercise outsider = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        var result = controller.tryAddExerciseToProtocol(protocol, outsider);
+
+        assertFalse(result.isSuccess());
+        assertEquals("The exercise is not in the catalog", result.errorMessage());
+        assertFalse(protocol.hasExercises());
+    }
+
+    @Test
+    void protocolOutsideTheListIsRejected() {
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(new Protocols(), catalog);
+        TherapyProtocol outsider = new TherapyProtocol("Not created through the controller");
+        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var result = controller.tryAddExerciseToProtocol(outsider, squat);
+
+        assertFalse(result.isSuccess());
+        assertEquals("The protocol does not exist", result.errorMessage());
+        assertFalse(outsider.hasExercises());
     }
 
     @Test

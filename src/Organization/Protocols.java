@@ -1,5 +1,6 @@
 package Organization;
 
+import Exercise.RehabilitationExercise;
 import medsim.ClinicalProfileType;
 
 import java.util.ArrayList;
@@ -34,6 +35,13 @@ public class Protocols {
 
     public boolean removeProtocol(TherapyProtocol protocol) {
         return protocols.remove(protocol);
+    }
+
+    // E1-11: the protocols that contain this exact exercise, in creation order
+    public List<TherapyProtocol> findProtocolsUsing(RehabilitationExercise exercise) {
+        return protocols.stream()
+                .filter(protocol -> protocol.getExercises().stream().anyMatch(existing -> existing == exercise))
+                .toList();
     }
 
     private boolean containsName(String name) {
