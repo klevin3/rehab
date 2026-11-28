@@ -4,18 +4,22 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import Organization.Protocols;
 import Organization.TherapyProtocol;
 import Session.SessionContext;
 import medsim.ClinicalProfileType;
 
+import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.GridLayout;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -28,8 +32,10 @@ import javax.swing.Timer;
 public class RehabApplication {
 
     private final ExerciseCatalog catalog = new ExerciseCatalog();
-    private final ExerciseCatalogController controller = new ExerciseCatalogController(catalog);
-    private final ProtocolEditorController protocolController = new ProtocolEditorController();
+    private final Protocols protocols = new Protocols();
+    private final ExerciseCatalogController controller = new ExerciseCatalogController(catalog, protocols);
+    private final ProtocolEditorController protocolController =
+            new ProtocolEditorController(protocols, catalog);
     private final SessionMonitorController sessionMonitorController = new SessionMonitorController();
 
     private void show() {
@@ -262,6 +268,13 @@ public class RehabApplication {
             int row = exerciseTable.getSelectedRow();
             RehabilitationExercise selected = row < 0 ? null : tableModel.getExerciseAt(row);
 
+            // an exercise used in a protocol cannot be deleted: say so before asking for confirmation
+            String blockedReason = controller.getDeleteBlockedReason(selected);
+            if (blockedReason != null) {
+                messageLabel.setText(blockedReason);
+                return;
+            }
+
             // with no selection, skip the dialog: the controller reports the missing selection
             if (selected != null) {
                 int answer = JOptionPane.showConfirmDialog(
@@ -310,7 +323,8 @@ public class RehabApplication {
         JTextField protocolNameField = new JTextField(20);
         JComboBox<ClinicalProfileType> targetProfileBox = new JComboBox<>(ClinicalProfileType.values());
         targetProfileBox.setSelectedIndex(-1);
-        protocolToStartBox.addActionListener(event -> {
+        // runs when a protocol is chosen, and again after an exercise is added to it
+        Runnable onProtocolSelected = () -> {
             TherapyProtocol selectedProtocol = (TherapyProtocol) protocolToStartBox.getSelectedItem();
             if (selectedProtocol == null) {
                 sessionMonitorController.clearSelectedProtocol();
@@ -325,7 +339,8 @@ public class RehabApplication {
                 prepareProtocolSessionButton.setEnabled(sessionMonitorController.canStartSelectedProtocol());
             }
             startSessionButton.setEnabled(false);
-        });
+        };
+        protocolToStartBox.addActionListener(event -> onProtocolSelected.run());
         prepareProtocolSessionButton.addActionListener(event -> {
             try {
                 SessionContext session = sessionMonitorController.prepareProtocolSession(System.nanoTime());
@@ -372,6 +387,48 @@ public class RehabApplication {
         protocolForm.add(createProtocolButton);
         protocolForm.add(protocolMessageLabel);
         root.add(protocolForm);
+
+        // E1-11: exercises of the selected protocol, in insertion order
+        DefaultListModel<RehabilitationExercise> protocolExercisesModel = new DefaultListModel<>();
+        JList<RehabilitationExercise> protocolExercisesList = new JList<>(protocolExercisesModel);
+        JScrollPane protocolExercisesScrollPane = new JScrollPane(protocolExercisesList);
+        protocolExercisesScrollPane.setPreferredSize(new Dimension(520, 100));
+
+        Runnable refreshProtocolExercises = () -> {
+            protocolExercisesModel.clear();
+            TherapyProtocol shown = (TherapyProtocol) protocolToStartBox.getSelectedItem();
+            if (shown != null) {
+                protocolExercisesModel.addAll(shown.getExercises());
+            }
+        };
+        protocolToStartBox.addActionListener(event -> refreshProtocolExercises.run());
+
+        // E1-11: adds the exercise selected in the catalog table to the selected protocol
+        JButton addExerciseToProtocolButton = new JButton("Add selected catalog exercise to protocol");
+        addExerciseToProtocolButton.addActionListener(event -> {
+            TherapyProtocol targetProtocol = (TherapyProtocol) protocolToStartBox.getSelectedItem();
+            int exerciseRow = exerciseTable.getSelectedRow();
+            RehabilitationExercise exerciseToAdd = exerciseRow < 0 ? null : tableModel.getExerciseAt(exerciseRow);
+
+            ProtocolEditorController.AddExerciseResult addResult =
+                    protocolController.tryAddExerciseToProtocol(targetProtocol, exerciseToAdd);
+
+            if (addResult.isSuccess()) {
+                protocolMessageLabel.setText(
+                        "Added " + addResult.exercise().name() + " to " + targetProtocol.name());
+                refreshProtocolExercises.run();
+                // the protocol may now be ready to start, so refresh its start state
+                onProtocolSelected.run();
+            } else {
+                protocolMessageLabel.setText(addResult.errorMessage());
+            }
+        });
+
+        JPanel protocolExercisesPanel = new JPanel(new BorderLayout());
+        protocolExercisesPanel.setBorder(BorderFactory.createTitledBorder("Exercises in the selected protocol"));
+        protocolExercisesPanel.add(addExerciseToProtocolButton, BorderLayout.NORTH);
+        protocolExercisesPanel.add(protocolExercisesScrollPane, BorderLayout.CENTER);
+        root.add(protocolExercisesPanel);
 
         JFrame frame = new JFrame("Rehabilitation session manager");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

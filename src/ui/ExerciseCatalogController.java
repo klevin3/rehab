@@ -6,8 +6,12 @@ import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseSafetyLimits;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import Organization.Protocols;
+import Organization.TherapyProtocol;
 
+import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -23,6 +27,7 @@ public class ExerciseCatalogController {
             "Enter a whole-number target intensity between 0 and 10.";
 
     private final ExerciseCatalog catalog;
+    private final Protocols protocols;
     private final JTextField maxSafeHeartRateInput = new JTextField(6);
     private final JComboBox<ExerciseGoal.Type> goalTypeInput =
             new JComboBox<>(ExerciseGoal.Type.values());
@@ -34,7 +39,13 @@ public class ExerciseCatalogController {
     }
 
     public ExerciseCatalogController(ExerciseCatalog catalog) {
+        this(catalog, new Protocols());
+    }
+
+    // the protocols are needed to know whether a catalog exercise is in use
+    public ExerciseCatalogController(ExerciseCatalog catalog, Protocols protocols) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
+        this.protocols = Objects.requireNonNull(protocols, "protocols");
         goalTypeInput.setSelectedItem(null);
     }
 
@@ -151,12 +162,29 @@ public class ExerciseCatalogController {
         if (exercise == null) {
             return failure("Select an exercise to delete");
         }
+        String blockedReason = getDeleteBlockedReason(exercise);
+        if (blockedReason != null) {
+            return failure(blockedReason);
+        }
         try {
             catalog.deleteExercise(exercise);
             return new CreationResult(exercise, null);
         } catch (IllegalArgumentException exception) {
             return failure(exception.getMessage());
         }
+    }
+
+    /** Why the exercise cannot be deleted (it is in a protocol), or null when deleting is allowed. */
+    public String getDeleteBlockedReason(RehabilitationExercise exercise) {
+        if (exercise == null) {
+            return null;
+        }
+        List<TherapyProtocol> usedIn = protocols.findProtocolsUsing(exercise);
+        if (usedIn.isEmpty()) {
+            return null;
+        }
+        String names = usedIn.stream().map(TherapyProtocol::name).collect(Collectors.joining(", "));
+        return "\"" + exercise.name() + "\" cannot be deleted: it is used in " + names;
     }
 
     private record FormValues(ExerciseGoal goal, int targetIntensity, int maxSafeHeartRateBpm) {
