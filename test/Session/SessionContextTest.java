@@ -218,15 +218,15 @@ class SessionContextTest {
     }
 
     @Test
-    void stopsRunningSessionAndDiscardsActiveExerciseProgress() {
+    void endsRunningSessionAndDiscardsActiveExerciseProgress() {
         var session = new SessionContext(
                 PROFILE, SEED, exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5));
         session.start();
         session.tick(7);
 
-        assertTrue(session.stop());
+        assertTrue(session.end());
 
-        assertTrue(session.isStopped());
+        assertTrue(session.isEnded());
         assertFalse(session.isRunning());
         assertFalse(session.isPaused());
         assertNull(session.getActiveExercise());
@@ -236,11 +236,11 @@ class SessionContextTest {
         assertThrows(IllegalStateException.class, () -> session.tick(1));
         assertFalse(session.resume());
         assertFalse(session.skipActiveExercise());
-        assertFalse(session.stop());
+        assertFalse(session.end());
     }
 
     @Test
-    void stopsPausedSessionAndDiscardsRepetitionProgress() {
+    void endsPausedSessionAndDiscardsRepetitionProgress() {
         var session = new SessionContext(
                 PROFILE, SEED, exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5));
         session.start();
@@ -248,18 +248,18 @@ class SessionContextTest {
         session.recordRepetition();
         assertTrue(session.pause());
 
-        assertTrue(session.stop());
+        assertTrue(session.end());
 
-        assertTrue(session.isStopped());
+        assertTrue(session.isEnded());
         assertNull(session.getActiveExercise());
         assertTrue(session.getActiveExerciseRemainingRepetitions().isEmpty());
         assertThrows(IllegalStateException.class, session::recordRepetition);
     }
 
     @Test
-    void cannotStopIdleOrCompletedSession() {
+    void cannotEndIdleOrCompletedSession() {
         var idle = new SessionContext(PROFILE, SEED);
-        assertFalse(idle.stop());
+        assertFalse(idle.end());
         assertTrue(idle.getState() instanceof IdleState);
 
         var completed = new SessionContext(
@@ -267,7 +267,7 @@ class SessionContextTest {
         completed.start();
         completed.tick(1);
 
-        assertFalse(completed.stop());
+        assertFalse(completed.end());
         assertTrue(completed.getState() instanceof CompletedState);
     }
 
@@ -292,12 +292,12 @@ class SessionContextTest {
     }
 
     @Test
-    void resetsStoppedSessionToIdle() {
+    void resetsEndedSessionToIdle() {
         var session = new SessionContext(
                 PROFILE, SEED, exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5));
         session.start();
         session.tick(7);
-        session.stop();
+        session.end();
 
         assertTrue(session.reset());
 

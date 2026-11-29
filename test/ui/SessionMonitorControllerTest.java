@@ -87,9 +87,9 @@ class SessionMonitorControllerTest {
     }
 
     @Test
-    void forwardsStopRequestForPausedSession() {
+    void forwardsEndRequestForPausedSession() {
         var controller = new SessionMonitorController();
-        assertFalse(controller.stopSession());
+        assertFalse(controller.endSession());
 
         controller.selectExercise(exercise("Squat", 6));
         controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
@@ -97,17 +97,17 @@ class SessionMonitorControllerTest {
         controller.recordRepetition();
         assertTrue(controller.pauseSession());
 
-        assertTrue(controller.stopSession());
+        assertTrue(controller.endSession());
 
-        assertTrue(controller.getActiveSession().isStopped());
+        assertTrue(controller.getActiveSession().isEnded());
         assertFalse(controller.isSessionActive());
-        assertFalse(controller.stopSession());
+        assertFalse(controller.endSession());
     }
 
     @Test
     void resetsCompletedSessionAndAllowsPreparingAnother() {
         var controller = new SessionMonitorController();
-        assertFalse(controller.resetSession());
+        assertFalse(controller.prepareForNewSession());
 
         controller.selectExercise(exercise("Squat", 6));
         controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
@@ -116,7 +116,7 @@ class SessionMonitorControllerTest {
             controller.recordRepetition();
         }
 
-        assertTrue(controller.resetSession());
+        assertTrue(controller.prepareForNewSession());
         assertTrue(controller.getActiveSession() == null);
         assertTrue(controller.getPreparedSession() == null);
 
@@ -128,14 +128,14 @@ class SessionMonitorControllerTest {
     }
 
     @Test
-    void resetsStoppedSession() {
+    void resetsEndedSession() {
         var controller = new SessionMonitorController();
         controller.selectExercise(exercise("Squat", 6));
         controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
         controller.startSession();
-        assertTrue(controller.stopSession());
+        assertTrue(controller.endSession());
 
-        assertTrue(controller.resetSession());
+        assertTrue(controller.prepareForNewSession());
         assertTrue(controller.getActiveSession() == null);
         assertTrue(controller.getPreparedSession() == null);
     }
