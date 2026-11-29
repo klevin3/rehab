@@ -3,6 +3,7 @@ package ui;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
+import Session.SessionContext;
 
 import java.awt.GridLayout;
 import javax.swing.BorderFactory;
@@ -18,6 +19,8 @@ import javax.swing.SwingUtilities;
 public class RehabApplication {
 
     private final ExerciseCatalogController controller = new ExerciseCatalogController(new ExerciseCatalog());
+    private final SessionContext session = new SessionContext();
+    private final SessionMonitorController sessionMonitor = new SessionMonitorController(session);
 
     private void show() {
         // Task 8: creation form fields
@@ -72,6 +75,7 @@ public class RehabApplication {
         root.add(controller.getMaxSafeHeartRateInput());
         root.add(createButton);
         root.add(messageLabel);
+        root.add(sessionMonitor.getPanel());
 
         JFrame frame = new JFrame("Create a catalog exercise");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
