@@ -132,6 +132,16 @@ public class SessionContext {
         return true;
     }
 
+    /** Resumes a paused exercise without changing its current progress. */
+    public boolean resume() {
+        if (!isPaused() || activeExercise == null) {
+            return false;
+        }
+
+        state = new RunningState(activeExercise);
+        return true;
+    }
+
     /** Transitions the prepared session from idle to running. */
     public void start() {
         if (!(state instanceof IdleState)) {

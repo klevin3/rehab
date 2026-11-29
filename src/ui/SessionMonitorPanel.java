@@ -119,7 +119,11 @@ public class SessionMonitorPanel extends ScrollPane {
         pauseSession.setMinSize(112, 44);
         pauseSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         pauseSession.managedProperty().bind(pauseSession.visibleProperty());
-        HBox sessionActions = new HBox(8, startSession, pauseSession);
+        Button resumeSession = new Button("Resume");
+        resumeSession.setMinSize(112, 44);
+        resumeSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        resumeSession.managedProperty().bind(resumeSession.visibleProperty());
+        HBox sessionActions = new HBox(8, startSession, pauseSession, resumeSession);
         sessionActions.setAlignment(Pos.CENTER_RIGHT);
         BorderPane modeContent = new BorderPane(new VBox(6, singleRow, protocolRow));
         modeContent.setRight(sessionActions);
@@ -195,6 +199,7 @@ public class SessionMonitorPanel extends ScrollPane {
             boolean active = running || paused;
             startSession.setVisible(hasChoice && !active);
             pauseSession.setVisible(running);
+            resumeSession.setVisible(paused);
             previewPane.setVisible(hasChoice || active);
             if (active) {
                 sessionMessage.setText("");
@@ -263,6 +268,18 @@ public class SessionMonitorPanel extends ScrollPane {
             status.setText("Paused");
             telemetryStatus.setText("Paused");
             updateControls.run();
+        });
+        resumeSession.setOnAction(event -> {
+            if (!sessionController.resumeSession()) {
+                sessionMessage.setText("Only a paused session can be resumed.");
+                return;
+            }
+            SessionContext session = sessionController.getActiveSession();
+            status.setText(session.getPreparedProtocol() == null ? "In progress" : "Protocol in progress");
+            telemetryStatus.setText("Running");
+            sessionMessage.setText("");
+            updateControls.run();
+            telemetryTimer.playFromStart();
         });
         recordRep.setOnAction(event -> {
             try {
