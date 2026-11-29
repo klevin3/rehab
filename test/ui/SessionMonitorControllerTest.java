@@ -87,6 +87,28 @@ class SessionMonitorControllerTest {
     }
 
     @Test
+    void resumesOnlyAPausedRepetitionSessionAndContinuesItsProgress() {
+        var controller = new SessionMonitorController();
+        assertFalse(controller.resumeSession());
+
+        controller.selectExercise(exercise("Squat", 6));
+        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
+        controller.startSession();
+        controller.recordRepetition();
+        controller.recordRepetition();
+        controller.recordRepetition();
+        assertFalse(controller.resumeSession());
+        assertTrue(controller.pauseSession());
+
+        assertTrue(controller.resumeSession());
+
+        assertTrue(controller.isSessionRunning());
+        assertEquals(7, controller.getActiveSession().getActiveExerciseRemainingRepetitions().orElseThrow());
+        controller.recordRepetition();
+        assertEquals(6, controller.getActiveSession().getActiveExerciseRemainingRepetitions().orElseThrow());
+    }
+
+    @Test
     void rejectsProtocolsWithoutExercisesOrAssignedProfile() {
         var controller = new SessionMonitorController();
         var protocol = new TherapyProtocol("Empty protocol");
