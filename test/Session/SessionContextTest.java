@@ -218,6 +218,60 @@ class SessionContextTest {
     }
 
     @Test
+    void stopsRunningSessionAndDiscardsActiveExerciseProgress() {
+        var session = new SessionContext(
+                PROFILE, SEED, exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5));
+        session.start();
+        session.tick(7);
+
+        assertTrue(session.stop());
+
+        assertTrue(session.isStopped());
+        assertFalse(session.isRunning());
+        assertFalse(session.isPaused());
+        assertNull(session.getActiveExercise());
+        assertEquals(-1, session.getActiveExerciseIndex());
+        assertEquals(0, session.getActiveExerciseElapsedSeconds());
+        assertTrue(session.getActiveExerciseRemainingSeconds().isEmpty());
+        assertThrows(IllegalStateException.class, () -> session.tick(1));
+        assertFalse(session.resume());
+        assertFalse(session.skipActiveExercise());
+        assertFalse(session.stop());
+    }
+
+    @Test
+    void stopsPausedSessionAndDiscardsRepetitionProgress() {
+        var session = new SessionContext(
+                PROFILE, SEED, exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5));
+        session.start();
+        session.recordRepetition();
+        session.recordRepetition();
+        assertTrue(session.pause());
+
+        assertTrue(session.stop());
+
+        assertTrue(session.isStopped());
+        assertNull(session.getActiveExercise());
+        assertTrue(session.getActiveExerciseRemainingRepetitions().isEmpty());
+        assertThrows(IllegalStateException.class, session::recordRepetition);
+    }
+
+    @Test
+    void cannotStopIdleOrCompletedSession() {
+        var idle = new SessionContext(PROFILE, SEED);
+        assertFalse(idle.stop());
+        assertTrue(idle.getState() instanceof IdleState);
+
+        var completed = new SessionContext(
+                PROFILE, SEED, exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5));
+        completed.start();
+        completed.tick(1);
+
+        assertFalse(completed.stop());
+        assertTrue(completed.getState() instanceof CompletedState);
+    }
+
+    @Test
     void cannotPauseAnIdleSession() {
         var session = new SessionContext(PROFILE, SEED);
 

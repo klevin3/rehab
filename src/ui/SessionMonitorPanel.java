@@ -127,7 +127,11 @@ public class SessionMonitorPanel extends ScrollPane {
         resumeSession.setMinSize(112, 44);
         resumeSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         resumeSession.managedProperty().bind(resumeSession.visibleProperty());
-        HBox sessionActions = new HBox(8, startSession, pauseSession, skipSession, resumeSession);
+        Button stopSession = new Button("Stop");
+        stopSession.setMinSize(112, 44);
+        stopSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        stopSession.managedProperty().bind(stopSession.visibleProperty());
+        HBox sessionActions = new HBox(8, startSession, pauseSession, skipSession, resumeSession, stopSession);
         sessionActions.setAlignment(Pos.CENTER_RIGHT);
         BorderPane modeContent = new BorderPane(new VBox(6, singleRow, protocolRow));
         modeContent.setRight(sessionActions);
@@ -205,6 +209,7 @@ public class SessionMonitorPanel extends ScrollPane {
             pauseSession.setVisible(running);
             skipSession.setVisible(running);
             resumeSession.setVisible(paused);
+            stopSession.setVisible(active);
             previewPane.setVisible(hasChoice || active);
             if (active) {
                 sessionMessage.setText("");
@@ -298,6 +303,21 @@ public class SessionMonitorPanel extends ScrollPane {
             sessionMessage.setText("");
             updateControls.run();
             telemetryTimer.playFromStart();
+        });
+        stopSession.setOnAction(event -> {
+            if (!sessionController.stopSession()) {
+                sessionMessage.setText("Only a running or paused session can be stopped.");
+                return;
+            }
+            telemetryTimer.stop();
+            SessionContext session = sessionController.getActiveSession();
+            currentExercise.setText("None");
+            updateActiveRow.accept(session);
+            status.setText("Stopped");
+            telemetryStatus.setText("Not running");
+            sessionMessage.setText("");
+            modePane.setDisable(false);
+            updateControls.run();
         });
         recordRep.setOnAction(event -> {
             try {
