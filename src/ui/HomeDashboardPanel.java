@@ -24,7 +24,7 @@ public class HomeDashboardPanel extends Application {
     @Override
     public void start(Stage stage) {
         stage.setTitle("Rehab");
-        stage.setScene(new Scene(createWorkspace(stage), 850, 470));
+        stage.setScene(new Scene(createWorkspace(stage), 850, 545));
         stage.show();
     }
 
@@ -55,9 +55,9 @@ public class HomeDashboardPanel extends Application {
         sessionButton.setOnAction(event -> workspace.setCenter(sessionMonitor));
         HBox navigation = new HBox(8,
                 homeButton,
+                sessionButton,
                 windowButton(owner, "Exercise Catalog", catalogPanel, 720, 430),
-                windowButton(owner, "Therapy Protocols", protocolPanel, 760, 470),
-                sessionButton);
+                windowButton(owner, "Therapy Protocols", protocolPanel, 760, 470));
         BorderPane.setMargin(home, new Insets(12, 0, 0, 0));
         BorderPane.setMargin(sessionMonitor, new Insets(12, 0, 0, 0));
         workspace.setPadding(new Insets(12));

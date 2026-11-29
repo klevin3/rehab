@@ -115,6 +115,7 @@ public class SessionMonitorPanel extends ScrollPane {
         BorderPane.setMargin(startSession, new Insets(0, 0, 0, 12));
         TitledPane modePane = new TitledPane("Mode", modeContent);
         modePane.setCollapsible(false);
+        TelemetryPanel telemetry = new TelemetryPanel();
 
         Label sessionMessage = new Label();
         sessionMessage.setWrapText(true);
@@ -233,7 +234,7 @@ public class SessionMonitorPanel extends ScrollPane {
             }
         };
         telemetryTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
-            sessionController.advanceTelemetry(1);
+            telemetry.updateSample(sessionController.advanceTelemetry(1));
             refreshActiveExercise.accept(sessionController.getActiveSession());
         }));
         telemetryTimer.setCycleCount(Timeline.INDEFINITE);
@@ -266,6 +267,7 @@ public class SessionMonitorPanel extends ScrollPane {
                 currentExercise.setText(session.getActiveExercise().name());
                 patientProfile.setText(session.getProfileType().toString());
                 telemetryStatus.setText("Running");
+                telemetry.updateSample(session.getLatestSample());
                 sessionMessage.setText("");
                 updatePreview(preview, session.getPreparedExercises());
                 updateActiveRow.accept(session);
@@ -278,7 +280,7 @@ public class SessionMonitorPanel extends ScrollPane {
         });
 
         TitledPane monitor = new TitledPane("Session Monitor",
-                new VBox(12, sessionStatus, modePane, sessionMessage, previewPane));
+                new VBox(12, sessionStatus, modePane, telemetry, sessionMessage, previewPane));
         monitor.setCollapsible(false);
         setContent(monitor);
         setFitToWidth(true);
