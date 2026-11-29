@@ -134,4 +134,11 @@ public class SessionMonitorController {
         }
         return activeSession.tick(deltaSeconds);
     }
+
+    public void recordRepetition() {
+        if (!isSessionRunning()) {
+            throw new IllegalStateException("Start a session before recording a repetition");
+        }
+        activeSession.recordRepetition();
+    }
 }
