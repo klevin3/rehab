@@ -4,16 +4,31 @@ import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import javafx.application.Application;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Group;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Line;
+import javafx.scene.shape.Polygon;
+import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.shape.StrokeLineJoin;
 import javafx.stage.Stage;
 
 public class HomeDashboardPanel extends Application {
+    private static final String STYLESHEET = "/rehab.css";
+
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
@@ -24,7 +39,14 @@ public class HomeDashboardPanel extends Application {
     @Override
     public void start(Stage stage) {
         stage.setTitle("Rehab");
-        stage.setScene(new Scene(createWorkspace(stage), 850, 545));
+        Scene scene = new Scene(createWorkspace(), 960, 640);
+        var stylesheet = getClass().getResource(STYLESHEET);
+        if (stylesheet != null) {
+            scene.getStylesheets().add(stylesheet.toExternalForm());
+        }
+        stage.setScene(scene);
+        stage.setMinWidth(820);
+        stage.setMinHeight(560);
         stage.show();
     }
 
@@ -35,48 +57,124 @@ public class HomeDashboardPanel extends Application {
         }
     }
 
-    private Parent createWorkspace(Stage owner) {
+    Parent createWorkspace() {
         sessionMonitor = new SessionMonitorPanel(catalog, exerciseController, sessionController);
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
         ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
                 sessionController::isProtocolInUse, () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
 
-        Label welcomeMessage = new Label("Welcome to Rehab");
-        welcomeMessage.setStyle("-fx-font-size: 20px;");
-        welcomeMessage.setWrapText(true);
-        StackPane home = new StackPane(welcomeMessage);
-        home.setPadding(new Insets(16));
+        fitTableColumns(catalogPanel);
+        fitTableColumns(protocolPanel);
 
         BorderPane workspace = new BorderPane();
-        Button homeButton = new Button("Home");
-        homeButton.setOnAction(event -> workspace.setCenter(home));
-        Button sessionButton = new Button("Session");
-        sessionButton.setOnAction(event -> workspace.setCenter(sessionMonitor));
-        HBox navigation = new HBox(8,
-                homeButton,
-                sessionButton,
-                windowButton(owner, "Exercise Catalog", catalogPanel, 720, 430),
-                windowButton(owner, "Therapy Protocols", protocolPanel, 760, 470));
-        BorderPane.setMargin(home, new Insets(12, 0, 0, 0));
-        BorderPane.setMargin(sessionMonitor, new Insets(12, 0, 0, 0));
-        workspace.setPadding(new Insets(12));
+        workspace.getStyleClass().add("workspace");
+
+        // every page is shown in the centre of this same window, never in a new one
+        Node home = createHomePage();
+        ToggleGroup pages = new ToggleGroup();
+        // clicking the page already shown must not leave the navigation with nothing selected
+        pages.selectedToggleProperty().addListener((observable, previous, current) -> {
+            if (current == null && previous != null) {
+                previous.setSelected(true);
+            }
+        });
+
+        ToggleButton homeButton = pageButton("Home", pages, workspace, home);
+        pageButton("Session", pages, workspace, sessionMonitor);
+        pageButton("Exercise Catalog", pages, workspace, catalogPanel);
+        pageButton("Therapy Protocols", pages, workspace, protocolPanel);
+
+        Label brand = new Label("Rehab", createStretchingIcon());
+        brand.setGraphicTextGap(10);
+        brand.getStyleClass().add("brand");
+        HBox navigation = new HBox(8, brand);
+        navigation.getStyleClass().add("nav-bar");
+        navigation.setAlignment(Pos.CENTER_LEFT);
+        pages.getToggles().forEach(toggle -> navigation.getChildren().add((ToggleButton) toggle));
+
         workspace.setTop(navigation);
+        homeButton.setSelected(true);
         workspace.setCenter(home);
+        BorderPane.setMargin(home, new Insets(16));
+        BorderPane.setMargin(sessionMonitor, new Insets(16));
+        BorderPane.setMargin(catalogPanel, new Insets(16));
+        BorderPane.setMargin(protocolPanel, new Insets(16));
         return workspace;
     }
 
-    private Button windowButton(Stage owner, String title, Parent content, int width, int height) {
-        Stage window = new Stage();
-        window.initOwner(owner);
-        window.setTitle(title);
-        window.setScene(new Scene(content, width, height));
-        Button button = new Button(title);
-        button.setOnAction(event -> {
-            window.show();
-            window.toFront();
-            window.requestFocus();
-        });
+    // an app-style icon: a person doing a side stretch (one arm raised over the head, the other hanging)
+    // on a round badge. It is drawn with shapes because an emoji would be drawn by JavaFX as a small
+    // grey symbol, without colours
+    private static Node createStretchingIcon() {
+        Color badgeColor = Color.web("#2DD4BF");
+        Color figureColor = Color.web("#0B3B37");
+        Circle badge = new Circle(20, 20, 19, badgeColor);
+
+        // wide body, tapering to the hips, leaning to the left
+        Polygon body = new Polygon(
+                16.7, 13.7,
+                19.1, 13.0,
+                25.5, 21.3,
+                23.5, 24.7,
+                20.3, 24.7,
+                16.4, 19.2);
+        body.setFill(figureColor);
+        body.setStroke(figureColor);
+        body.setStrokeWidth(1.6);
+        body.setStrokeLineJoin(StrokeLineJoin.ROUND);
+
+        Group person = new Group(
+                new Circle(13.0, 15.6, 2.5, figureColor),         // head, bent to the side
+                body,
+                limb(18.4, 13.4, 12.9, 5.8, figureColor, 2.8),    // raised arm, over the head
+                limb(16.4, 17.2, 17.9, 27.0, figureColor, 2.4),   // hanging arm
+                limb(21.0, 24.0, 18.2, 34.6, figureColor, 3.4),   // left leg, apart
+                limb(23.6, 24.0, 27.4, 34.6, figureColor, 3.4));  // right leg, apart
+
+        StackPane icon = new StackPane(new Group(badge, person));
+        icon.setMinSize(40, 40);
+        icon.setPrefSize(40, 40);
+        icon.setMaxSize(40, 40);
+        return icon;
+    }
+
+    // a straight stroke with rounded ends
+    private static Line limb(double startX, double startY, double endX, double endY, Color color, double width) {
+        Line line = new Line(startX, startY, endX, endY);
+        line.setStroke(color);
+        line.setStrokeWidth(width);
+        line.setStrokeLineCap(StrokeLineCap.ROUND);
+        return line;
+    }
+
+    // every column takes an equal share of the table width, so the columns always follow the window size
+    private static void fitTableColumns(Node page) {
+        for (Node node : page.lookupAll(".table-view")) {
+            TableView<?> table = (TableView<?>) node;
+            int columns = table.getColumns().size();
+            for (TableColumn<?, ?> column : table.getColumns()) {
+                column.prefWidthProperty().bind(table.widthProperty().subtract(4).divide(columns));
+            }
+        }
+    }
+
+    private Node createHomePage() {
+        Label title = new Label("Welcome to Rehab");
+        title.getStyleClass().add("page-title");
+        Label subtitle = new Label("Telerehabilitation & Biofeedback Session Manager");
+        subtitle.getStyleClass().add("subtitle");
+        VBox home = new VBox(6, title, subtitle);
+        home.setAlignment(Pos.CENTER);
+        home.getStyleClass().add("home-page");
+        return home;
+    }
+
+    private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page) {
+        ToggleButton button = new ToggleButton(title);
+        button.getStyleClass().add("nav-button");
+        button.setToggleGroup(group);
+        button.setOnAction(event -> workspace.setCenter(page));
         return button;
     }
 

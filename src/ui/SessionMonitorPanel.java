@@ -82,11 +82,17 @@ public class SessionMonitorPanel extends ScrollPane {
         ComboBox<RehabilitationExercise> exerciseChoices = new ComboBox<>();
         exerciseChoices.setPrefWidth(150);
         exerciseChoices.setAccessibleText("Single exercise");
+        // tell the user what the box is for, also when it is empty
+        exerciseChoices.setPromptText("Select an exercise");
+        exerciseChoices.setPlaceholder(new Label("No exercises in the catalog"));
         protocolChoices.setPrefWidth(150);
         protocolChoices.setAccessibleText("Therapy protocol");
+        protocolChoices.setPromptText("Select a protocol");
+        protocolChoices.setPlaceholder(new Label("No protocols created yet"));
         ComboBox<ClinicalProfileType> profileChoices = new ComboBox<>(
                 FXCollections.observableArrayList(ClinicalProfileType.values()));
         profileChoices.setPrefWidth(145);
+        profileChoices.setPromptText("Select a profile");
         Label profileLabel = new Label("Patient profile");
         profileLabel.setLabelFor(profileChoices);
 

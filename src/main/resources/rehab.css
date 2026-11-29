@@ -1,0 +1,141 @@
+/* Rehab - colours and look of the whole application.
+   Palette: teal on a light background, dark teal navigation bar. */
+
+.root {
+    -fx-base: #E6F1F0;
+    -fx-background: #F3F8F8;
+    -fx-accent: #0F766E;
+    -fx-focus-color: #0F766E;
+    -fx-faint-focus-color: #0F766E33;
+    -fx-font-size: 13px;
+}
+
+/* navigation bar */
+.nav-bar {
+    -fx-background-color: #134E4A;
+    -fx-padding: 10 16 10 16;
+}
+
+.brand {
+    -fx-text-fill: white;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 20 0 0;
+}
+
+.nav-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #CDE7E4;
+    -fx-background-radius: 6;
+    -fx-padding: 7 16 7 16;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.nav-button:hover {
+    -fx-background-color: #1F6F69;
+    -fx-text-fill: white;
+}
+
+.nav-button:selected {
+    -fx-background-color: #2DD4BF;
+    -fx-text-fill: #0B3B37;
+}
+
+.nav-button:focused {
+    -fx-background-insets: 0;
+}
+
+/* page background */
+.workspace {
+    -fx-background-color: #F3F8F8;
+}
+
+/* home page */
+.page-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #134E4A;
+}
+
+.subtitle {
+    -fx-font-size: 15px;
+    -fx-text-fill: #4B6B68;
+}
+
+/* buttons inside the pages */
+.button {
+    -fx-background-color: #0F766E;
+    -fx-text-fill: white;
+    -fx-background-radius: 6;
+    -fx-background-insets: 0;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: #115E59;
+}
+
+.button:pressed {
+    -fx-background-color: #0B4A45;
+}
+
+.button:disabled {
+    -fx-opacity: 0.45;
+}
+
+/* tables */
+.table-view {
+    -fx-background-color: white;
+    -fx-border-color: #B7D3D0;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #D5E9E7;
+}
+
+.table-view .column-header,
+.table-view .filler {
+    -fx-background-color: #D5E9E7;
+    -fx-border-color: #B7D3D0;
+    -fx-border-width: 0 0 1 0;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #134E4A;
+    -fx-font-weight: bold;
+}
+
+.table-row-cell:selected {
+    -fx-background-color: #99D5CF;
+}
+
+.table-row-cell:selected .table-cell {
+    -fx-text-fill: #0B3B37;
+}
+
+/* titled boxes (session monitor, mode, telemetry) */
+.titled-pane > .title {
+    -fx-background-color: #D5E9E7;
+    -fx-background-insets: 0;
+    -fx-border-color: #B7D3D0;
+}
+
+.titled-pane > .title > .text {
+    -fx-fill: #134E4A;
+}
+
+.titled-pane > .content {
+    -fx-background-color: white;
+    -fx-border-color: #B7D3D0;
+}
+
+/* input fields */
+.text-field,
+.combo-box-base {
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+}
