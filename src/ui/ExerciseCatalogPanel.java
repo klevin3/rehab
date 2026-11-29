@@ -13,6 +13,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -33,7 +34,11 @@ public class ExerciseCatalogPanel extends BorderPane {
         this.controller = controller;
         ExerciseCatalogTableModel model = new ExerciseCatalogTableModel(catalog, controller);
         table.setItems(model.getRows());
-        table.setPlaceholder(new Label("No exercises in the catalog"));
+        Label emptyCatalog = new Label("No exercises in the catalog");
+        emptyCatalog.setGraphic(EmptyStateIllustration.create());
+        emptyCatalog.setContentDisplay(ContentDisplay.RIGHT);
+        emptyCatalog.setGraphicTextGap(12);
+        table.setPlaceholder(emptyCatalog);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         for (int column = 0; column < model.getColumnCount(); column++) {
             int index = column;

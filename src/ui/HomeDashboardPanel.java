@@ -20,8 +20,11 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.ClosePath;
+import javafx.scene.shape.CubicCurveTo;
 import javafx.scene.shape.Line;
-import javafx.scene.shape.Polygon;
+import javafx.scene.shape.MoveTo;
+import javafx.scene.shape.Path;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.stage.Stage;
@@ -111,24 +114,25 @@ public class HomeDashboardPanel extends Application {
         Color figureColor = Color.web("#0B3B37");
         Circle badge = new Circle(20, 20, 19, badgeColor);
 
-        // wide body, tapering to the hips, leaning to the left
-        Polygon body = new Polygon(
-                16.7, 13.7,
-                19.1, 13.0,
-                25.5, 21.3,
-                23.5, 24.7,
-                20.3, 24.7,
-                16.4, 19.2);
+        // smooth tapered torso, curving from the shoulder into the waist
+        Path body = new Path(
+                new MoveTo(16.4, 13.7),
+                new CubicCurveTo(18.0, 12.7, 20.0, 13.4, 21.5, 15.2),
+                new CubicCurveTo(23.4, 17.5, 25.2, 20.0, 25.5, 22.0),
+                new CubicCurveTo(25.8, 23.5, 24.3, 24.8, 22.8, 25.0),
+                new CubicCurveTo(20.7, 25.3, 18.3, 23.2, 16.8, 20.5),
+                new CubicCurveTo(15.6, 18.3, 15.3, 15.3, 16.4, 13.7),
+                new ClosePath());
         body.setFill(figureColor);
         body.setStroke(figureColor);
-        body.setStrokeWidth(1.6);
+        body.setStrokeWidth(0.8);
         body.setStrokeLineJoin(StrokeLineJoin.ROUND);
 
         Group person = new Group(
                 new Circle(13.0, 15.6, 2.5, figureColor),         // head, bent to the side
                 body,
                 limb(18.4, 13.4, 12.9, 5.8, figureColor, 2.8),    // raised arm, over the head
-                limb(16.4, 17.2, 17.9, 27.0, figureColor, 2.4),   // hanging arm
+                limb(16.2, 17.2, 15.8, 27.0, figureColor, 2.4),   // hanging arm, separated from the leg
                 limb(21.0, 24.0, 18.2, 34.6, figureColor, 3.4),   // left leg, apart
                 limb(23.6, 24.0, 27.4, 34.6, figureColor, 3.4));  // right leg, apart
 

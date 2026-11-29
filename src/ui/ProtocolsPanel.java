@@ -14,6 +14,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -57,7 +58,11 @@ public class ProtocolsPanel extends BorderPane {
         profile.setSortable(false);
         table.getColumns().setAll(List.of(name, profile));
         table.getItems().setAll(controller.getProtocols());
-        table.setPlaceholder(new Label("No protocols"));
+        Label emptyProtocols = new Label("No protocols");
+        emptyProtocols.setGraphic(EmptyStateIllustration.create());
+        emptyProtocols.setContentDisplay(ContentDisplay.RIGHT);
+        emptyProtocols.setGraphicTextGap(12);
+        table.setPlaceholder(emptyProtocols);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.getSelectionModel().selectedItemProperty().addListener((observable, old, selected) ->
                 controller.selectProtocolForDeletion(selected));
