@@ -4,14 +4,15 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import Organization.Protocols;
+import Organization.TherapyProtocol;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import java.awt.Component;
-import javax.swing.JPanel;
-import javax.swing.JTextField;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -19,104 +20,91 @@ class ExerciseCatalogControllerTest {
     private static final ExerciseGoal GOAL = new ExerciseGoal(ExerciseGoal.Type.DURATION, 60);
 
     private ExerciseCatalog catalog;
-    private SilentExerciseCatalogController catalogController;
+    private ExerciseCatalogController controller;
+    private String heartRateText;
+    private String intensityText;
 
     @BeforeEach
     void setUp() {
         catalog = new ExerciseCatalog();
-        catalogController = new SilentExerciseCatalogController(catalog);
-        getHeartRateTextField(catalogController).setText("130");
+        controller = new ExerciseCatalogController(catalog);
+        heartRateText = "130";
+        intensityText = "5";
     }
 
     @Test
-    void createsExerciseWithEnteredHeartRateAndDisplaysIt() {
-        SilentExerciseCatalogController controller = new SilentExerciseCatalogController();
-        getHeartRateTextField(controller).setText("130");
-
-        RehabilitationExercise exercise = controller.createExercise(
+    void createsExerciseWithEnteredHeartRateIntensityAndDisplayText() {
+        RehabilitationExercise exercise = createExercise(
                 "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
 
+        assertEquals(5, exercise.getTargetIntensity());
         assertEquals(130, exercise.getMaxSafeHeartRateBpm());
         assertEquals("Squat — maximum safe heart rate: 130 BPM", controller.getExerciseDisplayText(exercise));
+        assertSame(exercise, catalog.getExercises().get(0));
     }
 
     @Test
-    void updatesAndReloadsHeartRateLimit() {
-        SilentExerciseCatalogController controller = new SilentExerciseCatalogController();
-        RehabilitationExercise exercise = new RehabilitationExercise(
-                "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 120);
+    void createsTimedAndRepetitionGoalsFromFormInput() {
+        RehabilitationExercise timed = tryCreateExercise(
+                "Walk", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60").exercise();
+        assertEquals(ExerciseGoal.Type.DURATION, timed.getGoal().type());
+        assertEquals(60, timed.getGoal().target());
 
-        controller.loadHeartRateLimitForEdit(exercise);
-        assertEquals("120", getHeartRateTextField(controller).getText());
+        RehabilitationExercise repetitions = tryCreateExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, ExerciseGoal.Type.REPETITIONS, "12").exercise();
+        assertEquals(ExerciseGoal.Type.REPETITIONS, repetitions.getGoal().type());
+        assertEquals(12, repetitions.getGoal().target());
+    }
 
-        getHeartRateTextField(controller).setText("140");
-        controller.updateExerciseHeartRateLimit(exercise);
+    @Test
+    void updatesHeartRateAndIntensityFromSubmittedFormValues() {
+        RehabilitationExercise exercise = createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        heartRateText = "140";
+        intensityText = "8";
+
+        var result = tryUpdateExercise(
+                exercise, "Squat", AnatomicalDistrict.LOWER_LIMB, ExerciseGoal.Type.DURATION, "60");
+
+        assertTrue(result.isSuccess());
         assertEquals(140, exercise.getMaxSafeHeartRateBpm());
-
-        SilentExerciseCatalogController reopenedForm = new SilentExerciseCatalogController();
-        reopenedForm.loadHeartRateLimitForEdit(exercise);
-        assertEquals("140", getHeartRateTextField(reopenedForm).getText());
+        assertEquals(8, exercise.getTargetIntensity());
+        assertEquals("140 BPM", controller.getExerciseRow(exercise)[4]);
+        assertEquals("8", controller.getExerciseRow(exercise)[3]);
     }
 
     @Test
-    void invalidInputShowsMessageAndPreventsCreateOrUpdate() {
-        SilentExerciseCatalogController controller = new SilentExerciseCatalogController();
-        getHeartRateTextField(controller).setText("221");
-
-        assertThrows(IllegalArgumentException.class,
-                () -> controller.createExercise("Squat", AnatomicalDistrict.CORE, GOAL));
-        assertEquals(1, controller.errorMessagesShown);
-
-        RehabilitationExercise existing = new RehabilitationExercise(
-                "Squat", AnatomicalDistrict.CORE, GOAL, 100);
-        assertThrows(IllegalArgumentException.class,
-                () -> controller.updateExerciseHeartRateLimit(existing));
-        assertEquals(100, existing.getMaxSafeHeartRateBpm());
-        assertEquals(2, controller.errorMessagesShown);
-    }
-
-    @Test
-    void missingInputShowsMessageAndPreventsCreate() {
-        SilentExerciseCatalogController controller = new SilentExerciseCatalogController();
-
-        assertThrows(IllegalArgumentException.class,
-                () -> controller.createExercise("Squat", AnatomicalDistrict.CORE, GOAL));
-        assertEquals(1, controller.errorMessagesShown);
-    }
-
-    @Test
-    void createExerciseAddsToTheCatalog() {
-        RehabilitationExercise exercise = catalogController.createExercise(
+    void createExerciseAddsToCatalog() {
+        RehabilitationExercise exercise = createExercise(
                 "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
 
         assertEquals(1, catalog.getExercises().size());
-        assertEquals(exercise, catalog.getExercises().get(0));
+        assertSame(exercise, catalog.getExercises().get(0));
     }
 
     @Test
     void createExerciseRejectsDuplicateNameAndKeepsCatalogUnchanged() {
-        catalogController.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> catalogController.createExercise("squat", AnatomicalDistrict.CORE, GOAL));
+        assertFailure(tryCreateExercise("squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
         assertEquals(1, catalog.getExercises().size());
     }
 
     @Test
-    void validFormCreatesExercise() {
-        var result = catalogController.tryCreateExercise(
+    void validFormCreatesExerciseWithIntensity() {
+        var result = tryCreateExercise(
                 "Squat", AnatomicalDistrict.LOWER_LIMB, ExerciseGoal.Type.REPETITIONS, "12");
 
         assertTrue(result.isSuccess());
         assertEquals("Squat", result.exercise().name());
         assertEquals(new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12), result.exercise().getGoal());
         assertEquals(130, result.exercise().getMaxSafeHeartRateBpm());
+        assertEquals(5, result.exercise().getTargetIntensity());
         assertEquals(1, catalog.getExercises().size());
     }
 
     @Test
     void targetWithSurroundingSpacesIsAccepted() {
-        var result = catalogController.tryCreateExercise(
+        var result = tryCreateExercise(
                 "Plank", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, " 45 ");
 
         assertTrue(result.isSuccess());
@@ -124,57 +112,330 @@ class ExerciseCatalogControllerTest {
     }
 
     @Test
-    void missingDistrictReturnsMessage() {
-        assertFailure(catalogController.tryCreateExercise("Squat", null, ExerciseGoal.Type.DURATION, "60"));
+    void missingDistrictOrGoalTypeReturnsMessage() {
+        assertFailure(tryCreateExercise("Squat", null, ExerciseGoal.Type.DURATION, "60"));
+        assertFailure(tryCreateExercise("Squat", AnatomicalDistrict.CORE, null, "60"));
     }
 
     @Test
-    void missingGoalTypeReturnsMessage() {
-        assertFailure(catalogController.tryCreateExercise("Squat", AnatomicalDistrict.CORE, null, "60"));
-    }
-
-    @Test
-    void nonNumericTargetReturnsMessage() {
-        assertFailure(catalogController.tryCreateExercise(
+    void missingOrInvalidGoalTargetReturnsMessage() {
+        assertFailure(tryCreateExercise(
                 "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "abc"));
-        assertFailure(catalogController.tryCreateExercise(
+        assertFailure(tryCreateExercise(
                 "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, ""));
-        assertFailure(catalogController.tryCreateExercise(
+        assertFailure(tryCreateExercise(
                 "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, null));
-    }
-
-    @Test
-    void nonPositiveTargetReturnsMessage() {
-        assertFailure(catalogController.tryCreateExercise(
+        assertFailure(tryCreateExercise(
                 "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "0"));
-    }
-
-    @Test
-    void blankNameReturnsMessage() {
-        assertFailure(catalogController.tryCreateExercise(
-                "   ", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
-    }
-
-    @Test
-    void duplicateNameReturnsMessage() {
-        catalogController.tryCreateExercise("Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60");
-
-        assertFailure(catalogController.tryCreateExercise(
-                "squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
-    }
-
-    @Test
-    void missingOrInvalidHeartRateReturnsMessageWithoutDialog() {
-        getHeartRateTextField(catalogController).setText("");
-        assertFailure(catalogController.tryCreateExercise(
-                "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
-
-        getHeartRateTextField(catalogController).setText("221");
-        assertFailure(catalogController.tryCreateExercise(
-                "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
-
-        assertEquals(0, catalogController.errorMessagesShown);
         assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void blankOrDuplicateNameReturnsMessage() {
+        assertFailure(tryCreateExercise(
+                "   ", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
+        tryCreateExercise("Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60");
+        assertFailure(tryCreateExercise(
+                "squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void invalidHeartRateOrIntensityReturnsMessageWithoutAddingExercise() {
+        heartRateText = "";
+        assertFailure(tryCreateExercise(
+                "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
+
+        heartRateText = "221";
+        assertFailure(tryCreateExercise(
+                "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
+
+        heartRateText = "130";
+        intensityText = "11";
+        assertFailure(tryCreateExercise(
+                "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60"));
+
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void invalidGoalOrIntensityReturnsFieldMessageAndBlocksCreateOrUpdate() {
+        var invalidGoal = tryCreateExercise("Walk", AnatomicalDistrict.CARDIO, null, "60");
+        assertFalse(invalidGoal.isSuccess());
+        assertTrue(invalidGoal.errorMessage().contains("goal type"));
+
+        intensityText = "11";
+        var invalidIntensity = tryCreateExercise("Walk", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+        assertFalse(invalidIntensity.isSuccess());
+        assertTrue(invalidIntensity.errorMessage().contains("intensity"));
+
+        intensityText = "5";
+        RehabilitationExercise existing = createExercise("Walk", AnatomicalDistrict.CARDIO, GOAL);
+        intensityText = "";
+        var invalidUpdate = tryUpdateExercise(existing, "Walk", AnatomicalDistrict.CARDIO,
+                ExerciseGoal.Type.DURATION, "60");
+        assertFalse(invalidUpdate.isSuccess());
+        assertTrue(invalidUpdate.errorMessage().contains("intensity"));
+        assertEquals(5, existing.getTargetIntensity());
+    }
+
+    @Test
+    void updateSavesTheFormValuesToTheExercise() {
+        RehabilitationExercise squat = createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        heartRateText = "150";
+        intensityText = "8";
+
+        var result = tryUpdateExercise(
+                squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.REPETITIONS, "12");
+
+        assertTrue(result.isSuccess());
+        assertSame(squat, result.exercise());
+        assertEquals("Deep squat", squat.name());
+        assertEquals(AnatomicalDistrict.CARDIO, squat.getAnatomicalDistrict());
+        assertEquals(new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12), squat.getGoal());
+        assertEquals(8, squat.getTargetIntensity());
+        assertEquals(150, squat.getMaxSafeHeartRateBpm());
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void updateWithoutASelectedExerciseReturnsMessage() {
+        var result = tryUpdateExercise(
+                null, "Squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60");
+
+        assertFalse(result.isSuccess());
+        assertEquals("Select an exercise to edit", result.errorMessage());
+    }
+
+    @Test
+    void updateCanKeepTheExerciseOwnName() {
+        RehabilitationExercise squat = createExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        var result = tryUpdateExercise(
+                squat, "Squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "90");
+
+        assertTrue(result.isSuccess());
+        assertEquals(90, squat.getGoal().target());
+    }
+
+    @Test
+    void updateWithInvalidValuesReturnsMessageAndChangesNothing() {
+        createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        RehabilitationExercise squat = createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        assertUpdateFails(squat, "plank", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+        assertUpdateFails(squat, "   ", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+        assertUpdateFails(squat, "Deep squat", null, ExerciseGoal.Type.DURATION, "60");
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, null, "60");
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "abc");
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "0");
+
+        heartRateText = "221";
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+
+        heartRateText = "130";
+        intensityText = "11";
+        assertUpdateFails(squat, "Deep squat", AnatomicalDistrict.CARDIO, ExerciseGoal.Type.DURATION, "60");
+
+    }
+
+    private void assertUpdateFails(RehabilitationExercise exercise, String name, AnatomicalDistrict district,
+                                   ExerciseGoal.Type goalType, String targetText) {
+        var result = tryUpdateExercise(exercise, name, district, goalType, targetText);
+
+        assertFalse(result.isSuccess());
+        assertNotNull(result.errorMessage());
+        assertFalse(result.errorMessage().isBlank());
+        assertEquals("Squat", exercise.name());
+        assertEquals(AnatomicalDistrict.LOWER_LIMB, exercise.getAnatomicalDistrict());
+        assertEquals(GOAL, exercise.getGoal());
+    }
+
+    @Test
+    void deleteRemovesTheExerciseFromTheCatalog() {
+        createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        RehabilitationExercise squat = createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var result = controller.tryDeleteExercise(squat);
+
+        assertTrue(result.isSuccess());
+        assertSame(squat, result.exercise());
+        assertEquals(1, catalog.getExercises().size());
+        assertEquals("Plank", catalog.getExercises().get(0).name());
+    }
+
+    @Test
+    void exerciseUsedInAProtocolCannotBeDeleted() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog sharedCatalog = new ExerciseCatalog();
+        ExerciseCatalogController sharedController = new ExerciseCatalogController(sharedCatalog, protocols);
+        RehabilitationExercise squat = sharedCatalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocols.createProtocol("Warm-up").addExercise(squat);
+        protocols.createProtocol("Cool-down").addExercise(squat);
+
+        var result = sharedController.tryDeleteExercise(squat);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.errorMessage().contains("Warm-up"));
+        assertTrue(result.errorMessage().contains("Cool-down"));
+        assertEquals(1, sharedCatalog.getExercises().size());
+    }
+
+    @Test
+    void blockedReasonIsNullWhenTheExerciseIsNotInAnyProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog sharedCatalog = new ExerciseCatalog();
+        ExerciseCatalogController sharedController = new ExerciseCatalogController(sharedCatalog, protocols);
+        RehabilitationExercise squat = sharedCatalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        RehabilitationExercise plank = sharedCatalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        protocols.createProtocol("Warm-up").addExercise(squat);
+
+        assertNull(sharedController.getDeleteBlockedReason(plank));
+        assertNull(sharedController.getDeleteBlockedReason(null));
+        assertTrue(sharedController.tryDeleteExercise(plank).isSuccess());
+        assertEquals(1, sharedCatalog.getExercises().size());
+    }
+
+    @Test
+    void exerciseBecomesDeletableAfterItIsRemovedFromEveryProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog sharedCatalog = new ExerciseCatalog();
+        ExerciseCatalogController sharedController = new ExerciseCatalogController(sharedCatalog, protocols);
+        RehabilitationExercise squat = sharedCatalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        TherapyProtocol warmUp = protocols.createProtocol("Warm-up");
+        warmUp.addExercise(squat);
+        warmUp.addExercise(squat);
+
+        warmUp.removeExerciseAt(0);
+        assertFalse(sharedController.tryDeleteExercise(squat).isSuccess());
+
+        warmUp.removeExerciseAt(0);
+        assertTrue(sharedController.tryDeleteExercise(squat).isSuccess());
+        assertTrue(sharedCatalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void exerciseCanBeDeletedAgainWhenNoProtocolContainsIt() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog sharedCatalog = new ExerciseCatalog();
+        ExerciseCatalogController sharedController = new ExerciseCatalogController(sharedCatalog, protocols);
+        RehabilitationExercise squat = sharedCatalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocols.createProtocol("Warm-up");
+
+        assertTrue(sharedController.tryDeleteExercise(squat).isSuccess());
+        assertTrue(sharedCatalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void operationsDoneThroughTheControllerNotifyCatalogObservers() {
+        int[] notifications = {0};
+        catalog.addChangeListener(() -> notifications[0]++);
+
+        var created = tryCreateExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, ExerciseGoal.Type.DURATION, "60");
+        assertEquals(1, notifications[0]);
+
+        tryUpdateExercise(
+                created.exercise(), "Deep squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "90");
+        assertEquals(2, notifications[0]);
+
+        controller.tryDeleteExercise(created.exercise());
+        assertEquals(3, notifications[0]);
+    }
+
+    @Test
+    void failedOperationsDoneThroughTheControllerDoNotNotifyObservers() {
+        RehabilitationExercise squat = createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        int[] notifications = {0};
+        catalog.addChangeListener(() -> notifications[0]++);
+
+        tryCreateExercise("squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60");
+        tryUpdateExercise(squat, "   ", AnatomicalDistrict.CORE, ExerciseGoal.Type.DURATION, "60");
+        controller.tryDeleteExercise(null);
+
+        assertEquals(0, notifications[0]);
+    }
+
+    @Test
+    void deleteWithoutASelectedExerciseReturnsMessage() {
+        createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var result = controller.tryDeleteExercise(null);
+
+        assertFalse(result.isSuccess());
+        assertEquals("Select an exercise to delete", result.errorMessage());
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void deleteOfAnExerciseOutsideTheCatalogReturnsMessage() {
+        createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        RehabilitationExercise outsider = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, GOAL);
+
+        var result = controller.tryDeleteExercise(outsider);
+
+        assertFalse(result.isSuccess());
+        assertFalse(result.errorMessage().isBlank());
+        assertEquals(1, catalog.getExercises().size());
+    }
+
+    @Test
+    void deletingTheSameExerciseTwiceReturnsMessage() {
+        RehabilitationExercise squat = createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        controller.tryDeleteExercise(squat);
+
+        var result = controller.tryDeleteExercise(squat);
+
+        assertFalse(result.isSuccess());
+        assertFalse(result.errorMessage().isBlank());
+        assertTrue(catalog.getExercises().isEmpty());
+    }
+
+    @Test
+    void rowShowsAllFieldsOfAnExercise() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 7, 130);
+
+        assertArrayEquals(
+                new String[] {"Squat", "Lower limb", "60 s", "7", "130 BPM"},
+                controller.getExerciseRow(exercise));
+    }
+
+    @Test
+    void rowShowsRepetitionsGoal() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Plank", AnatomicalDistrict.CORE, new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12), 120);
+
+        assertEquals("12 reps", controller.getExerciseRow(exercise)[2]);
+    }
+
+    @Test
+    void rowShowsNotSetWhenHeartRateIsMissing() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.CORE, GOAL);
+
+        assertEquals("not set", controller.getExerciseRow(exercise)[4]);
+    }
+
+    @Test
+    void rowShowsIntensityAsNumberEvenWhenZero() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.CORE, GOAL, 120);
+
+        assertEquals("0", controller.getExerciseRow(exercise)[3]);
+    }
+
+    @Test
+    void rowFormatsEveryDistrict() {
+        assertEquals("Upper limb", districtCell(AnatomicalDistrict.UPPER_LIMB));
+        assertEquals("Lower limb", districtCell(AnatomicalDistrict.LOWER_LIMB));
+        assertEquals("Core", districtCell(AnatomicalDistrict.CORE));
+        assertEquals("Cardio", districtCell(AnatomicalDistrict.CARDIO));
+    }
+
+    private String districtCell(AnatomicalDistrict district) {
+        return controller.getExerciseRow(
+                new RehabilitationExercise("Exercise", district, GOAL, 120))[1];
     }
 
     private void assertFailure(ExerciseCatalogController.CreationResult result) {
@@ -184,30 +445,20 @@ class ExerciseCatalogControllerTest {
         assertTrue(catalog.getExercises().size() <= 1);
     }
 
-    private static JTextField getHeartRateTextField(ExerciseCatalogController controller) {
-        JPanel panel = controller.getMaxSafeHeartRateInput();
-        for (Component component : panel.getComponents()) {
-            if (component instanceof JTextField textField) {
-                return textField;
-            }
-        }
-        throw new AssertionError("Heart-rate text field is missing from the controller panel");
+    private RehabilitationExercise createExercise(String name, AnatomicalDistrict district, ExerciseGoal goal) {
+        var result = tryCreateExercise(name, district, goal.type(), Integer.toString(goal.target()));
+        assertTrue(result.isSuccess(), result.errorMessage());
+        return result.exercise();
     }
 
-    private static final class SilentExerciseCatalogController extends ExerciseCatalogController {
-        private int errorMessagesShown;
+    private ExerciseCatalogController.CreationResult tryCreateExercise(
+            String name, AnatomicalDistrict district, ExerciseGoal.Type goalType, String target) {
+        return controller.tryCreateExercise(name, district, goalType, target, heartRateText, intensityText);
+    }
 
-        SilentExerciseCatalogController() {
-            super();
-        }
-
-        SilentExerciseCatalogController(ExerciseCatalog catalog) {
-            super(catalog);
-        }
-
-        @Override
-        protected void displayHeartRateErrorMessage() {
-            errorMessagesShown++;
-        }
+    private ExerciseCatalogController.CreationResult tryUpdateExercise(
+            RehabilitationExercise exercise, String name, AnatomicalDistrict district, ExerciseGoal.Type goalType,
+            String target) {
+        return controller.tryUpdateExercise(exercise, name, district, goalType, target, heartRateText, intensityText);
     }
 }

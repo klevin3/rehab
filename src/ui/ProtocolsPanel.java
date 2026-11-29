@@ -1,0 +1,215 @@
+package ui;
+
+import Exercise.RehabilitationExercise;
+import Organization.ExerciseCatalog;
+import Organization.TherapyProtocol;
+import java.util.List;
+import java.util.function.Predicate;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.SelectionMode;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TitledPane;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import medsim.ClinicalProfileType;
+
+public class ProtocolsPanel extends BorderPane {
+    private final ProtocolEditorController controller;
+    private final ExerciseCatalog catalog;
+    private final Runnable onProtocolsChanged;
+    private final TableView<TherapyProtocol> table = new TableView<>();
+    private final Label message = new Label();
+
+    public ProtocolsPanel(
+            ProtocolEditorController controller,
+            ExerciseCatalog catalog,
+            Predicate<TherapyProtocol> isProtocolInUse,
+            Runnable onProtocolsChanged
+    ) {
+        this.controller = controller;
+        this.catalog = catalog;
+        this.onProtocolsChanged = onProtocolsChanged;
+
+        TableColumn<TherapyProtocol, String> name = new TableColumn<>("Name");
+        name.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().name()));
+        TableColumn<TherapyProtocol, String> profile = new TableColumn<>("Target profile");
+        profile.setCellValueFactory(cell -> {
+            var value = cell.getValue().getTargetProfile();
+            return new ReadOnlyStringWrapper(value == null ? "" : value.toString());
+        });
+        name.setSortable(false);
+        profile.setSortable(false);
+        table.getColumns().setAll(List.of(name, profile));
+        table.getItems().setAll(controller.getProtocols());
+        table.setPlaceholder(new Label("No protocols"));
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.getSelectionModel().selectedItemProperty().addListener((observable, old, selected) ->
+                controller.selectProtocolForDeletion(selected));
+
+        Button create = new Button("New");
+        create.setOnAction(event -> showNewDialog());
+        Button edit = new Button("Edit");
+        edit.setOnAction(event -> showEditor(table.getSelectionModel().getSelectedItem()));
+        Button delete = new Button("Delete");
+        delete.setOnAction(event -> deleteSelection(isProtocolInUse));
+        for (Button action : new Button[] {edit, delete}) {
+            action.visibleProperty().bind(table.getSelectionModel().selectedItemProperty().isNotNull());
+            action.managedProperty().bind(action.visibleProperty());
+        }
+
+        HBox toolbar = new HBox(8, create, edit, delete, message);
+        toolbar.setAlignment(Pos.CENTER_LEFT);
+        message.setWrapText(true);
+        setTop(toolbar);
+        setCenter(table);
+        BorderPane.setMargin(table, new Insets(10, 0, 0, 0));
+        setPadding(new Insets(12));
+    }
+
+    private void showNewDialog() {
+        TextField name = new TextField();
+        ComboBox<ClinicalProfileType> profile = new ComboBox<>(FXCollections.observableArrayList(ClinicalProfileType.values()));
+        profile.setMaxWidth(Double.MAX_VALUE);
+        Label error = new Label();
+        error.setWrapText(true);
+        GridPane fields = new GridPane();
+        fields.setHgap(12);
+        fields.setVgap(8);
+        fields.addRow(0, new Label("Name"), name);
+        fields.addRow(1, new Label("Target profile"), profile);
+        GridPane.setHgrow(name, Priority.ALWAYS);
+
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.initOwner(getScene().getWindow());
+        dialog.setTitle("New Therapy Protocol");
+        dialog.getDialogPane().setPrefWidth(390);
+        dialog.getDialogPane().setContent(new VBox(10, fields, error));
+        ButtonType save = new ButtonType("Save", ButtonType.OK.getButtonData());
+        dialog.getDialogPane().getButtonTypes().add(save);
+        dialog.getDialogPane().lookupButton(save).addEventFilter(ActionEvent.ACTION, event -> {
+            var result = controller.tryCreateProtocol(name.getText(), profile.getValue());
+            if (!result.isSuccess()) {
+                error.setText(result.errorMessage());
+                event.consume();
+                return;
+            }
+            table.getItems().add(result.protocol());
+            table.getSelectionModel().select(result.protocol());
+            message.setText("Created: " + result.protocol().name());
+            onProtocolsChanged.run();
+        });
+        dialog.showAndWait();
+    }
+
+    private void deleteSelection(Predicate<TherapyProtocol> isProtocolInUse) {
+        TherapyProtocol protocol = controller.getSelectedProtocolForDeletion();
+        if (protocol == null) {
+            return;
+        }
+        if (isProtocolInUse.test(protocol)) {
+            message.setText("Cannot delete a protocol with a prepared or running session.");
+            return;
+        }
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION,
+                "Delete \"" + protocol.name() + "\"?", ButtonType.YES, ButtonType.NO);
+        confirmation.initOwner(getScene().getWindow());
+        confirmation.setTitle("Delete Therapy Protocol");
+        confirmation.setHeaderText(null);
+        if (confirmation.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
+            if (controller.deleteSelectedProtocol()) {
+                table.getSelectionModel().clearSelection();
+                table.getItems().remove(protocol);
+                message.setText("Deleted: " + protocol.name());
+                onProtocolsChanged.run();
+            } else {
+                message.setText("The selected protocol is no longer available.");
+            }
+        }
+    }
+
+    private void showEditor(TherapyProtocol protocol) {
+        if (protocol == null) {
+            return;
+        }
+        ListView<RehabilitationExercise> catalogExercises =
+                new ListView<>(FXCollections.observableArrayList(catalog.getExercises()));
+        ListView<RehabilitationExercise> protocolExercises =
+                new ListView<>(FXCollections.observableArrayList(protocol.getExercises()));
+        Label status = new Label();
+        status.setWrapText(true);
+
+        Button add = new Button("Add");
+        add.setOnAction(event -> {
+            boolean changed = false;
+            for (RehabilitationExercise exercise : List.copyOf(catalogExercises.getSelectionModel().getSelectedItems())) {
+                var result = controller.tryAddExerciseToProtocol(protocol, exercise);
+                if (!result.isSuccess()) {
+                    status.setText(result.errorMessage());
+                    break;
+                }
+                changed = true;
+                status.setText("Added exercises to " + protocol.name());
+            }
+            if (changed) {
+                protocolExercises.getItems().setAll(protocol.getExercises());
+                onProtocolsChanged.run();
+            }
+        });
+
+        Button remove = new Button("Remove");
+        remove.setOnAction(event -> {
+            var indices = List.copyOf(protocolExercises.getSelectionModel().getSelectedIndices());
+            boolean changed = false;
+            for (int index = indices.size() - 1; index >= 0; index--) {
+                var result = controller.tryRemoveExerciseFromProtocol(protocol, indices.get(index));
+                if (!result.isSuccess()) {
+                    status.setText(result.errorMessage());
+                    break;
+                }
+                changed = true;
+                status.setText("Removed exercises from " + protocol.name());
+            }
+            if (changed) {
+                protocolExercises.getSelectionModel().clearSelection();
+                protocolExercises.getItems().setAll(protocol.getExercises());
+                onProtocolsChanged.run();
+            }
+        });
+
+        HBox lists = new HBox(12, exerciseList("Exercise Catalog", catalogExercises, add),
+                exerciseList("Protocol Exercises", protocolExercises, remove));
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.initOwner(getScene().getWindow());
+        dialog.setTitle("Edit Protocol - " + protocol.name());
+        dialog.getDialogPane().setContent(new VBox(8, lists, status));
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        dialog.showAndWait();
+    }
+
+    private TitledPane exerciseList(String title, ListView<RehabilitationExercise> exercises, Button action) {
+        exercises.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        exercises.setPrefSize(260, 240);
+        action.visibleProperty().bind(exercises.getSelectionModel().selectedItemProperty().isNotNull());
+        action.managedProperty().bind(action.visibleProperty());
+        TitledPane section = new TitledPane(title, new VBox(6, exercises, action));
+        section.setCollapsible(false);
+        HBox.setHgrow(section, Priority.ALWAYS);
+        return section;
+    }
+}

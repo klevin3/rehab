@@ -1,49 +1,160 @@
 package ui;
 
+import Exercise.RehabilitationExercise;
+import Organization.TherapyProtocol;
 import Session.SessionContext;
-import Session.SessionStatus;
-
-import java.awt.GridLayout;
 import java.util.Objects;
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
+import medsim.ClinicalProfileType;
+import medsim.TelemetrySample;
 
 public class SessionMonitorController {
-    private final SessionContext session;
-    private final JPanel panel = new JPanel(new GridLayout(0, 2, 10, 10));
-    private final JLabel statusLabel = new JLabel();
-    private final JButton pauseButton = new JButton("Pause");
+    private RehabilitationExercise selectedExercise;
+    private TherapyProtocol selectedProtocol;
+    private SessionContext preparedSession;
+    private SessionContext activeSession;
 
-    public SessionMonitorController(SessionContext session) {
-        this.session = Objects.requireNonNull(session, "session");
-        panel.setBorder(BorderFactory.createTitledBorder("Session monitor"));
-        panel.add(statusLabel);
-        panel.add(pauseButton);
-
-        pauseButton.addActionListener(event -> {
-            if (session.pause()) {
-                refresh();
-            } else {
-                statusLabel.setText("Only a running session can be paused");
-            }
-        });
-
-        refresh();
+    /** Stores the catalog exercise selected for a future single-exercise session. */
+    public void selectExercise(RehabilitationExercise exercise) {
+        selectedExercise = Objects.requireNonNull(exercise, "exercise");
+        if (!isSessionActive()) {
+            preparedSession = null;
+        }
     }
 
-    public JPanel getPanel() {
-        return panel;
+    public RehabilitationExercise getSelectedExercise() {
+        return selectedExercise;
     }
 
-    public JButton getPauseButton() {
-        return pauseButton;
+    public void selectProtocol(TherapyProtocol protocol) {
+        selectedProtocol = Objects.requireNonNull(protocol, "protocol");
+        if (!isSessionActive()) {
+            preparedSession = null;
+        }
     }
 
-    public void refresh() {
-        SessionStatus status = session.getStatus();
-        statusLabel.setText("Session status: " + status);
-        pauseButton.setEnabled(status == SessionStatus.RUNNING);
+    public TherapyProtocol getSelectedProtocol() {
+        return selectedProtocol;
+    }
+
+    public void clearSelectedProtocol() {
+        selectedProtocol = null;
+    }
+
+    public String getSelectedProtocolStartError() {
+        return getProtocolStartError(selectedProtocol);
+    }
+
+    String getProtocolStartError(TherapyProtocol protocol) {
+        if (protocol == null) {
+            return "Select a protocol first";
+        }
+        if (protocol.getTargetProfile() == null) {
+            return "Assign a target patient profile to the protocol first";
+        }
+        if (!protocol.hasExercises()) {
+            return "Add at least one exercise to the protocol before starting it";
+        }
+        return null;
+    }
+
+    public boolean canStartSelectedProtocol() {
+        return getSelectedProtocolStartError() == null;
+    }
+
+    /** Prepares a session from the selected protocol and its assigned patient profile. */
+    public SessionContext prepareProtocolSession(long seed) {
+        if (isSessionActive()) {
+            throw new IllegalStateException("A session is already active");
+        }
+        String error = getSelectedProtocolStartError();
+        if (error != null) {
+            throw new IllegalStateException(error);
+        }
+        preparedSession = new SessionContext(selectedProtocol, seed);
+        return preparedSession;
+    }
+
+    public void clearSelectedExercise() {
+        selectedExercise = null;
+        if (!isSessionActive()) {
+            preparedSession = null;
+        }
+    }
+
+    /** Creates a session context using the selected exercise and patient profile. */
+    public SessionContext prepareSession(ClinicalProfileType profileType, long seed) {
+        if (isSessionActive()) {
+            throw new IllegalStateException("A session is already active");
+        }
+        if (selectedExercise == null) {
+            throw new IllegalStateException("Select an exercise before preparing a session");
+        }
+        preparedSession = new SessionContext(
+                Objects.requireNonNull(profileType, "profileType"),
+                seed,
+                selectedExercise
+        );
+        return preparedSession;
+    }
+
+    public SessionContext startSession() {
+        if (preparedSession == null) {
+            throw new IllegalStateException("Prepare a session before starting it");
+        }
+        preparedSession.start();
+        activeSession = preparedSession;
+        return activeSession;
+    }
+
+    public SessionContext getPreparedSession() {
+        return preparedSession;
+    }
+
+    public SessionContext getActiveSession() {
+        return activeSession;
+    }
+
+    public boolean isSessionRunning() {
+        return activeSession != null && activeSession.isRunning();
+    }
+
+    public boolean isSessionPaused() {
+        return activeSession != null && activeSession.isPaused();
+    }
+
+    public boolean isSessionActive() {
+        return isSessionRunning() || isSessionPaused();
+    }
+
+    public boolean pauseSession() {
+        return activeSession != null && activeSession.pause();
+    }
+
+    /** Returns whether the protocol is tied to a session being prepared or run. */
+    public boolean isProtocolInUse(TherapyProtocol protocol) {
+        if (protocol == null) {
+            return false;
+        }
+        if (preparedSession != null && preparedSession.getPreparedProtocol() == protocol) {
+            return preparedSession != activeSession || isSessionActive();
+        }
+        return activeSession != null
+                && activeSession.getPreparedProtocol() == protocol
+                && isSessionActive();
+    }
+
+    /** Advances the active session's simulated patient telemetry. */
+    public TelemetrySample advanceTelemetry(int deltaSeconds) {
+        if (!isSessionRunning()) {
+            throw new IllegalStateException("Start a session before advancing telemetry");
+        }
+        return activeSession.tick(deltaSeconds);
+    }
+
+    public void recordRepetition() {
+        if (!isSessionRunning()) {
+            throw new IllegalStateException("Start a session before recording a repetition");
+        }
+        activeSession.recordRepetition();
     }
 }

@@ -1,4 +1,142 @@
 package ui;
 
+import Exercise.RehabilitationExercise;
+import Organization.ExerciseCatalog;
+import Organization.Protocols;
+import Organization.TherapyProtocol;
+import medsim.ClinicalProfileType;
+
+import java.util.List;
+import java.util.Objects;
+
 public class ProtocolEditorController {
+    private final Protocols protocols;
+    private TherapyProtocol selectedProtocolForDeletion;
+    private final ExerciseCatalog catalog;
+
+    public ProtocolEditorController() {
+        this(new Protocols());
+    }
+
+    public ProtocolEditorController(Protocols protocols) {
+        this(protocols, new ExerciseCatalog());
+    }
+
+    // the catalog is the only source of exercises that can be added to a protocol
+    public ProtocolEditorController(Protocols protocols, ExerciseCatalog catalog) {
+        this.protocols = Objects.requireNonNull(protocols, "protocols");
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
+    }
+
+    public List<TherapyProtocol> getProtocols() {
+        return protocols.getProtocols();
+    }
+
+    public void selectProtocolForDeletion(TherapyProtocol protocol) {
+        if (protocol != null && !protocols.getProtocols().contains(protocol)) {
+            throw new IllegalArgumentException("The selected protocol is not available");
+        }
+        selectedProtocolForDeletion = protocol;
+    }
+
+    public TherapyProtocol getSelectedProtocolForDeletion() {
+        return selectedProtocolForDeletion;
+    }
+
+    public boolean deleteSelectedProtocol() {
+        if (selectedProtocolForDeletion == null) {
+            return false;
+        }
+        boolean removed = protocols.removeProtocol(selectedProtocolForDeletion);
+        if (removed) {
+            selectedProtocolForDeletion = null;
+        }
+        return removed;
+    }
+
+    public record CreationResult(TherapyProtocol protocol, String errorMessage) {
+        public boolean isSuccess() {
+            return protocol != null;
+        }
+    }
+
+    public CreationResult tryCreateProtocol(String name) {
+        try {
+            return new CreationResult(protocols.createProtocol(name), null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return failure(exception.getMessage());
+        }
+    }
+
+    public CreationResult tryCreateProtocol(String name, ClinicalProfileType targetProfile) {
+        if (targetProfile == null) {
+            return failure("Select a target patient profile");
+        }
+
+        try {
+            return new CreationResult(protocols.createProtocol(name, targetProfile), null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return failure(exception.getMessage());
+        }
+    }
+
+    /** Outcome of adding an exercise to a protocol, with an error message when it fails. */
+    public record AddExerciseResult(RehabilitationExercise exercise, String errorMessage) {
+        public boolean isSuccess() {
+            return exercise != null;
+        }
+    }
+
+    // E1-11: add a catalog exercise at the end of a protocol; the same exercise may be added more than once
+    public AddExerciseResult tryAddExerciseToProtocol(TherapyProtocol protocol, RehabilitationExercise exercise) {
+        if (protocol == null) {
+            return addFailure("Select a protocol");
+        }
+        if (exercise == null) {
+            return addFailure("Select an exercise");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return addFailure("The protocol does not exist");
+        }
+        if (catalog.getExercises().stream().noneMatch(existing -> existing == exercise)) {
+            return addFailure("The exercise is not in the catalog");
+        }
+
+        protocol.addExercise(exercise);
+        return new AddExerciseResult(exercise, null);
+    }
+
+    private AddExerciseResult addFailure(String message) {
+        return new AddExerciseResult(null, message);
+    }
+
+    /** Outcome of removing an exercise from a protocol, with an error message when it fails. */
+    public record RemoveExerciseResult(RehabilitationExercise exercise, String errorMessage) {
+        public boolean isSuccess() {
+            return exercise != null;
+        }
+    }
+
+    // E1-12: remove the exercise at the given position of a protocol; the catalog is not changed
+    public RemoveExerciseResult tryRemoveExerciseFromProtocol(TherapyProtocol protocol, int exerciseIndex) {
+        if (protocol == null) {
+            return removeFailure("Select a protocol");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return removeFailure("The protocol does not exist");
+        }
+        if (exerciseIndex < 0 || exerciseIndex >= protocol.getExercises().size()) {
+            return removeFailure("Select an exercise to remove");
+        }
+
+        return new RemoveExerciseResult(protocol.removeExerciseAt(exerciseIndex), null);
+    }
+
+    private RemoveExerciseResult removeFailure(String message) {
+        return new RemoveExerciseResult(null, message);
+    }
+
+    private CreationResult failure(String message) {
+        return new CreationResult(null, message);
+    }
 }
