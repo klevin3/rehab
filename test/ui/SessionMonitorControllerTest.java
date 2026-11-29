@@ -1,6 +1,7 @@
 package ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,6 +68,22 @@ class SessionMonitorControllerTest {
         var sample = controller.advanceTelemetry(1);
         assertEquals(1, sample.getElapsedSeconds());
         assertSame(sample, controller.getActiveSession().getLatestSample());
+    }
+
+    @Test
+    void pausesTheActiveSessionAndStopsFurtherTelemetry() {
+        var controller = new SessionMonitorController();
+        controller.selectExercise(exercise("Squat", 6));
+        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
+        controller.startSession();
+        controller.advanceTelemetry(3);
+
+        assertTrue(controller.pauseSession());
+
+        assertTrue(controller.isSessionPaused());
+        assertFalse(controller.isSessionRunning());
+        assertThrows(IllegalStateException.class, () -> controller.advanceTelemetry(1));
+        assertEquals(3, controller.getActiveSession().getActiveExerciseElapsedSeconds());
     }
 
     @Test

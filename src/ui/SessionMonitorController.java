@@ -16,7 +16,9 @@ public class SessionMonitorController {
     /** Stores the catalog exercise selected for a future single-exercise session. */
     public void selectExercise(RehabilitationExercise exercise) {
         selectedExercise = Objects.requireNonNull(exercise, "exercise");
-        preparedSession = null;
+        if (!isSessionActive()) {
+            preparedSession = null;
+        }
     }
 
     public RehabilitationExercise getSelectedExercise() {
@@ -25,7 +27,7 @@ public class SessionMonitorController {
 
     public void selectProtocol(TherapyProtocol protocol) {
         selectedProtocol = Objects.requireNonNull(protocol, "protocol");
-        if (!isSessionRunning()) {
+        if (!isSessionActive()) {
             preparedSession = null;
         }
     }
@@ -61,8 +63,8 @@ public class SessionMonitorController {
 
     /** Prepares a session from the selected protocol and its assigned patient profile. */
     public SessionContext prepareProtocolSession(long seed) {
-        if (isSessionRunning()) {
-            throw new IllegalStateException("A session is already running");
+        if (isSessionActive()) {
+            throw new IllegalStateException("A session is already active");
         }
         String error = getSelectedProtocolStartError();
         if (error != null) {
@@ -74,13 +76,15 @@ public class SessionMonitorController {
 
     public void clearSelectedExercise() {
         selectedExercise = null;
-        preparedSession = null;
+        if (!isSessionActive()) {
+            preparedSession = null;
+        }
     }
 
     /** Creates a session context using the selected exercise and patient profile. */
     public SessionContext prepareSession(ClinicalProfileType profileType, long seed) {
-        if (isSessionRunning()) {
-            throw new IllegalStateException("A session is already running");
+        if (isSessionActive()) {
+            throw new IllegalStateException("A session is already active");
         }
         if (selectedExercise == null) {
             throw new IllegalStateException("Select an exercise before preparing a session");
@@ -114,17 +118,29 @@ public class SessionMonitorController {
         return activeSession != null && activeSession.isRunning();
     }
 
+    public boolean isSessionPaused() {
+        return activeSession != null && activeSession.isPaused();
+    }
+
+    public boolean isSessionActive() {
+        return isSessionRunning() || isSessionPaused();
+    }
+
+    public boolean pauseSession() {
+        return activeSession != null && activeSession.pause();
+    }
+
     /** Returns whether the protocol is tied to a session being prepared or run. */
     public boolean isProtocolInUse(TherapyProtocol protocol) {
         if (protocol == null) {
             return false;
         }
         if (preparedSession != null && preparedSession.getPreparedProtocol() == protocol) {
-            return preparedSession != activeSession || preparedSession.isRunning();
+            return preparedSession != activeSession || isSessionActive();
         }
         return activeSession != null
                 && activeSession.getPreparedProtocol() == protocol
-                && activeSession.isRunning();
+                && isSessionActive();
     }
 
     /** Advances the active session's simulated patient telemetry. */

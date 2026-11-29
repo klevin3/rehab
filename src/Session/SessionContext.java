@@ -118,6 +118,20 @@ public class SessionContext {
         return state instanceof RunningState;
     }
 
+    public boolean isPaused() {
+        return state instanceof PausedState;
+    }
+
+    /** Pauses the active exercise without changing its current progress. */
+    public boolean pause() {
+        if (!isRunning()) {
+            return false;
+        }
+
+        state = new PausedState();
+        return true;
+    }
+
     /** Transitions the prepared session from idle to running. */
     public void start() {
         if (!(state instanceof IdleState)) {

@@ -109,10 +109,16 @@ public class SessionMonitorPanel extends ScrollPane {
         startSession.setMinSize(112, 44);
         startSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         startSession.managedProperty().bind(startSession.visibleProperty());
+        Button pauseSession = new Button("Pause");
+        pauseSession.setMinSize(112, 44);
+        pauseSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        pauseSession.managedProperty().bind(pauseSession.visibleProperty());
+        HBox sessionActions = new HBox(8, startSession, pauseSession);
+        sessionActions.setAlignment(Pos.CENTER_RIGHT);
         BorderPane modeContent = new BorderPane(new VBox(6, singleRow, protocolRow));
-        modeContent.setRight(startSession);
-        BorderPane.setAlignment(startSession, Pos.CENTER_RIGHT);
-        BorderPane.setMargin(startSession, new Insets(0, 0, 0, 12));
+        modeContent.setRight(sessionActions);
+        BorderPane.setAlignment(sessionActions, Pos.CENTER_RIGHT);
+        BorderPane.setMargin(sessionActions, new Insets(0, 0, 0, 12));
         TitledPane modePane = new TitledPane("Mode", modeContent);
         modePane.setCollapsible(false);
         TelemetryPanel telemetry = new TelemetryPanel();
@@ -179,9 +185,13 @@ public class SessionMonitorPanel extends ScrollPane {
             TherapyProtocol selection = protocol ? protocolChoices.getValue() : null;
             boolean hasChoice = exercise != null || selection != null;
             boolean running = sessionController.isSessionRunning();
-            startSession.setVisible(hasChoice && !running);
-            previewPane.setVisible(hasChoice || running);
-            if (running) {
+            boolean paused = sessionController.isSessionPaused();
+            boolean active = running || paused;
+            startSession.setVisible(hasChoice && !active);
+            pauseSession.setVisible(running);
+            previewPane.setVisible(hasChoice || active);
+            if (active) {
+                sessionMessage.setText("");
                 return;
             }
 
@@ -238,6 +248,16 @@ public class SessionMonitorPanel extends ScrollPane {
             refreshActiveExercise.accept(sessionController.getActiveSession());
         }));
         telemetryTimer.setCycleCount(Timeline.INDEFINITE);
+        pauseSession.setOnAction(event -> {
+            if (!sessionController.pauseSession()) {
+                sessionMessage.setText("Only a running session can be paused.");
+                return;
+            }
+            telemetryTimer.stop();
+            status.setText("Paused");
+            telemetryStatus.setText("Paused");
+            updateControls.run();
+        });
         recordRep.setOnAction(event -> {
             try {
                 sessionController.recordRepetition();

@@ -77,6 +77,48 @@ class SessionContextTest {
     }
 
     @Test
+    void pausePreservesTimedExerciseProgressAndPreventsFurtherTicks() {
+        var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
+        var session = new SessionContext(PROFILE, SEED, exercise);
+        session.start();
+        session.tick(7);
+        int activeIndex = session.getActiveExerciseIndex();
+
+        assertTrue(session.pause());
+
+        assertTrue(session.isPaused());
+        assertSame(exercise, session.getActiveExercise());
+        assertEquals(activeIndex, session.getActiveExerciseIndex());
+        assertEquals(7, session.getActiveExerciseElapsedSeconds());
+        assertEquals(53, session.getActiveExerciseRemainingSeconds().orElseThrow());
+        assertThrows(IllegalStateException.class, () -> session.tick(1));
+        assertEquals(7, session.getActiveExerciseElapsedSeconds());
+    }
+
+    @Test
+    void pausePreservesRepetitionProgressAndPreventsFurtherRepetitions() {
+        var exercise = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5);
+        var session = new SessionContext(PROFILE, SEED, exercise);
+        session.start();
+        session.recordRepetition();
+        session.recordRepetition();
+
+        assertTrue(session.pause());
+
+        assertEquals(8, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+        assertThrows(IllegalStateException.class, session::recordRepetition);
+        assertEquals(8, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+    }
+
+    @Test
+    void cannotPauseAnIdleSession() {
+        var session = new SessionContext(PROFILE, SEED);
+
+        assertFalse(session.pause());
+        assertTrue(session.getState() instanceof IdleState);
+    }
+
+    @Test
     void completesSingleTimedExerciseExactlyAtItsTarget() {
         var exercise = exercise("Squat", ExerciseGoal.Type.DURATION, 5, 4);
         var session = new SessionContext(PROFILE, SEED, exercise);
