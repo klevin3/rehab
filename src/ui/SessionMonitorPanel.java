@@ -119,11 +119,15 @@ public class SessionMonitorPanel extends ScrollPane {
         pauseSession.setMinSize(112, 44);
         pauseSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         pauseSession.managedProperty().bind(pauseSession.visibleProperty());
+        Button skipSession = new Button("Skip");
+        skipSession.setMinSize(112, 44);
+        skipSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        skipSession.managedProperty().bind(skipSession.visibleProperty());
         Button resumeSession = new Button("Resume");
         resumeSession.setMinSize(112, 44);
         resumeSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         resumeSession.managedProperty().bind(resumeSession.visibleProperty());
-        HBox sessionActions = new HBox(8, startSession, pauseSession, resumeSession);
+        HBox sessionActions = new HBox(8, startSession, pauseSession, skipSession, resumeSession);
         sessionActions.setAlignment(Pos.CENTER_RIGHT);
         BorderPane modeContent = new BorderPane(new VBox(6, singleRow, protocolRow));
         modeContent.setRight(sessionActions);
@@ -199,6 +203,7 @@ public class SessionMonitorPanel extends ScrollPane {
             boolean active = running || paused;
             startSession.setVisible(hasChoice && !active);
             pauseSession.setVisible(running);
+            skipSession.setVisible(running);
             resumeSession.setVisible(paused);
             previewPane.setVisible(hasChoice || active);
             if (active) {
@@ -268,6 +273,19 @@ public class SessionMonitorPanel extends ScrollPane {
             status.setText("Paused");
             telemetryStatus.setText("Paused");
             updateControls.run();
+        });
+        skipSession.setOnAction(event -> {
+            if (!sessionController.skipActiveExercise()) {
+                sessionMessage.setText("Only a running session can skip its active exercise.");
+                return;
+            }
+            SessionContext session = sessionController.getActiveSession();
+            sessionMessage.setText("");
+            refreshActiveExercise.accept(session);
+            if (sessionController.isSessionRunning()) {
+                telemetryStatus.setText("Running");
+                telemetryTimer.playFromStart();
+            }
         });
         resumeSession.setOnAction(event -> {
             if (!sessionController.resumeSession()) {

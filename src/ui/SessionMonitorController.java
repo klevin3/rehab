@@ -134,6 +134,10 @@ public class SessionMonitorController {
         return activeSession != null && activeSession.resume();
     }
 
+    public boolean skipActiveExercise() {
+        return activeSession != null && activeSession.skipActiveExercise();
+    }
+
     /** Returns whether the protocol is tied to a session being prepared or run. */
     public boolean isProtocolInUse(TherapyProtocol protocol) {
         if (protocol == null) {
