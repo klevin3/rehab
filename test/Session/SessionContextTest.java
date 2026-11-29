@@ -164,6 +164,60 @@ class SessionContextTest {
     }
 
     @Test
+    void skipsToTheNextExerciseAndResetsItsProgress() {
+        var first = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
+        var second = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 10, 6);
+        var protocol = new TherapyProtocol("Lower limb", PROFILE);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        var session = new SessionContext(protocol, SEED);
+        session.start();
+        session.tick(7);
+
+        assertTrue(session.skipActiveExercise());
+
+        assertTrue(session.isRunning());
+        assertSame(second, session.getActiveExercise());
+        assertEquals(1, session.getActiveExerciseIndex());
+        assertEquals(0, session.getActiveExerciseElapsedSeconds());
+        assertEquals(10, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+    }
+
+    @Test
+    void skippingTheLastExerciseCompletesTheSession() {
+        var exercise = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5);
+        var session = new SessionContext(PROFILE, SEED, exercise);
+        session.start();
+        session.recordRepetition();
+
+        assertTrue(session.skipActiveExercise());
+
+        assertTrue(session.getState() instanceof CompletedState);
+        assertNull(session.getActiveExercise());
+        assertEquals(-1, session.getActiveExerciseIndex());
+        assertTrue(session.getActiveExerciseRemainingRepetitions().isEmpty());
+    }
+
+    @Test
+    void cannotSkipWhenSessionIsIdlePausedOrCompleted() {
+        var idle = new SessionContext(PROFILE, SEED);
+        assertFalse(idle.skipActiveExercise());
+
+        var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
+        var paused = new SessionContext(PROFILE, SEED, exercise);
+        paused.start();
+        assertTrue(paused.pause());
+        assertFalse(paused.skipActiveExercise());
+
+        var completed = new SessionContext(
+                PROFILE, SEED, exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5));
+        completed.start();
+        completed.tick(1);
+        assertFalse(completed.skipActiveExercise());
+        assertTrue(completed.getState() instanceof CompletedState);
+    }
+
+    @Test
     void cannotPauseAnIdleSession() {
         var session = new SessionContext(PROFILE, SEED);
 

@@ -142,6 +142,22 @@ public class SessionContext {
         return true;
     }
 
+    /** Skips the active exercise and starts the next one, if available. */
+    public boolean skipActiveExercise() {
+        if (!isRunning() || activeExercise == null || activeExerciseIndex < 0) {
+            return false;
+        }
+
+        int nextIndex = activeExerciseIndex + 1;
+        if (nextIndex >= preparedExercises.size()) {
+            finishActiveExercise();
+            return true;
+        }
+
+        activateExercise(nextIndex);
+        return true;
+    }
+
     /** Transitions the prepared session from idle to running. */
     public void start() {
         if (!(state instanceof IdleState)) {

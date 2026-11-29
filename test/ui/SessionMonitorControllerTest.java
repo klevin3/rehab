@@ -109,6 +109,31 @@ class SessionMonitorControllerTest {
     }
 
     @Test
+    void forwardsSkipRequestsAndCompletesAfterSkippingTheLastExercise() {
+        var controller = new SessionMonitorController();
+        assertFalse(controller.skipActiveExercise());
+
+        var first = exercise("Squat", 6);
+        var second = exercise("Step-up", 4);
+        var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.ATHLETIC);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        controller.selectProtocol(protocol);
+        controller.prepareProtocolSession(1L);
+        controller.startSession();
+        controller.recordRepetition();
+
+        assertTrue(controller.skipActiveExercise());
+        assertTrue(controller.isSessionRunning());
+        assertSame(second, controller.getActiveSession().getActiveExercise());
+        assertEquals(10, controller.getActiveSession().getActiveExerciseRemainingRepetitions().orElseThrow());
+
+        assertTrue(controller.skipActiveExercise());
+        assertFalse(controller.isSessionRunning());
+        assertFalse(controller.skipActiveExercise());
+    }
+
+    @Test
     void rejectsProtocolsWithoutExercisesOrAssignedProfile() {
         var controller = new SessionMonitorController();
         var protocol = new TherapyProtocol("Empty protocol");
