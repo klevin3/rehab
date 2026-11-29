@@ -122,8 +122,8 @@ public class SessionContext {
         return state instanceof PausedState;
     }
 
-    public boolean isStopped() {
-        return state instanceof StoppedState;
+    public boolean isEnded() {
+        return state instanceof EndedState;
     }
 
     /** Pauses the active exercise without changing its current progress. */
@@ -146,8 +146,8 @@ public class SessionContext {
         return true;
     }
 
-    /** Stops an active session and discards the active exercise's progress. */
-    public boolean stop() {
+    /** Ends an active session and discards the active exercise's progress. */
+    public boolean end() {
         if (!isRunning() && !isPaused()) {
             return false;
         }
@@ -157,13 +157,13 @@ public class SessionContext {
         activeExerciseGoal = null;
         activeExerciseElapsedSeconds = 0;
         activeExerciseRepetitions = 0;
-        state = new StoppedState();
+        state = new EndedState();
         return true;
     }
 
     /** Resets a terminal session to idle and clears its active exercise progress. */
     public boolean reset() {
-        if (!(state instanceof CompletedState) && !(state instanceof StoppedState)) {
+        if (!(state instanceof CompletedState) && !(state instanceof EndedState)) {
             return false;
         }
 

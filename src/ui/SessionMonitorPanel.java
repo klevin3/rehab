@@ -127,18 +127,19 @@ public class SessionMonitorPanel extends ScrollPane {
         resumeSession.setMinSize(112, 44);
         resumeSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         resumeSession.managedProperty().bind(resumeSession.visibleProperty());
-        Button stopSession = new Button("Stop");
-        stopSession.setMinSize(112, 44);
-        stopSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        stopSession.managedProperty().bind(stopSession.visibleProperty());
-        Button doneSession = new Button("Done");
-        doneSession.setMinSize(112, 44);
-        doneSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        doneSession.managedProperty().bind(doneSession.visibleProperty());
+        Button endSession = new Button("End");
+        endSession.setMinSize(112, 44);
+        endSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        endSession.managedProperty().bind(endSession.visibleProperty());
+        Button newSession = new Button("New Session");
+        newSession.setMinSize(112, 44);
+        newSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        newSession.managedProperty().bind(newSession.visibleProperty());
         HBox sessionActions = new HBox(
-                8, startSession, pauseSession, skipSession, resumeSession, stopSession, doneSession);
+                8, startSession, pauseSession, skipSession, resumeSession, endSession, newSession);
         sessionActions.setAlignment(Pos.CENTER_RIGHT);
-        BorderPane modeContent = new BorderPane(new VBox(6, singleRow, protocolRow));
+        VBox modeSelection = new VBox(6, singleRow, protocolRow);
+        BorderPane modeContent = new BorderPane(modeSelection);
         modeContent.setRight(sessionActions);
         BorderPane.setAlignment(sessionActions, Pos.CENTER_RIGHT);
         BorderPane.setMargin(sessionActions, new Insets(0, 0, 0, 12));
@@ -210,15 +211,16 @@ public class SessionMonitorPanel extends ScrollPane {
             boolean running = sessionController.isSessionRunning();
             boolean paused = sessionController.isSessionPaused();
             boolean active = running || paused;
+            modeSelection.setDisable(active);
             SessionContext session = sessionController.getActiveSession();
-            boolean ended = session != null
-                    && (session.getState() instanceof CompletedState || session.isStopped());
-            startSession.setVisible(hasChoice && !active && !ended);
+            boolean terminal = session != null
+                    && (session.getState() instanceof CompletedState || session.isEnded());
+            startSession.setVisible(hasChoice && !active && !terminal);
             pauseSession.setVisible(running);
             skipSession.setVisible(running);
             resumeSession.setVisible(paused);
-            stopSession.setVisible(active);
-            doneSession.setVisible(ended);
+            endSession.setVisible(active);
+            newSession.setVisible(terminal);
             previewPane.setVisible(hasChoice || active);
             if (active) {
                 sessionMessage.setText("");
@@ -269,7 +271,6 @@ public class SessionMonitorPanel extends ScrollPane {
                 stopTelemetry();
                 status.setText("Completed");
                 telemetryStatus.setText("Not running");
-                modePane.setDisable(false);
                 updateControls.run();
             }
         };
@@ -313,24 +314,23 @@ public class SessionMonitorPanel extends ScrollPane {
             updateControls.run();
             telemetryTimer.playFromStart();
         });
-        stopSession.setOnAction(event -> {
-            if (!sessionController.stopSession()) {
-                sessionMessage.setText("Only a running or paused session can be stopped.");
+        endSession.setOnAction(event -> {
+            if (!sessionController.endSession()) {
+                sessionMessage.setText("Only a running or paused session can be ended.");
                 return;
             }
             telemetryTimer.stop();
             SessionContext session = sessionController.getActiveSession();
             currentExercise.setText("None");
             updateActiveRow.accept(session);
-            status.setText("Stopped");
+            status.setText("Ended");
             telemetryStatus.setText("Not running");
             sessionMessage.setText("");
-            modePane.setDisable(false);
             updateControls.run();
         });
-        doneSession.setOnAction(event -> {
-            if (!sessionController.resetSession()) {
-                sessionMessage.setText("Only a completed or stopped session can be reset.");
+        newSession.setOnAction(event -> {
+            if (!sessionController.prepareForNewSession()) {
+                sessionMessage.setText("End or complete the current session before setting up a new one.");
                 return;
             }
             telemetryTimer.stop();
@@ -345,7 +345,6 @@ public class SessionMonitorPanel extends ScrollPane {
             countdownHeader.setText("");
             activeRow.set(-1);
             sessionMessage.setText("");
-            modePane.setDisable(false);
             updateControls.run();
         });
         recordRep.setOnAction(event -> {
@@ -381,7 +380,6 @@ public class SessionMonitorPanel extends ScrollPane {
                 sessionMessage.setText("");
                 updatePreview(preview, session.getPreparedExercises());
                 updateActiveRow.accept(session);
-                modePane.setDisable(true);
                 updateControls.run();
                 telemetryTimer.playFromStart();
             } catch (IllegalStateException exception) {

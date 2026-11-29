@@ -134,11 +134,11 @@ public class SessionMonitorController {
         return activeSession != null && activeSession.resume();
     }
 
-    public boolean stopSession() {
-        return activeSession != null && activeSession.stop();
+    public boolean endSession() {
+        return activeSession != null && activeSession.end();
     }
 
-    public boolean resetSession() {
+    public boolean prepareForNewSession() {
         if (activeSession == null || !activeSession.reset()) {
             return false;
         }
