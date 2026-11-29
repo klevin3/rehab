@@ -1,9 +1,11 @@
 package Session;
 
+import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 import medsim.ClinicalProfileType;
 import medsim.TelemetrySample;
 
@@ -15,6 +17,9 @@ public class SessionContext {
     private final TelemetrySource telemetrySource;
     private TelemetrySample latestSample;
     private RehabilitationExercise activeExercise;
+    private int activeExerciseIndex = -1;
+    private ExerciseGoal activeExerciseGoal;
+    private long activeExerciseElapsedSeconds;
     private SessionState state = new IdleState();
 
     public SessionContext(ClinicalProfileType profileType, long seed) {
@@ -69,6 +74,22 @@ public class SessionContext {
         return activeExercise;
     }
 
+    /** Returns the active exercise's position in the session, or -1 when there is none. */
+    public int getActiveExerciseIndex() {
+        return activeExerciseIndex;
+    }
+
+    public long getActiveExerciseElapsedSeconds() {
+        return activeExerciseElapsedSeconds;
+    }
+
+    public OptionalInt getActiveExerciseRemainingSeconds() {
+        if (activeExerciseGoal == null || activeExerciseGoal.type() != ExerciseGoal.Type.DURATION) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of((int) (activeExerciseGoal.target() - activeExerciseElapsedSeconds));
+    }
+
     public RehabilitationExercise getPreparedExercise() {
         return preparedExercise;
     }
@@ -97,7 +118,14 @@ public class SessionContext {
         if (preparedExercise == null) {
             throw new IllegalStateException("A session must have an exercise before it can be started");
         }
-        activeExercise = preparedExercise;
+        activateExercise(0);
+    }
+
+    private void activateExercise(int index) {
+        activeExerciseIndex = index;
+        activeExercise = preparedExercises.get(index);
+        activeExerciseGoal = activeExercise.getGoal();
+        activeExerciseElapsedSeconds = 0;
         state = new RunningState(activeExercise);
     }
 
@@ -110,10 +138,31 @@ public class SessionContext {
         if (!isRunning() || activeExercise == null) {
             throw new IllegalStateException("Start the session before advancing telemetry");
         }
-        return tick(deltaSeconds, activeExercise);
+        boolean timed = activeExerciseGoal.type() == ExerciseGoal.Type.DURATION;
+        int exerciseSeconds = timed
+                ? (int) Math.min(deltaSeconds, activeExerciseGoal.target() - activeExerciseElapsedSeconds)
+                : deltaSeconds;
+        TelemetrySample sample = tick(exerciseSeconds, activeExercise);
+        activeExerciseElapsedSeconds += exerciseSeconds;
+        if (timed && activeExerciseElapsedSeconds == activeExerciseGoal.target()) {
+            finishActiveExercise();
+        }
+        return sample;
     }
 
-    /** Advances telemetry for one tick of the active exercise. */
+    private void finishActiveExercise() {
+        int nextIndex = activeExerciseIndex + 1;
+        if (nextIndex < preparedExercises.size()) {
+            activateExercise(nextIndex);
+            return;
+        }
+        activeExercise = null;
+        activeExerciseIndex = -1;
+        activeExerciseGoal = null;
+        state = new CompletedState();
+    }
+
+    /** Advances telemetry for the supplied exercise. */
     public TelemetrySample tick(int deltaSeconds, RehabilitationExercise activeExercise) {
         Objects.requireNonNull(activeExercise, "activeExercise");
         latestSample = telemetrySource.step(deltaSeconds, activeExercise.getTargetIntensity(), false);

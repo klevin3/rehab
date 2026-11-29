@@ -24,7 +24,7 @@ public class HomeDashboardPanel extends Application {
     @Override
     public void start(Stage stage) {
         stage.setTitle("Rehab");
-        stage.setScene(new Scene(createWorkspace(stage), 730, 470));
+        stage.setScene(new Scene(createWorkspace(stage), 850, 470));
         stage.show();
     }
 

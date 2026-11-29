@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
+import Organization.TherapyProtocol;
 import medsim.ClinicalProfileType;
 import medsim.PatientTelemetrySimulator;
 import medsim.TelemetrySample;
@@ -73,6 +74,114 @@ class SessionContextTest {
         session.start();
 
         assertThrows(IllegalStateException.class, session::start);
+    }
+
+    @Test
+    void completesSingleTimedExerciseExactlyAtItsTarget() {
+        var exercise = exercise("Squat", ExerciseGoal.Type.DURATION, 5, 4);
+        var session = new SessionContext(PROFILE, SEED, exercise);
+        session.start();
+
+        assertEquals(0, session.getActiveExerciseIndex());
+        assertEquals(5, session.getActiveExerciseRemainingSeconds().orElseThrow());
+        session.tick(4);
+        assertTrue(session.isRunning());
+        assertEquals(4, session.getActiveExerciseElapsedSeconds());
+        assertEquals(1, session.getActiveExerciseRemainingSeconds().orElseThrow());
+        assertSame(exercise, session.getActiveExercise());
+
+        var finalSample = session.tick(1);
+        assertTrue(session.getState() instanceof CompletedState);
+        assertNull(session.getActiveExercise());
+        assertEquals(-1, session.getActiveExerciseIndex());
+        assertTrue(session.getActiveExerciseRemainingSeconds().isEmpty());
+        assertEquals(5, session.getActiveExerciseElapsedSeconds());
+        assertEquals(5, finalSample.getElapsedSeconds());
+        assertThrows(IllegalStateException.class, () -> session.tick(1));
+        assertSame(finalSample, session.getLatestSample());
+    }
+
+    @Test
+    void limitsAnOversizedTickToTheRemainingDuration() {
+        var session = new SessionContext(PROFILE, SEED, exercise("Squat", ExerciseGoal.Type.DURATION, 5, 4));
+        var simulator = new PatientTelemetrySimulator(PROFILE, SEED);
+        session.start();
+
+        assertSampleEquals(simulator.step(2, 4, false), session.tick(2));
+        assertSampleEquals(simulator.step(3, 4, false), session.tick(10));
+        assertTrue(session.getState() instanceof CompletedState);
+        assertEquals(5, session.getActiveExerciseElapsedSeconds());
+    }
+
+    @Test
+    void advancesToTheNextProtocolExerciseAndCompletesAfterTheLast() {
+        var first = exercise("Squat", ExerciseGoal.Type.DURATION, 5, 4);
+        var second = exercise("Step-up", ExerciseGoal.Type.DURATION, 3, 6);
+        var protocol = new TherapyProtocol("Warm-up", PROFILE);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        var session = new SessionContext(protocol, SEED);
+        var simulator = new PatientTelemetrySimulator(PROFILE, SEED);
+        session.start();
+
+        assertSampleEquals(simulator.step(5, 4, false), session.tick(7));
+        assertTrue(session.isRunning());
+        assertSame(second, session.getActiveExercise());
+        assertSame(second, ((RunningState) session.getState()).getActiveExercise());
+        assertEquals(0, session.getActiveExerciseElapsedSeconds());
+
+        assertSampleEquals(simulator.step(2, 6, false), session.tick(2));
+        assertTrue(session.isRunning());
+        assertEquals(2, session.getActiveExerciseElapsedSeconds());
+        assertSampleEquals(simulator.step(1, 6, false), session.tick(1));
+        assertTrue(session.getState() instanceof CompletedState);
+        assertNull(session.getActiveExercise());
+        assertEquals(8, session.getLatestSample().getElapsedSeconds());
+    }
+
+    @Test
+    void resetsElapsedTimeForRepeatedOccurrencesOfTheSameExercise() {
+        var exercise = exercise("Squat", ExerciseGoal.Type.DURATION, 2, 4);
+        var protocol = new TherapyProtocol("Circuit", PROFILE);
+        protocol.addExercise(exercise);
+        protocol.addExercise(exercise);
+        var session = new SessionContext(protocol, SEED);
+        session.start();
+
+        session.tick(2);
+        assertTrue(session.isRunning());
+        assertSame(exercise, session.getActiveExercise());
+        assertEquals(1, session.getActiveExerciseIndex());
+        assertEquals(0, session.getActiveExerciseElapsedSeconds());
+
+        session.tick(2);
+        assertTrue(session.getState() instanceof CompletedState);
+        assertEquals(4, session.getLatestSample().getElapsedSeconds());
+    }
+
+    @Test
+    void elapsedTimeAloneDoesNotAdvanceARepetitionExercise() {
+        var counted = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 3, 6);
+        var protocol = new TherapyProtocol("Mixed", PROFILE);
+        protocol.addExercise(exercise("Squat", ExerciseGoal.Type.DURATION, 2, 4));
+        protocol.addExercise(counted);
+        protocol.addExercise(exercise("Cool-down", ExerciseGoal.Type.DURATION, 2, 2));
+        var session = new SessionContext(protocol, SEED);
+        session.start();
+
+        session.tick(2);
+        session.tick(10);
+
+        assertTrue(session.isRunning());
+        assertSame(counted, session.getActiveExercise());
+        assertEquals(10, session.getActiveExerciseElapsedSeconds());
+        assertTrue(session.getActiveExerciseRemainingSeconds().isEmpty());
+    }
+
+    private static RehabilitationExercise exercise(String name, ExerciseGoal.Type type, int target, int intensity) {
+        var exercise = new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB, new ExerciseGoal(type, target));
+        exercise.setTargetIntensity(intensity);
+        return exercise;
     }
 
     private static void assertSampleEquals(TelemetrySample expected, TelemetrySample actual) {
