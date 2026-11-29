@@ -131,7 +131,12 @@ public class SessionMonitorPanel extends ScrollPane {
         stopSession.setMinSize(112, 44);
         stopSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
         stopSession.managedProperty().bind(stopSession.visibleProperty());
-        HBox sessionActions = new HBox(8, startSession, pauseSession, skipSession, resumeSession, stopSession);
+        Button doneSession = new Button("Done");
+        doneSession.setMinSize(112, 44);
+        doneSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        doneSession.managedProperty().bind(doneSession.visibleProperty());
+        HBox sessionActions = new HBox(
+                8, startSession, pauseSession, skipSession, resumeSession, stopSession, doneSession);
         sessionActions.setAlignment(Pos.CENTER_RIGHT);
         BorderPane modeContent = new BorderPane(new VBox(6, singleRow, protocolRow));
         modeContent.setRight(sessionActions);
@@ -205,11 +210,15 @@ public class SessionMonitorPanel extends ScrollPane {
             boolean running = sessionController.isSessionRunning();
             boolean paused = sessionController.isSessionPaused();
             boolean active = running || paused;
-            startSession.setVisible(hasChoice && !active);
+            SessionContext session = sessionController.getActiveSession();
+            boolean ended = session != null
+                    && (session.getState() instanceof CompletedState || session.isStopped());
+            startSession.setVisible(hasChoice && !active && !ended);
             pauseSession.setVisible(running);
             skipSession.setVisible(running);
             resumeSession.setVisible(paused);
             stopSession.setVisible(active);
+            doneSession.setVisible(ended);
             previewPane.setVisible(hasChoice || active);
             if (active) {
                 sessionMessage.setText("");
@@ -315,6 +324,26 @@ public class SessionMonitorPanel extends ScrollPane {
             updateActiveRow.accept(session);
             status.setText("Stopped");
             telemetryStatus.setText("Not running");
+            sessionMessage.setText("");
+            modePane.setDisable(false);
+            updateControls.run();
+        });
+        doneSession.setOnAction(event -> {
+            if (!sessionController.resetSession()) {
+                sessionMessage.setText("Only a completed or stopped session can be reset.");
+                return;
+            }
+            telemetryTimer.stop();
+            status.setText("Idle");
+            protocolName.setText("None");
+            currentExercise.setText("None");
+            patientProfile.setText("None");
+            telemetryStatus.setText("Not running");
+            telemetry.clearSample();
+            remainingTime.setText("");
+            recordRep.setText("");
+            countdownHeader.setText("");
+            activeRow.set(-1);
             sessionMessage.setText("");
             modePane.setDisable(false);
             updateControls.run();
