@@ -122,6 +122,10 @@ public class SessionContext {
         return state instanceof PausedState;
     }
 
+    public boolean isStopped() {
+        return state instanceof StoppedState;
+    }
+
     /** Pauses the active exercise without changing its current progress. */
     public boolean pause() {
         if (!isRunning()) {
@@ -139,6 +143,21 @@ public class SessionContext {
         }
 
         state = new RunningState(activeExercise);
+        return true;
+    }
+
+    /** Stops an active session and discards the active exercise's progress. */
+    public boolean stop() {
+        if (!isRunning() && !isPaused()) {
+            return false;
+        }
+
+        activeExercise = null;
+        activeExerciseIndex = -1;
+        activeExerciseGoal = null;
+        activeExerciseElapsedSeconds = 0;
+        activeExerciseRepetitions = 0;
+        state = new StoppedState();
         return true;
     }
 

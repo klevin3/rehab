@@ -87,6 +87,24 @@ class SessionMonitorControllerTest {
     }
 
     @Test
+    void forwardsStopRequestForPausedSession() {
+        var controller = new SessionMonitorController();
+        assertFalse(controller.stopSession());
+
+        controller.selectExercise(exercise("Squat", 6));
+        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
+        controller.startSession();
+        controller.recordRepetition();
+        assertTrue(controller.pauseSession());
+
+        assertTrue(controller.stopSession());
+
+        assertTrue(controller.getActiveSession().isStopped());
+        assertFalse(controller.isSessionActive());
+        assertFalse(controller.stopSession());
+    }
+
+    @Test
     void resumesOnlyAPausedRepetitionSessionAndContinuesItsProgress() {
         var controller = new SessionMonitorController();
         assertFalse(controller.resumeSession());

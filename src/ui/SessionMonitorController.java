@@ -134,6 +134,10 @@ public class SessionMonitorController {
         return activeSession != null && activeSession.resume();
     }
 
+    public boolean stopSession() {
+        return activeSession != null && activeSession.stop();
+    }
+
     public boolean skipActiveExercise() {
         return activeSession != null && activeSession.skipActiveExercise();
     }
