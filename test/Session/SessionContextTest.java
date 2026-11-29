@@ -272,6 +272,56 @@ class SessionContextTest {
     }
 
     @Test
+    void resetsCompletedSessionToIdleAndCanStartItAgain() {
+        var exercise = exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5);
+        var session = new SessionContext(PROFILE, SEED, exercise);
+        session.start();
+        session.tick(1);
+        assertTrue(session.getState() instanceof CompletedState);
+
+        assertTrue(session.reset());
+
+        assertTrue(session.getState() instanceof IdleState);
+        assertNull(session.getActiveExercise());
+        assertEquals(-1, session.getActiveExerciseIndex());
+        assertEquals(0, session.getActiveExerciseElapsedSeconds());
+        assertTrue(session.getActiveExerciseRemainingSeconds().isEmpty());
+        session.start();
+        assertTrue(session.isRunning());
+        assertSame(exercise, session.getActiveExercise());
+    }
+
+    @Test
+    void resetsStoppedSessionToIdle() {
+        var session = new SessionContext(
+                PROFILE, SEED, exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5));
+        session.start();
+        session.tick(7);
+        session.stop();
+
+        assertTrue(session.reset());
+
+        assertTrue(session.getState() instanceof IdleState);
+        assertNull(session.getActiveExercise());
+        assertEquals(-1, session.getActiveExerciseIndex());
+        assertEquals(0, session.getActiveExerciseElapsedSeconds());
+    }
+
+    @Test
+    void cannotResetIdleOrActiveSession() {
+        var idle = new SessionContext(PROFILE, SEED);
+        assertFalse(idle.reset());
+
+        var running = new SessionContext(
+                PROFILE, SEED, exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5));
+        running.start();
+        assertFalse(running.reset());
+        assertTrue(running.pause());
+        assertFalse(running.reset());
+        assertTrue(running.isPaused());
+    }
+
+    @Test
     void cannotPauseAnIdleSession() {
         var session = new SessionContext(PROFILE, SEED);
 

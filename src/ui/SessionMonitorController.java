@@ -138,6 +138,16 @@ public class SessionMonitorController {
         return activeSession != null && activeSession.stop();
     }
 
+    public boolean resetSession() {
+        if (activeSession == null || !activeSession.reset()) {
+            return false;
+        }
+
+        activeSession = null;
+        preparedSession = null;
+        return true;
+    }
+
     public boolean skipActiveExercise() {
         return activeSession != null && activeSession.skipActiveExercise();
     }

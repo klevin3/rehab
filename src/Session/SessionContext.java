@@ -161,6 +161,21 @@ public class SessionContext {
         return true;
     }
 
+    /** Resets a terminal session to idle and clears its active exercise progress. */
+    public boolean reset() {
+        if (!(state instanceof CompletedState) && !(state instanceof StoppedState)) {
+            return false;
+        }
+
+        activeExercise = null;
+        activeExerciseIndex = -1;
+        activeExerciseGoal = null;
+        activeExerciseElapsedSeconds = 0;
+        activeExerciseRepetitions = 0;
+        state = new IdleState();
+        return true;
+    }
+
     /** Skips the active exercise and starts the next one, if available. */
     public boolean skipActiveExercise() {
         if (!isRunning() || activeExercise == null || activeExerciseIndex < 0) {

@@ -46,4 +46,11 @@ final class TelemetryPanel extends TitledPane {
         fatigue.setText(String.format(Locale.ROOT, "%.2f / 10", sample.getFatigueIndex()));
         pain.setText(sample.getPainScore() + " / 10");
     }
+
+    void clearSample() {
+        heartRate.setText("—");
+        oxygenSaturation.setText("—");
+        fatigue.setText("—");
+        pain.setText("—");
+    }
 }

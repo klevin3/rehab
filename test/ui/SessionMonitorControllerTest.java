@@ -105,6 +105,42 @@ class SessionMonitorControllerTest {
     }
 
     @Test
+    void resetsCompletedSessionAndAllowsPreparingAnother() {
+        var controller = new SessionMonitorController();
+        assertFalse(controller.resetSession());
+
+        controller.selectExercise(exercise("Squat", 6));
+        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
+        controller.startSession();
+        for (int repetition = 0; repetition < 10; repetition++) {
+            controller.recordRepetition();
+        }
+
+        assertTrue(controller.resetSession());
+        assertTrue(controller.getActiveSession() == null);
+        assertTrue(controller.getPreparedSession() == null);
+
+        var nextExercise = exercise("Step-up", 4);
+        controller.selectExercise(nextExercise);
+        controller.prepareSession(ClinicalProfileType.ATHLETIC, 2L);
+        assertSame(nextExercise, controller.startSession().getActiveExercise());
+        assertTrue(controller.isSessionRunning());
+    }
+
+    @Test
+    void resetsStoppedSession() {
+        var controller = new SessionMonitorController();
+        controller.selectExercise(exercise("Squat", 6));
+        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
+        controller.startSession();
+        assertTrue(controller.stopSession());
+
+        assertTrue(controller.resetSession());
+        assertTrue(controller.getActiveSession() == null);
+        assertTrue(controller.getPreparedSession() == null);
+    }
+
+    @Test
     void resumesOnlyAPausedRepetitionSessionAndContinuesItsProgress() {
         var controller = new SessionMonitorController();
         assertFalse(controller.resumeSession());
