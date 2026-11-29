@@ -20,6 +20,7 @@ public class SessionContext {
     private int activeExerciseIndex = -1;
     private ExerciseGoal activeExerciseGoal;
     private long activeExerciseElapsedSeconds;
+    private int activeExerciseRepetitions;
     private SessionState state = new IdleState();
 
     public SessionContext(ClinicalProfileType profileType, long seed) {
@@ -90,6 +91,13 @@ public class SessionContext {
         return OptionalInt.of((int) (activeExerciseGoal.target() - activeExerciseElapsedSeconds));
     }
 
+    public OptionalInt getActiveExerciseRemainingRepetitions() {
+        if (activeExerciseGoal == null || activeExerciseGoal.type() != ExerciseGoal.Type.REPETITIONS) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of(activeExerciseGoal.target() - activeExerciseRepetitions);
+    }
+
     public RehabilitationExercise getPreparedExercise() {
         return preparedExercise;
     }
@@ -126,6 +134,7 @@ public class SessionContext {
         activeExercise = preparedExercises.get(index);
         activeExerciseGoal = activeExercise.getGoal();
         activeExerciseElapsedSeconds = 0;
+        activeExerciseRepetitions = 0;
         state = new RunningState(activeExercise);
     }
 
@@ -148,6 +157,16 @@ public class SessionContext {
             finishActiveExercise();
         }
         return sample;
+    }
+
+    public void recordRepetition() {
+        if (!isRunning() || activeExerciseGoal.type() != ExerciseGoal.Type.REPETITIONS) {
+            throw new IllegalStateException("Start a repetition exercise before recording a repetition");
+        }
+        activeExerciseRepetitions++;
+        if (activeExerciseRepetitions == activeExerciseGoal.target()) {
+            finishActiveExercise();
+        }
     }
 
     private void finishActiveExercise() {

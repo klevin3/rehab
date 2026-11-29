@@ -39,6 +39,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import medsim.ClinicalProfileType;
@@ -122,7 +123,7 @@ public class SessionMonitorPanel extends ScrollPane {
 
         IntegerProperty activeRow = new SimpleIntegerProperty(-1);
         ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow = new SimpleObjectProperty<>();
-        Label countdownHeader = new Label("Time left");
+        Label countdownHeader = new Label();
         countdownHeader.setAlignment(Pos.CENTER);
         countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
                 + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
@@ -130,13 +131,26 @@ public class SessionMonitorPanel extends ScrollPane {
         Label remainingTime = new Label();
         remainingTime.setAlignment(Pos.CENTER);
         remainingTime.setAccessibleText("Time left");
-        countdownHeader.visibleProperty().bind(remainingTime.textProperty().isNotEmpty());
-        Pane countdownLane = new Pane(countdownHeader, remainingTime);
-        countdownLane.setMinWidth(108);
-        countdownLane.setMaxWidth(108);
+        remainingTime.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        remainingTime.setStyle("-fx-font-weight: bold;");
+        remainingTime.visibleProperty().bind(remainingTime.textProperty().isNotEmpty());
+        remainingTime.managedProperty().bind(remainingTime.visibleProperty());
+        Button recordRep = new Button();
+        recordRep.setMinSize(0, 0);
+        recordRep.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        recordRep.setStyle("-fx-padding: 1 4;");
+        recordRep.accessibleTextProperty().bind(Bindings.concat("Record a repetition, ", recordRep.textProperty(), " left"));
+        recordRep.visibleProperty().bind(recordRep.textProperty().isNotEmpty());
+        recordRep.managedProperty().bind(recordRep.visibleProperty());
+        countdownHeader.visibleProperty().bind(countdownHeader.textProperty().isNotEmpty());
+        StackPane progress = new StackPane(remainingTime, recordRep);
+        Pane countdownLane = new Pane(countdownHeader, progress);
+        countdownLane.setMinWidth(96);
+        countdownLane.setMaxWidth(96);
         countdownHeader.prefWidthProperty().bind(countdownLane.widthProperty());
-        remainingTime.prefWidthProperty().bind(countdownLane.widthProperty());
-        trackCountdownPosition(activeRow, renderedActiveRow, countdownLane, remainingTime);
+        progress.prefWidthProperty().bind(countdownLane.widthProperty());
+        progress.prefHeightProperty().bind(countdownHeader.heightProperty());
+        trackProgressPosition(activeRow, renderedActiveRow, countdownLane, progress, countdownHeader);
         HBox exerciseList = new HBox(3, preview, countdownLane);
         HBox.setHgrow(preview, Priority.ALWAYS);
         TitledPane previewPane = new TitledPane("Exercises to run", exerciseList);
@@ -146,7 +160,10 @@ public class SessionMonitorPanel extends ScrollPane {
         Consumer<SessionContext> updateActiveRow = session -> {
             int index = session.getActiveExerciseIndex();
             int seconds = session.getActiveExerciseRemainingSeconds().orElse(-1);
+            int repetitions = session.getActiveExerciseRemainingRepetitions().orElse(-1);
             remainingTime.setText(seconds < 0 ? "" : "%02d:%02d".formatted(seconds / 60, seconds % 60));
+            recordRep.setText(repetitions < 0 ? "" : Integer.toString(repetitions));
+            countdownHeader.setText(repetitions >= 0 ? "Reps left" : (seconds >= 0 ? "Time left" : ""));
             if (index >= 0 && index != activeRow.get()) {
                 preview.getItems().set(index, exerciseRow(index, session.getActiveExercise()));
                 preview.scrollTo(index);
@@ -203,9 +220,7 @@ public class SessionMonitorPanel extends ScrollPane {
         protocolChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
         profileChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
 
-        telemetryTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
-            sessionController.advanceTelemetry(1);
-            SessionContext session = sessionController.getActiveSession();
+        Consumer<SessionContext> refreshActiveExercise = session -> {
             RehabilitationExercise activeExercise = session.getActiveExercise();
             currentExercise.setText(activeExercise == null ? "None" : activeExercise.name());
             updateActiveRow.accept(session);
@@ -216,8 +231,24 @@ public class SessionMonitorPanel extends ScrollPane {
                 modePane.setDisable(false);
                 updateControls.run();
             }
+        };
+        telemetryTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
+            sessionController.advanceTelemetry(1);
+            refreshActiveExercise.accept(sessionController.getActiveSession());
         }));
         telemetryTimer.setCycleCount(Timeline.INDEFINITE);
+        recordRep.setOnAction(event -> {
+            try {
+                sessionController.recordRepetition();
+                SessionContext session = sessionController.getActiveSession();
+                refreshActiveExercise.accept(session);
+                if (session.getActiveExerciseRemainingSeconds().isPresent()) {
+                    telemetryTimer.playFromStart();
+                }
+            } catch (IllegalStateException exception) {
+                sessionMessage.setText(exception.getMessage());
+            }
+        });
         startSession.setOnAction(event -> {
             try {
                 long seed = System.nanoTime();
@@ -315,13 +346,13 @@ public class SessionMonitorPanel extends ScrollPane {
         return table;
     }
 
-    private void trackCountdownPosition(
+    private void trackProgressPosition(
             IntegerProperty activeRow, ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow,
-            Pane lane, Label remainingTime
+            Pane lane, StackPane progress, Label countdownHeader
     ) {
         DoubleProperty position = new SimpleDoubleProperty(-1);
-        remainingTime.translateYProperty().bind(position);
-        remainingTime.visibleProperty().bind(remainingTime.textProperty().isNotEmpty().and(position.greaterThanOrEqualTo(0)));
+        progress.translateYProperty().bind(position);
+        progress.visibleProperty().bind(countdownHeader.visibleProperty().and(position.greaterThanOrEqualTo(0)));
         renderedActiveRow.addListener((observable, previous, row) -> {
             position.unbind();
             if (row == null) {
@@ -334,11 +365,11 @@ public class SessionMonitorPanel extends ScrollPane {
                     return -1.0;
                 }
                 var bounds = lane.sceneToLocal(row.localToScene(row.getLayoutBounds()));
-                double y = bounds.getMinY() + (bounds.getHeight() - remainingTime.getHeight()) / 2;
-                return y >= 0 && y + remainingTime.getHeight() <= lane.getHeight() ? y : -1;
+                double y = bounds.getMinY() + (bounds.getHeight() - progress.getHeight()) / 2;
+                return y >= 0 && y + progress.getHeight() <= lane.getHeight() ? y : -1;
             }, activeRow, row.indexProperty(), row.sceneProperty(), row.visibleProperty(), row.localToSceneTransformProperty(),
                     row.layoutBoundsProperty(), lane.sceneProperty(), lane.localToSceneTransformProperty(),
-                    lane.heightProperty(), remainingTime.heightProperty()));
+                    lane.heightProperty(), progress.heightProperty()));
         });
     }
 
