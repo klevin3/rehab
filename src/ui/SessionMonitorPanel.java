@@ -4,13 +4,24 @@ import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
+import Session.CompletedState;
 import Session.SessionContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.property.SimpleIntegerProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -18,11 +29,16 @@ import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.skin.TableViewSkin;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import medsim.ClinicalProfileType;
@@ -88,20 +104,55 @@ public class SessionMonitorPanel extends ScrollPane {
         HBox protocolRow = new HBox(8, protocolMode, protocolChoices);
         protocolRow.setAlignment(Pos.CENTER_LEFT);
         protocolRow.setMinHeight(28);
-        TitledPane modePane = new TitledPane("Mode", new VBox(6, singleRow, protocolRow));
+        Button startSession = new Button("Start");
+        startSession.setMinSize(112, 44);
+        startSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        startSession.managedProperty().bind(startSession.visibleProperty());
+        BorderPane modeContent = new BorderPane(new VBox(6, singleRow, protocolRow));
+        modeContent.setRight(startSession);
+        BorderPane.setAlignment(startSession, Pos.CENTER_RIGHT);
+        BorderPane.setMargin(startSession, new Insets(0, 0, 0, 12));
+        TitledPane modePane = new TitledPane("Mode", modeContent);
         modePane.setCollapsible(false);
 
-        Button startSession = new Button("Start");
-        startSession.managedProperty().bind(startSession.visibleProperty());
         Label sessionMessage = new Label();
         sessionMessage.setWrapText(true);
-        HBox actions = new HBox(10, startSession, sessionMessage);
-        actions.setAlignment(Pos.CENTER_LEFT);
-        TableView<String[]> preview = createPreviewTable();
-        TitledPane previewPane = new TitledPane("Exercises to run", preview);
+        sessionMessage.visibleProperty().bind(sessionMessage.textProperty().isNotEmpty());
+        sessionMessage.managedProperty().bind(sessionMessage.visibleProperty());
+
+        IntegerProperty activeRow = new SimpleIntegerProperty(-1);
+        ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow = new SimpleObjectProperty<>();
+        Label countdownHeader = new Label("Time left");
+        countdownHeader.setAlignment(Pos.CENTER);
+        countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
+                + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
+        TableView<ExerciseRow> preview = createPreviewTable(activeRow, renderedActiveRow, countdownHeader);
+        Label remainingTime = new Label();
+        remainingTime.setAlignment(Pos.CENTER);
+        remainingTime.setAccessibleText("Time left");
+        countdownHeader.visibleProperty().bind(remainingTime.textProperty().isNotEmpty());
+        Pane countdownLane = new Pane(countdownHeader, remainingTime);
+        countdownLane.setMinWidth(108);
+        countdownLane.setMaxWidth(108);
+        countdownHeader.prefWidthProperty().bind(countdownLane.widthProperty());
+        remainingTime.prefWidthProperty().bind(countdownLane.widthProperty());
+        trackCountdownPosition(activeRow, renderedActiveRow, countdownLane, remainingTime);
+        HBox exerciseList = new HBox(3, preview, countdownLane);
+        HBox.setHgrow(preview, Priority.ALWAYS);
+        TitledPane previewPane = new TitledPane("Exercises to run", exerciseList);
         previewPane.setCollapsible(false);
-        previewPane.visibleProperty().bind(startSession.visibleProperty());
         previewPane.managedProperty().bind(previewPane.visibleProperty());
+
+        Consumer<SessionContext> updateActiveRow = session -> {
+            int index = session.getActiveExerciseIndex();
+            int seconds = session.getActiveExerciseRemainingSeconds().orElse(-1);
+            remainingTime.setText(seconds < 0 ? "" : "%02d:%02d".formatted(seconds / 60, seconds % 60));
+            if (index >= 0 && index != activeRow.get()) {
+                preview.getItems().set(index, exerciseRow(index, session.getActiveExercise()));
+                preview.scrollTo(index);
+            }
+            activeRow.set(index);
+        };
 
         updateControls = () -> {
             boolean single = singleMode.isSelected();
@@ -111,6 +162,7 @@ public class SessionMonitorPanel extends ScrollPane {
             boolean hasChoice = exercise != null || selection != null;
             boolean running = sessionController.isSessionRunning();
             startSession.setVisible(hasChoice && !running);
+            previewPane.setVisible(hasChoice || running);
             if (running) {
                 return;
             }
@@ -151,7 +203,20 @@ public class SessionMonitorPanel extends ScrollPane {
         protocolChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
         profileChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
 
-        telemetryTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> sessionController.advanceTelemetry(1)));
+        telemetryTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
+            sessionController.advanceTelemetry(1);
+            SessionContext session = sessionController.getActiveSession();
+            RehabilitationExercise activeExercise = session.getActiveExercise();
+            currentExercise.setText(activeExercise == null ? "None" : activeExercise.name());
+            updateActiveRow.accept(session);
+            if (session.getState() instanceof CompletedState) {
+                stopTelemetry();
+                status.setText("Completed");
+                telemetryStatus.setText("Not running");
+                modePane.setDisable(false);
+                updateControls.run();
+            }
+        }));
         telemetryTimer.setCycleCount(Timeline.INDEFINITE);
         startSession.setOnAction(event -> {
             try {
@@ -171,6 +236,8 @@ public class SessionMonitorPanel extends ScrollPane {
                 patientProfile.setText(session.getProfileType().toString());
                 telemetryStatus.setText("Running");
                 sessionMessage.setText("");
+                updatePreview(preview, session.getPreparedExercises());
+                updateActiveRow.accept(session);
                 modePane.setDisable(true);
                 updateControls.run();
                 telemetryTimer.playFromStart();
@@ -179,7 +246,8 @@ public class SessionMonitorPanel extends ScrollPane {
             }
         });
 
-        TitledPane monitor = new TitledPane("Session Monitor", new VBox(12, sessionStatus, modePane, actions, previewPane));
+        TitledPane monitor = new TitledPane("Session Monitor",
+                new VBox(12, sessionStatus, modePane, sessionMessage, previewPane));
         monitor.setCollapsible(false);
         setContent(monitor);
         setFitToWidth(true);
@@ -202,18 +270,44 @@ public class SessionMonitorPanel extends ScrollPane {
         }
     }
 
-    private TableView<String[]> createPreviewTable() {
-        TableView<String[]> table = new TableView<>();
-        String[] headers = {"#", "Name", "District", "Goal type", "Target", "Target intensity", "Maximum safe heart rate"};
-        int[] widths = {35, 118, 90, 79, 64, 94, 148};
-        for (int column = 0; column < headers.length; column++) {
-            int index = column;
-            TableColumn<String[], String> detail = new TableColumn<>(headers[column]);
-            detail.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue()[index]));
-            detail.setPrefWidth(widths[column]);
-            detail.setSortable(false);
-            table.getColumns().add(detail);
-        }
+    private TableView<ExerciseRow> createPreviewTable(
+            IntegerProperty activeRow, ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow, Label countdownHeader
+    ) {
+        TableView<ExerciseRow> table = new TableView<>();
+        table.getColumns().setAll(List.of(
+                detailColumn("#", 35, row -> Integer.toString(row.index() + 1)),
+                detailColumn("Name", 118, ExerciseRow::name),
+                detailColumn("District", 90, ExerciseRow::district),
+                detailColumn("Goal type", 79, ExerciseRow::goalType),
+                detailColumn("Target", 64, ExerciseRow::target),
+                detailColumn("Target intensity", 94, ExerciseRow::intensity),
+                detailColumn("Maximum safe heart rate", 148, ExerciseRow::maxHeartRate)));
+        table.setRowFactory(view -> {
+            TableRow<ExerciseRow> row = new TableRow<>();
+            var active = row.emptyProperty().not().and(row.indexProperty().isEqualTo(activeRow));
+            row.styleProperty().bind(Bindings.when(active)
+                    .then("-fx-background: derive(-fx-accent, 70%); -fx-font-weight: bold;")
+                    .otherwise(""));
+            return row;
+        });
+        table.setSkin(new TableViewSkin<>(table) {
+            {
+                getVirtualFlow().positionProperty().addListener(observable -> table.requestLayout());
+            }
+
+            @Override
+            protected void layoutChildren(double x, double y, double width, double height) {
+                super.layoutChildren(x, y, width, height);
+                var header = getTableHeaderRow();
+                countdownHeader.setLayoutY(header.getLayoutY());
+                countdownHeader.setPrefHeight(header.getHeight());
+                var flow = getVirtualFlow();
+                flow.layout();
+                int index = activeRow.get();
+                renderedActiveRow.set(index < 0 ? null : flow.getVisibleCell(index));
+            }
+        });
+        activeRow.addListener(observable -> table.requestLayout());
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPrefHeight(196);
         table.setPlaceholder(new Label("No exercises to run"));
@@ -221,18 +315,58 @@ public class SessionMonitorPanel extends ScrollPane {
         return table;
     }
 
-    private void updatePreview(TableView<String[]> preview, List<RehabilitationExercise> exercises) {
-        List<String[]> rows = new ArrayList<>(exercises.size());
-        int position = 1;
-        for (RehabilitationExercise exercise : exercises) {
-            String[] details = exerciseController.getExerciseRow(exercise);
-            String type = exercise.getGoal().type() == ExerciseGoal.Type.DURATION ? "Duration" : "Repetitions";
-            rows.add(new String[] {
-                    Integer.toString(position++), details[0], details[1], type, details[2], details[3] + "/10", details[4]
-            });
+    private void trackCountdownPosition(
+            IntegerProperty activeRow, ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow,
+            Pane lane, Label remainingTime
+    ) {
+        DoubleProperty position = new SimpleDoubleProperty(-1);
+        remainingTime.translateYProperty().bind(position);
+        remainingTime.visibleProperty().bind(remainingTime.textProperty().isNotEmpty().and(position.greaterThanOrEqualTo(0)));
+        renderedActiveRow.addListener((observable, previous, row) -> {
+            position.unbind();
+            if (row == null) {
+                position.set(-1);
+                return;
+            }
+            position.bind(Bindings.createDoubleBinding(() -> {
+                if (row.getIndex() != activeRow.get() || row.getScene() == null
+                        || row.getScene() != lane.getScene() || !row.isVisible()) {
+                    return -1.0;
+                }
+                var bounds = lane.sceneToLocal(row.localToScene(row.getLayoutBounds()));
+                double y = bounds.getMinY() + (bounds.getHeight() - remainingTime.getHeight()) / 2;
+                return y >= 0 && y + remainingTime.getHeight() <= lane.getHeight() ? y : -1;
+            }, activeRow, row.indexProperty(), row.sceneProperty(), row.visibleProperty(), row.localToSceneTransformProperty(),
+                    row.layoutBoundsProperty(), lane.sceneProperty(), lane.localToSceneTransformProperty(),
+                    lane.heightProperty(), remainingTime.heightProperty()));
+        });
+    }
+
+    private TableColumn<ExerciseRow, String> detailColumn(String title, int width, Function<ExerciseRow, String> value) {
+        TableColumn<ExerciseRow, String> column = new TableColumn<>(title);
+        column.setPrefWidth(width);
+        column.setSortable(false);
+        column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
+        return column;
+    }
+
+    private void updatePreview(TableView<ExerciseRow> preview, List<RehabilitationExercise> exercises) {
+        List<ExerciseRow> rows = new ArrayList<>(exercises.size());
+        for (int index = 0; index < exercises.size(); index++) {
+            rows.add(exerciseRow(index, exercises.get(index)));
         }
         preview.getItems().setAll(rows);
     }
+
+    private ExerciseRow exerciseRow(int index, RehabilitationExercise exercise) {
+        String[] details = exerciseController.getExerciseRow(exercise);
+        String type = exercise.getGoal().type() == ExerciseGoal.Type.DURATION ? "Duration" : "Repetitions";
+        return new ExerciseRow(index, details[0], details[1], type, details[2], details[3] + "/10", details[4]);
+    }
+
+    private record ExerciseRow(
+            int index, String name, String district, String goalType, String target, String intensity, String maxHeartRate
+    ) {}
 
     private <T> void refreshChoices(ComboBox<T> choices, List<T> options) {
         T selected = choices.getValue();
