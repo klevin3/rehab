@@ -50,7 +50,11 @@ public class RehabilitationExercise {
         if (name.isBlank()) {
             throw new IllegalArgumentException("Exercise name must not be empty or blank");
         }
-        this.name = name.strip();
+        String normalizedName = name.strip();
+        if (normalizedName.codePoints().noneMatch(Character::isLetterOrDigit)) {
+            throw new IllegalArgumentException("Exercise name must contain at least one letter or number");
+        }
+        this.name = normalizedName;
     }
 
     public AnatomicalDistrict getAnatomicalDistrict() {

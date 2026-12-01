@@ -57,6 +57,7 @@ public class ProtocolsPanel extends BorderPane {
         name.setSortable(false);
         profile.setSortable(false);
         table.getColumns().setAll(List.of(name, profile));
+        ToggleRowSelection.install(table);
         table.getItems().setAll(controller.getProtocols());
         Label emptyProtocols = new Label("No protocols");
         emptyProtocols.setGraphic(EmptyStateIllustration.create());

@@ -200,6 +200,11 @@ public class SessionMonitorPanel extends ScrollPane {
                 preview.scrollTo(index);
             }
             activeRow.set(index);
+            if (index >= 0) {
+                preview.getSelectionModel().clearAndSelect(index);
+            } else {
+                preview.getSelectionModel().clearSelection();
+            }
         };
 
         updateControls = () -> {
@@ -253,11 +258,9 @@ public class SessionMonitorPanel extends ScrollPane {
 
         singleMode.setOnAction(event -> {
             updateControls.run();
-            showChoices(exerciseChoices);
         });
         protocolMode.setOnAction(event -> {
             updateControls.run();
-            showChoices(protocolChoices);
         });
         exerciseChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
         protocolChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
@@ -403,18 +406,11 @@ public class SessionMonitorPanel extends ScrollPane {
         telemetryTimer.stop();
     }
 
-    private void showChoices(ComboBox<?> choices) {
-        var scene = getScene();
-        if (scene != null && scene.getWindow() != null && scene.getWindow().isShowing()
-                && !choices.getItems().isEmpty()) {
-            choices.show();
-        }
-    }
-
     private TableView<ExerciseRow> createPreviewTable(
             IntegerProperty activeRow, ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow, Label countdownHeader
     ) {
         TableView<ExerciseRow> table = new TableView<>();
+        table.setFocusTraversable(false);
         table.getColumns().setAll(List.of(
                 detailColumn("#", 35, row -> Integer.toString(row.index() + 1)),
                 detailColumn("Name", 118, ExerciseRow::name),
@@ -425,7 +421,9 @@ public class SessionMonitorPanel extends ScrollPane {
                 detailColumn("Maximum safe heart rate", 148, ExerciseRow::maxHeartRate)));
         table.setRowFactory(view -> {
             TableRow<ExerciseRow> row = new TableRow<>();
-            var active = row.emptyProperty().not().and(row.indexProperty().isEqualTo(activeRow));
+            var active = row.emptyProperty().not()
+                    .and(row.indexProperty().isEqualTo(activeRow))
+                    .and(row.selectedProperty());
             row.styleProperty().bind(Bindings.when(active)
                     .then("-fx-background: derive(-fx-accent, 70%); -fx-font-weight: bold;")
                     .otherwise(""));
