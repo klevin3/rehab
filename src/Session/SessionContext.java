@@ -6,6 +6,10 @@ import Organization.TherapyProtocol;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import medsim.ClinicalProfileType;
 import medsim.TelemetrySample;
 
@@ -13,20 +17,25 @@ public class SessionContext {
     private final ClinicalProfileType profileType;
     private final TherapyProtocol preparedProtocol;
     private final List<RehabilitationExercise> preparedExercises;
-    private final RehabilitationExercise preparedExercise;
     private final TelemetrySource telemetrySource;
-    private TelemetrySample latestSample;
+    private final ReadOnlyObjectWrapper<TelemetrySample> latestSample;
     private RehabilitationExercise activeExercise;
-    private int activeExerciseIndex = -1;
+    private final ReadOnlyIntegerWrapper activeExerciseIndex = new ReadOnlyIntegerWrapper(-1);
     private ExerciseGoal activeExerciseGoal;
     private long activeExerciseElapsedSeconds;
-    private int activeExerciseRepetitions;
-    private SessionState state = new IdleState();
+    private final ReadOnlyObjectWrapper<SessionStatus> state = new ReadOnlyObjectWrapper<>(SessionStatus.IDLE);
 
+    /** Creates an exercise-free context with a fixed seed for telemetry tests. */
     public SessionContext(ClinicalProfileType profileType, long seed) {
         this(profileType, seed, null, List.of());
     }
 
+    /** Creates a single-exercise session with the selected profile and a generated seed. */
+    public SessionContext(ClinicalProfileType profileType, RehabilitationExercise exercise) {
+        this(profileType, generateSeed(), exercise);
+    }
+
+    /** Creates a single-exercise session with a fixed seed for repeatable telemetry. */
     public SessionContext(
             ClinicalProfileType profileType,
             long seed,
@@ -36,10 +45,17 @@ public class SessionContext {
                 activeExercise == null ? List.of() : List.of(activeExercise));
     }
 
-    public SessionContext(TherapyProtocol protocol, long seed) {
-        this(requireProtocolProfile(protocol), seed, protocol, requireProtocolExercises(protocol));
+    /** Creates a session with the protocol's profile and exercises and a generated seed. */
+    public SessionContext(TherapyProtocol protocol) {
+        this(protocol, generateSeed());
     }
 
+    /** Creates a protocol session with a fixed seed for repeatable telemetry. */
+    public SessionContext(TherapyProtocol protocol, long seed) {
+        this(protocol.getTargetProfile(), seed, protocol, protocol.getExercises());
+    }
+
+    /** Initializes the fields and first telemetry sample for every constructor. */
     private SessionContext(
             ClinicalProfileType profileType,
             long seed,
@@ -48,23 +64,13 @@ public class SessionContext {
     ) {
         this.profileType = Objects.requireNonNull(profileType, "profileType");
         this.preparedProtocol = preparedProtocol;
-        this.preparedExercises = List.copyOf(preparedExercises);
-        this.preparedExercise = this.preparedExercises.isEmpty() ? null : this.preparedExercises.get(0);
+        this.preparedExercises = preparedExercises;
         this.telemetrySource = new PatientTelemetryAdapter(this.profileType, seed);
-        this.latestSample = telemetrySource.getCurrentSample();
+        this.latestSample = new ReadOnlyObjectWrapper<>(telemetrySource.getCurrentSample());
     }
 
-    private static ClinicalProfileType requireProtocolProfile(TherapyProtocol protocol) {
-        Objects.requireNonNull(protocol, "protocol");
-        return Objects.requireNonNull(protocol.getTargetProfile(), "Protocol target profile is required");
-    }
-
-    private static List<RehabilitationExercise> requireProtocolExercises(TherapyProtocol protocol) {
-        Objects.requireNonNull(protocol, "protocol");
-        if (!protocol.hasExercises()) {
-            throw new IllegalArgumentException("A protocol must contain at least one exercise");
-        }
-        return protocol.getExercises();
+    private static long generateSeed() {//seed funcion for telemetryAdapter
+        return System.nanoTime();
     }
 
     public ClinicalProfileType getProfileType() {
@@ -75,9 +81,12 @@ public class SessionContext {
         return activeExercise;
     }
 
-    /** Returns the active exercise's position in the session, or -1 when there is none. */
-    public int getActiveExerciseIndex() {
-        return activeExerciseIndex;
+    public int getActiveExerciseIndex() {//return active excercise's position in the session
+        return activeExerciseIndex.get();
+    }
+
+    public ReadOnlyIntegerProperty activeExerciseIndexProperty() {
+        return activeExerciseIndex.getReadOnlyProperty();
     }
 
     public long getActiveExerciseElapsedSeconds() {
@@ -91,15 +100,12 @@ public class SessionContext {
         return OptionalInt.of((int) (activeExerciseGoal.target() - activeExerciseElapsedSeconds));
     }
 
-    public OptionalInt getActiveExerciseRemainingRepetitions() {
-        if (activeExerciseGoal == null || activeExerciseGoal.type() != ExerciseGoal.Type.REPETITIONS) {
-            return OptionalInt.empty();
-        }
-        return OptionalInt.of(activeExerciseGoal.target() - activeExerciseRepetitions);
+    public boolean hasActiveRepetitionGoal() {
+        return activeExerciseGoal != null && activeExerciseGoal.type() == ExerciseGoal.Type.REPETITIONS;
     }
 
     public RehabilitationExercise getPreparedExercise() {
-        return preparedExercise;
+        return preparedExercises.isEmpty() ? null : preparedExercises.get(0);
     }
 
     public TherapyProtocol getPreparedProtocol() {
@@ -110,79 +116,72 @@ public class SessionContext {
         return preparedExercises;
     }
 
-    public SessionState getState() {
-        return state;
+    public SessionStatus getState() {
+        return state.get();
+    }
+
+    public ReadOnlyObjectProperty<SessionStatus> stateProperty() {
+        return state.getReadOnlyProperty();
     }
 
     public boolean isRunning() {
-        return state instanceof RunningState;
+        return getState() == SessionStatus.RUNNING;
     }
 
     public boolean isPaused() {
-        return state instanceof PausedState;
+        return getState() == SessionStatus.PAUSED;
     }
 
     public boolean isEnded() {
-        return state instanceof EndedState;
+        return getState() == SessionStatus.ENDED;
     }
 
-    /** Pauses the active exercise without changing its current progress. */
-    public boolean pause() {
+    public boolean pause() {//Pause setting
         if (!isRunning()) {
             return false;
         }
 
-        state = new PausedState();
+        state.set(SessionStatus.PAUSED);
         return true;
     }
 
-    /** Resumes a paused exercise without changing its current progress. */
-    public boolean resume() {
+    public boolean resume() {//Resume setting
         if (!isPaused() || activeExercise == null) {
             return false;
         }
 
-        state = new RunningState(activeExercise);
+        state.set(SessionStatus.RUNNING);
         return true;
     }
 
-    /** Ends an active session and discards the active exercise's progress. */
-    public boolean end() {
+    public boolean end() {//End setting
         if (!isRunning() && !isPaused()) {
             return false;
         }
 
-        activeExercise = null;
-        activeExerciseIndex = -1;
-        activeExerciseGoal = null;
-        activeExerciseElapsedSeconds = 0;
-        activeExerciseRepetitions = 0;
-        state = new EndedState();
+        state.set(SessionStatus.ENDED);
         return true;
     }
 
-    /** Resets a terminal session to idle and clears its active exercise progress. */
-    public boolean reset() {
-        if (!(state instanceof CompletedState) && !(state instanceof EndedState)) {
+    public boolean reset() {//reset setting
+        if (getState() != SessionStatus.COMPLETED && !isEnded()) {
             return false;
         }
 
         activeExercise = null;
-        activeExerciseIndex = -1;
         activeExerciseGoal = null;
         activeExerciseElapsedSeconds = 0;
-        activeExerciseRepetitions = 0;
-        state = new IdleState();
+        activeExerciseIndex.set(-1);
+        state.set(SessionStatus.IDLE);
         return true;
     }
 
-    /** Skips the active exercise and starts the next one, if available. */
-    public boolean skipActiveExercise() {
-        if (!isRunning() || activeExercise == null || activeExerciseIndex < 0) {
+    public boolean skipActiveExercise() {//skipping excercise
+        if (!isRunning() || activeExercise == null || getActiveExerciseIndex() < 0) {
             return false;
         }
 
-        int nextIndex = activeExerciseIndex + 1;
+        int nextIndex = getActiveExerciseIndex() + 1;
         if (nextIndex >= preparedExercises.size()) {
             finishActiveExercise();
             return true;
@@ -192,32 +191,34 @@ public class SessionContext {
         return true;
     }
 
-    /** Transitions the prepared session from idle to running. */
-    public void start() {
-        if (!(state instanceof IdleState)) {
+    public void start() {//start setting
+        if (getState() != SessionStatus.IDLE) {
             throw new IllegalStateException("Only an idle session can be started");
         }
-        if (preparedExercise == null) {
+        if (preparedExercises.isEmpty()) {
             throw new IllegalStateException("A session must have an exercise before it can be started");
         }
+
+        state.set(SessionStatus.RUNNING);
         activateExercise(0);
     }
 
-    private void activateExercise(int index) {
-        activeExerciseIndex = index;
+    private void activateExercise(int index) {//sets activeExercise by index
         activeExercise = preparedExercises.get(index);
         activeExerciseGoal = activeExercise.getGoal();
         activeExerciseElapsedSeconds = 0;
-        activeExerciseRepetitions = 0;
-        state = new RunningState(activeExercise);
+        activeExerciseIndex.set(index);
     }
 
     public TelemetrySample getLatestSample() {
-        return latestSample;
+        return latestSample.get();
     }
 
-    /** Advances telemetry using the exercise currently active in this session. */
-    public TelemetrySample tick(int deltaSeconds) {
+    public ReadOnlyObjectProperty<TelemetrySample> latestSampleProperty() {
+        return latestSample.getReadOnlyProperty();
+    }
+
+    public TelemetrySample tickElapsed(int deltaSeconds) {//Updates telemetry and check excercise goal
         if (!isRunning() || activeExercise == null) {
             throw new IllegalStateException("Start the session before advancing telemetry");
         }
@@ -225,40 +226,28 @@ public class SessionContext {
         int exerciseSeconds = timed
                 ? (int) Math.min(deltaSeconds, activeExerciseGoal.target() - activeExerciseElapsedSeconds)
                 : deltaSeconds;
-        TelemetrySample sample = tick(exerciseSeconds, activeExercise);
+        TelemetrySample sample = telemetrySource.step(exerciseSeconds, activeExercise.getTargetIntensity(), false);
+        advanceExerciseTime(exerciseSeconds, timed);
+        latestSample.set(sample);
+        return sample;
+    }
+
+    private void advanceExerciseTime(int exerciseSeconds, boolean timed) {//counts elapsed time 
         activeExerciseElapsedSeconds += exerciseSeconds;
         if (timed && activeExerciseElapsedSeconds == activeExerciseGoal.target()) {
             finishActiveExercise();
         }
-        return sample;
     }
 
-    public void recordRepetition() {
-        if (!isRunning() || activeExerciseGoal.type() != ExerciseGoal.Type.REPETITIONS) {
-            throw new IllegalStateException("Start a repetition exercise before recording a repetition");
-        }
-        activeExerciseRepetitions++;
-        if (activeExerciseRepetitions == activeExerciseGoal.target()) {
-            finishActiveExercise();
-        }
-    }
-
-    private void finishActiveExercise() {
-        int nextIndex = activeExerciseIndex + 1;
+    private void finishActiveExercise() {//iterate excercises till the end
+        int nextIndex = getActiveExerciseIndex() + 1;
         if (nextIndex < preparedExercises.size()) {
             activateExercise(nextIndex);
             return;
         }
         activeExercise = null;
-        activeExerciseIndex = -1;
         activeExerciseGoal = null;
-        state = new CompletedState();
-    }
-
-    /** Advances telemetry for the supplied exercise. */
-    public TelemetrySample tick(int deltaSeconds, RehabilitationExercise activeExercise) {
-        Objects.requireNonNull(activeExercise, "activeExercise");
-        latestSample = telemetrySource.step(deltaSeconds, activeExercise.getTargetIntensity(), false);
-        return latestSample;
+        activeExerciseIndex.set(-1);
+        state.set(SessionStatus.COMPLETED);
     }
 }

@@ -1,6 +1,9 @@
 package ui;
 
 import java.util.Locale;
+import java.util.function.Function;
+import javafx.beans.binding.Bindings;
+import javafx.beans.value.ObservableValue;
 import javafx.scene.control.Label;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.ColumnConstraints;
@@ -14,9 +17,14 @@ final class TelemetryPanel extends TitledPane {
     private final Label fatigue = new Label("—");
     private final Label pain = new Label("—");
 
-    TelemetryPanel() {
+    TelemetryPanel(ObservableValue<TelemetrySample> sample) {
         setText("Telemetry");
         setCollapsible(false);
+
+        bindReading(heartRate, sample, value -> String.format(Locale.ROOT, "%.1f BPM", value.getHeartRateBpm()));
+        bindReading(oxygenSaturation, sample, value -> String.format(Locale.ROOT, "%.1f%%", value.getSpo2Percentage()));
+        bindReading(fatigue, sample, value -> String.format(Locale.ROOT, "%.2f / 10", value.getFatigueIndex()));
+        bindReading(pain, sample, value -> value.getPainScore() + " / 10");
 
         GridPane readings = new GridPane();
         readings.setHgap(12);
@@ -40,17 +48,11 @@ final class TelemetryPanel extends TitledPane {
         return new VBox(4, label, value);
     }
 
-    void updateSample(TelemetrySample sample) {
-        heartRate.setText(String.format(Locale.ROOT, "%.1f BPM", sample.getHeartRateBpm()));
-        oxygenSaturation.setText(String.format(Locale.ROOT, "%.1f%%", sample.getSpo2Percentage()));
-        fatigue.setText(String.format(Locale.ROOT, "%.2f / 10", sample.getFatigueIndex()));
-        pain.setText(sample.getPainScore() + " / 10");
-    }
-
-    void clearSample() {
-        heartRate.setText("—");
-        oxygenSaturation.setText("—");
-        fatigue.setText("—");
-        pain.setText("—");
+    private void bindReading(Label label, ObservableValue<TelemetrySample> sample,
+                             Function<TelemetrySample, String> format) {
+        label.textProperty().bind(Bindings.createStringBinding(() -> {
+            TelemetrySample value = sample.getValue();
+            return value == null ? "—" : format.apply(value);
+        }, sample));
     }
 }

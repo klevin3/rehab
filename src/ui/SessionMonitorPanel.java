@@ -4,23 +4,23 @@ import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
-import Session.CompletedState;
 import Session.SessionContext;
-import java.util.ArrayList;
+import Session.SessionStatus;
 import java.util.List;
-import java.util.function.Consumer;
 import java.util.function.Function;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.ListProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleIntegerProperty;
+import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -28,6 +28,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
@@ -41,27 +42,296 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.util.Duration;
 import medsim.ClinicalProfileType;
 
 public class SessionMonitorPanel extends ScrollPane {
-    private final ExerciseCatalogController exerciseController;
+    private final SessionMonitorController sessionController;
+
+    private final Label status = new Label("Idle");
+    private final Label protocolName = new Label("None");
+    private final Label currentExercise = new Label("None");
+    private final Label patientProfile = new Label("None");
+    private final Label telemetryStatus = new Label("Not running");
+    private final Label sessionMessage = new Label();
+    private final TelemetryPanel telemetry;
+
+    private final RadioButton singleMode = new RadioButton("Single");
+    private final RadioButton protocolMode = new RadioButton("Protocol");
+    private final ComboBox<RehabilitationExercise> exerciseChoices = new ComboBox<>();
     private final ComboBox<TherapyProtocol> protocolChoices = new ComboBox<>();
-    private final Runnable updateControls;
-    private final Timeline telemetryTimer;
+    private final ObjectProperty<ClinicalProfileType> selectedProtocolProfile = new SimpleObjectProperty<>();
+    private final ComboBox<ClinicalProfileType> profileChoices = new ComboBox<>(
+            FXCollections.observableArrayList(ClinicalProfileType.values()));
+    private final VBox modeSelection = new VBox(6);
+
+    private final Button startSession = createSessionButton("Start");
+    private final Button pauseSession = createSessionButton("Pause");
+    private final Button skipSession = createSessionButton("Skip");
+    private final Button resumeSession = createSessionButton("Resume");
+    private final Button endSession = createSessionButton("End");
+    private final Button newSession = createSessionButton("New Session");
+
+    private final IntegerProperty activeRow = new SimpleIntegerProperty(-1);
+    private final Label countdownHeader = new Label();
+    private final Label remainingTime = new Label();
+    private final Button doneButton = new Button("Done");
+    private final ObservableList<RehabilitationExercise> singleExercisePreview = FXCollections.observableArrayList();
+    private final ListProperty<RehabilitationExercise> selectedProtocolExercises =
+            new SimpleListProperty<>(FXCollections.emptyObservableList());
+    private final ObjectProperty<TableRow<RehabilitationExercise>> renderedActiveRow = new SimpleObjectProperty<>();
+    private final TableView<RehabilitationExercise> preview =
+            createPreviewTable(activeRow, renderedActiveRow, countdownHeader);
+    private final TitledPane previewPane;
 
     public SessionMonitorPanel(
             ExerciseCatalog catalog,
-            ExerciseCatalogController exerciseController,
             SessionMonitorController sessionController
     ) {
-        this.exerciseController = exerciseController;
+        this.sessionController = sessionController;
+        telemetry = new TelemetryPanel(sessionController.telemetrySampleProperty());
 
-        Label status = new Label("Idle");
-        Label protocolName = new Label("None");
-        Label currentExercise = new Label("None");
-        Label patientProfile = new Label("None");
-        Label telemetryStatus = new Label("Not running");
+        GridPane sessionStatus = createStatusGrid();
+        TitledPane modePane = createModePane();
+        previewPane = createPreviewPane();
+        sessionMessage.setWrapText(true);
+        sessionMessage.visibleProperty().bind(sessionMessage.textProperty().isNotEmpty());
+        sessionMessage.managedProperty().bind(sessionMessage.visibleProperty());
+
+        bindModeSelectionAvailability();
+        bindStartButtonVisibility();
+        bindPauseButtonVisibility();
+        bindSkipButtonVisibility();
+        bindDoneButtonVisibility();
+        bindResumeButtonVisibility();
+        bindEndButtonVisibility();
+        bindNewSessionButtonVisibility();
+        bindSessionStatus();
+        registerHandlers();
+        refreshSessionButtons();
+
+        Runnable refreshExercises = () -> {
+            refreshChoices(exerciseChoices, catalog.getExercises());
+            refreshSelectedMode();
+            preview.refresh();
+        };
+        catalog.addChangeListener(refreshExercises);
+        refreshExercises.run();
+
+        TitledPane monitor = new TitledPane("Session Monitor",
+                new VBox(12, sessionStatus, modePane, telemetry, sessionMessage, previewPane));
+        monitor.setCollapsible(false);
+        setContent(monitor);
+        setFitToWidth(true);
+    }
+
+    private void registerHandlers() {
+        singleMode.setOnAction(event -> singleModePress(true));
+        protocolMode.setOnAction(event -> protocolModePress(true));
+        exerciseChoices.valueProperty().addListener((observable, old, current) -> refreshSelectedMode());
+        protocolChoices.valueProperty().addListener((observable, old, current) -> {
+            selectedProtocolExercises.set(current == null ? FXCollections.emptyObservableList() : current.getExercises());
+            if (current == null) {
+                selectedProtocolProfile.unbind();
+                selectedProtocolProfile.set(null);
+            } else {
+                selectedProtocolProfile.bind(current.targetProfileProperty());
+            }
+        });
+        selectedProtocolExercises.addListener((ListChangeListener<RehabilitationExercise>) change -> refreshSelectedMode());
+        selectedProtocolProfile.addListener((observable, old, current) -> refreshSelectedMode());
+        profileChoices.valueProperty().addListener((observable, old, current) -> refreshSelectedMode());
+
+        pauseSession.setOnAction(event -> sessionController.pauseSession());//when Pause button is pressed
+        skipSession.setOnAction(event -> sessionController.skipActiveExercise());//when Skip button is pressed
+        resumeSession.setOnAction(event -> sessionController.resumeSession());//when Resume button is pressed
+        endSession.setOnAction(event -> sessionController.endSession());//when End button is pressed
+        newSession.setOnAction(event -> sessionController.newSession());//when newSession in pressed
+        doneButton.setOnAction(event -> sessionController.skipActiveExercise());//when Done button is pressed
+        startSession.setOnAction(event -> startButtonPress());//when Start button is pressed
+
+        sessionController.sessionStateProperty().addListener((observable, old, current) -> {
+            switch (current) {
+                case RUNNING -> {
+                    if (old == SessionStatus.PAUSED) {
+                        telemetryStatus.setText("Running");
+                        refreshSessionButtons();
+                    } else {
+                        showStartedSession(sessionController.getCurrentSession());
+                    }
+                }
+                case PAUSED -> {
+                    telemetryStatus.setText("Paused");
+                    refreshSessionButtons();
+                }
+                case ENDED -> showEndedSession();
+                case COMPLETED -> showCompletedSession();
+                case IDLE -> showIdleSession();
+            }
+        });
+        sessionController.activeExerciseIndexProperty().addListener((observable, old, index) -> {
+            if (index.intValue() >= 0 && sessionController.sessionStateProperty().get() == SessionStatus.RUNNING) {
+                refreshActiveExercise(sessionController.getCurrentSession());
+                sessionMessage.setText("");
+            }
+        });
+        sessionController.telemetrySampleProperty().addListener((observable, old, sample) -> {
+            if (sample != null) {
+                refreshActiveExercise(sessionController.getCurrentSession());
+            }
+        });
+    }
+
+    private void bindModeSelectionAvailability() {//when mode selection in visible
+        var state = sessionController.sessionStateProperty();
+        modeSelection.disableProperty().bind(state.isNotEqualTo(SessionStatus.IDLE));
+    }
+
+    private void singleModePress(boolean openDropdown) {//when single mode is selected
+        RehabilitationExercise exercise = exerciseChoices.getValue();
+        if (exercise == null) {
+            singleExercisePreview.clear();
+        } else if (singleExercisePreview.isEmpty() || singleExercisePreview.get(0) != exercise) {
+            singleExercisePreview.setAll(exercise);
+        }
+        preview.setItems(singleExercisePreview);
+        previewPane.setVisible(exercise != null);
+
+        String message = "";
+        if (exerciseChoices.getItems().isEmpty()) {
+            message = "No exercises in the catalog.";
+        } else if (exercise != null && profileChoices.getValue() == null) {
+            message = "Select a patient profile to start.";
+        }
+        sessionMessage.setText(message);
+
+        if (openDropdown) {
+            showChoices(exerciseChoices);
+        }
+    }
+
+    private void protocolModePress(boolean openDropdown) {//when protocol mode is selected
+        TherapyProtocol protocol = protocolChoices.getValue();
+        preview.setItems(selectedProtocolExercises.get());
+        previewPane.setVisible(protocol != null);
+
+        String message = "";
+        if (protocolChoices.getItems().isEmpty()) {
+            message = "No therapy protocols available.";
+        } else if (protocol != null && protocol.getTargetProfile() == null) {
+            message = "Assign a target patient profile to the protocol first";
+        } else if (protocol != null && !protocol.hasExercises()) {
+            message = "Add at least one exercise to the protocol before starting it";
+        }
+        sessionMessage.setText(message);
+
+        if (openDropdown) {
+            showChoices(protocolChoices);
+        }
+    }
+
+    private void bindStartButtonVisibility() {//when Start button is visible
+        var state = sessionController.sessionStateProperty();
+        var sessionIdle = state.isEqualTo(SessionStatus.IDLE);
+        var singleReady = singleMode.selectedProperty()
+                .and(exerciseChoices.valueProperty().isNotNull())
+                .and(profileChoices.valueProperty().isNotNull());
+        var protocolReady = protocolMode.selectedProperty()
+                .and(protocolChoices.valueProperty().isNotNull())
+                .and(selectedProtocolExercises.emptyProperty().not())
+                .and(selectedProtocolProfile.isNotNull());
+        startSession.visibleProperty().bind(sessionIdle.and(singleReady.or(protocolReady)));
+        startSession.disableProperty().bind(startSession.visibleProperty().not());
+    }
+
+    private void startButtonPress() {//when Start button is pressed
+        try {
+            if (singleMode.isSelected()) {
+                sessionController.startExerciseSession(exerciseChoices.getValue(), profileChoices.getValue());//start single session
+            } else {
+                sessionController.startProtocolSession(protocolChoices.getValue());//start protocol session
+            }
+        } catch (IllegalStateException exception) {
+            sessionMessage.setText(exception.getMessage());
+        }
+    }
+
+    private void bindPauseButtonVisibility() {//when Pause button is visible
+        var state = sessionController.sessionStateProperty();
+        pauseSession.visibleProperty().bind(state.isEqualTo(SessionStatus.RUNNING));
+    }
+
+    private void bindSkipButtonVisibility() {//when Skip button is visible
+        var state = sessionController.sessionStateProperty();
+        skipSession.visibleProperty().bind(state.isEqualTo(SessionStatus.RUNNING));
+    }
+
+    private void bindDoneButtonVisibility() {//when Done button is visible
+        var state = sessionController.sessionStateProperty();
+        var running = state.isEqualTo(SessionStatus.RUNNING);
+        doneButton.visibleProperty().bind(Bindings.createBooleanBinding(() -> {
+            var current = state.get();
+            if (current != SessionStatus.RUNNING && current != SessionStatus.PAUSED) {
+                return false;
+            }
+            SessionContext session = sessionController.getCurrentSession();
+            return session != null && session.hasActiveRepetitionGoal();
+        }, state, sessionController.activeExerciseIndexProperty()));
+        doneButton.disableProperty().bind(running.not());
+    }
+
+    private void bindResumeButtonVisibility() {//when Resume button is visible
+        var state = sessionController.sessionStateProperty();
+        resumeSession.visibleProperty().bind(state.isEqualTo(SessionStatus.PAUSED));
+    }
+
+    private void bindEndButtonVisibility() {//when End button is visible
+        var state = sessionController.sessionStateProperty();
+        endSession.visibleProperty().bind(state.isEqualTo(SessionStatus.RUNNING).or(state.isEqualTo(SessionStatus.PAUSED)));
+    }
+
+    private void bindNewSessionButtonVisibility() {//when newSession button is visible
+        var state = sessionController.sessionStateProperty();
+        newSession.visibleProperty().bind(state.isEqualTo(SessionStatus.ENDED).or(state.isEqualTo(SessionStatus.COMPLETED)));
+    }
+
+    private void bindSessionStatus() {//state label binding
+        var state = sessionController.sessionStateProperty();
+        status.textProperty().bind(Bindings.createStringBinding(() -> switch (state.get()) {
+            case RUNNING -> sessionController.getCurrentSession().getPreparedProtocol() == null
+                    ? "In progress" : "Protocol in progress";
+            case PAUSED -> "Paused";
+            case COMPLETED -> "Completed";
+            case ENDED -> "Ended";
+            case IDLE -> "Idle";
+        }, state));
+    }
+
+    private void showStartedSession(SessionContext session) {
+        TherapyProtocol activeProtocol = session.getPreparedProtocol();
+        protocolName.setText(activeProtocol == null ? "None" : activeProtocol.name());
+        currentExercise.setText(session.getActiveExercise().name());
+        patientProfile.setText(session.getProfileType().toString());
+        telemetryStatus.setText("Running");
+        updateActiveRow(session);
+        refreshSessionButtons();
+    }
+
+    private void refreshSelectedMode() {
+        var state = sessionController.sessionStateProperty().get();
+        if (state == SessionStatus.RUNNING || state == SessionStatus.PAUSED) {
+            sessionMessage.setText("");
+        } else if (singleMode.isSelected()) {
+            singleModePress(false);
+        } else if (protocolMode.isSelected()) {
+            protocolModePress(false);
+        } else {
+            preview.setItems(FXCollections.emptyObservableList());
+            previewPane.setVisible(false);
+            sessionMessage.setText("");
+        }
+    }
+
+    private GridPane createStatusGrid() {
         GridPane sessionStatus = new GridPane();
         sessionStatus.setHgap(24);
         sessionStatus.setVgap(6);
@@ -70,16 +340,16 @@ public class SessionMonitorPanel extends ScrollPane {
         sessionStatus.addRow(2, new Label("Current exercise"), currentExercise);
         sessionStatus.addRow(3, new Label("Patient profile"), patientProfile);
         sessionStatus.addRow(4, new Label("Telemetry simulation"), telemetryStatus);
+        return sessionStatus;
+    }
 
+    private TitledPane createModePane() {
         ToggleGroup modes = new ToggleGroup();
-        RadioButton singleMode = new RadioButton("Single");
-        RadioButton protocolMode = new RadioButton("Protocol");
         singleMode.setToggleGroup(modes);
         protocolMode.setToggleGroup(modes);
         singleMode.setMinWidth(68);
         protocolMode.setMinWidth(68);
 
-        ComboBox<RehabilitationExercise> exerciseChoices = new ComboBox<>();
         exerciseChoices.setPrefWidth(150);
         exerciseChoices.setAccessibleText("Single exercise");
         // tell the user what the box is for, also when it is empty
@@ -89,8 +359,6 @@ public class SessionMonitorPanel extends ScrollPane {
         protocolChoices.setAccessibleText("Therapy protocol");
         protocolChoices.setPromptText("Select a protocol");
         protocolChoices.setPlaceholder(new Label("No protocols created yet"));
-        ComboBox<ClinicalProfileType> profileChoices = new ComboBox<>(
-                FXCollections.observableArrayList(ClinicalProfileType.values()));
         profileChoices.setPrefWidth(145);
         profileChoices.setPromptText("Select a profile");
         Label profileLabel = new Label("Patient profile");
@@ -111,70 +379,36 @@ public class SessionMonitorPanel extends ScrollPane {
         HBox protocolRow = new HBox(8, protocolMode, protocolChoices);
         protocolRow.setAlignment(Pos.CENTER_LEFT);
         protocolRow.setMinHeight(28);
-        Button startSession = new Button("Start");
-        startSession.setMinSize(112, 44);
-        startSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        startSession.managedProperty().bind(startSession.visibleProperty());
-        Button pauseSession = new Button("Pause");
-        pauseSession.setMinSize(112, 44);
-        pauseSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        pauseSession.managedProperty().bind(pauseSession.visibleProperty());
-        Button skipSession = new Button("Skip");
-        skipSession.setMinSize(112, 44);
-        skipSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        skipSession.managedProperty().bind(skipSession.visibleProperty());
-        Button resumeSession = new Button("Resume");
-        resumeSession.setMinSize(112, 44);
-        resumeSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        resumeSession.managedProperty().bind(resumeSession.visibleProperty());
-        Button endSession = new Button("End");
-        endSession.setMinSize(112, 44);
-        endSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        endSession.managedProperty().bind(endSession.visibleProperty());
-        Button newSession = new Button("New Session");
-        newSession.setMinSize(112, 44);
-        newSession.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        newSession.managedProperty().bind(newSession.visibleProperty());
         HBox sessionActions = new HBox(
                 8, startSession, pauseSession, skipSession, resumeSession, endSession, newSession);
         sessionActions.setAlignment(Pos.CENTER_RIGHT);
-        VBox modeSelection = new VBox(6, singleRow, protocolRow);
+        modeSelection.getChildren().setAll(singleRow, protocolRow);
         BorderPane modeContent = new BorderPane(modeSelection);
         modeContent.setRight(sessionActions);
         BorderPane.setAlignment(sessionActions, Pos.CENTER_RIGHT);
         BorderPane.setMargin(sessionActions, new Insets(0, 0, 0, 12));
         TitledPane modePane = new TitledPane("Mode", modeContent);
         modePane.setCollapsible(false);
-        TelemetryPanel telemetry = new TelemetryPanel();
+        return modePane;
+    }
 
-        Label sessionMessage = new Label();
-        sessionMessage.setWrapText(true);
-        sessionMessage.visibleProperty().bind(sessionMessage.textProperty().isNotEmpty());
-        sessionMessage.managedProperty().bind(sessionMessage.visibleProperty());
-
-        IntegerProperty activeRow = new SimpleIntegerProperty(-1);
-        ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow = new SimpleObjectProperty<>();
-        Label countdownHeader = new Label();
+    private TitledPane createPreviewPane() {
         countdownHeader.setAlignment(Pos.CENTER);
         countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
                 + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
-        TableView<ExerciseRow> preview = createPreviewTable(activeRow, renderedActiveRow, countdownHeader);
-        Label remainingTime = new Label();
         remainingTime.setAlignment(Pos.CENTER);
         remainingTime.setAccessibleText("Time left");
         remainingTime.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         remainingTime.setStyle("-fx-font-weight: bold;");
         remainingTime.visibleProperty().bind(remainingTime.textProperty().isNotEmpty());
         remainingTime.managedProperty().bind(remainingTime.visibleProperty());
-        Button recordRep = new Button();
-        recordRep.setMinSize(0, 0);
-        recordRep.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
-        recordRep.setStyle("-fx-padding: 1 4;");
-        recordRep.accessibleTextProperty().bind(Bindings.concat("Record a repetition, ", recordRep.textProperty(), " left"));
-        recordRep.visibleProperty().bind(recordRep.textProperty().isNotEmpty());
-        recordRep.managedProperty().bind(recordRep.visibleProperty());
+        doneButton.setMinSize(0, 0);
+        doneButton.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        doneButton.setStyle("-fx-padding: 1 4;");
+        doneButton.setAccessibleText("Complete exercise");
+        doneButton.managedProperty().bind(doneButton.visibleProperty());
         countdownHeader.visibleProperty().bind(countdownHeader.textProperty().isNotEmpty());
-        StackPane progress = new StackPane(remainingTime, recordRep);
+        StackPane progress = new StackPane(remainingTime, doneButton);
         Pane countdownLane = new Pane(countdownHeader, progress);
         countdownLane.setMinWidth(96);
         countdownLane.setMaxWidth(96);
@@ -184,223 +418,77 @@ public class SessionMonitorPanel extends ScrollPane {
         trackProgressPosition(activeRow, renderedActiveRow, countdownLane, progress, countdownHeader);
         HBox exerciseList = new HBox(3, preview, countdownLane);
         HBox.setHgrow(preview, Priority.ALWAYS);
-        TitledPane previewPane = new TitledPane("Exercises to run", exerciseList);
-        previewPane.setCollapsible(false);
-        previewPane.managedProperty().bind(previewPane.visibleProperty());
+        TitledPane pane = new TitledPane("Exercises to run", exerciseList);
+        pane.setCollapsible(false);
+        pane.managedProperty().bind(pane.visibleProperty());
+        return pane;
+    }
 
-        Consumer<SessionContext> updateActiveRow = session -> {
-            int index = session.getActiveExerciseIndex();
-            int seconds = session.getActiveExerciseRemainingSeconds().orElse(-1);
-            int repetitions = session.getActiveExerciseRemainingRepetitions().orElse(-1);
-            remainingTime.setText(seconds < 0 ? "" : "%02d:%02d".formatted(seconds / 60, seconds % 60));
-            recordRep.setText(repetitions < 0 ? "" : Integer.toString(repetitions));
-            countdownHeader.setText(repetitions >= 0 ? "Reps left" : (seconds >= 0 ? "Time left" : ""));
-            if (index >= 0 && index != activeRow.get()) {
-                preview.getItems().set(index, exerciseRow(index, session.getActiveExercise()));
-                preview.scrollTo(index);
-            }
-            activeRow.set(index);
-        };
+    private void updateActiveRow(SessionContext session) {
+        int index = session.getActiveExerciseIndex();
+        int seconds = session.getActiveExerciseRemainingSeconds().orElse(-1);
+        boolean repetitionGoal = session.hasActiveRepetitionGoal();
+        remainingTime.setText(seconds < 0 ? "" : "%02d:%02d".formatted(seconds / 60, seconds % 60));
+        countdownHeader.setText(repetitionGoal ? "Repetitions" : (seconds >= 0 ? "Time left" : ""));
+        if (index >= 0 && index != activeRow.get()) {
+            preview.scrollTo(index);
+        }
+        activeRow.set(index);
+    }
 
-        updateControls = () -> {
-            boolean single = singleMode.isSelected();
-            boolean protocol = protocolMode.isSelected();
-            RehabilitationExercise exercise = single ? exerciseChoices.getValue() : null;
-            TherapyProtocol selection = protocol ? protocolChoices.getValue() : null;
-            boolean hasChoice = exercise != null || selection != null;
-            boolean running = sessionController.isSessionRunning();
-            boolean paused = sessionController.isSessionPaused();
-            boolean active = running || paused;
-            modeSelection.setDisable(active);
-            SessionContext session = sessionController.getActiveSession();
-            boolean terminal = session != null
-                    && (session.getState() instanceof CompletedState || session.isEnded());
-            startSession.setVisible(hasChoice && !active && !terminal);
-            pauseSession.setVisible(running);
-            skipSession.setVisible(running);
-            resumeSession.setVisible(paused);
-            endSession.setVisible(active);
-            newSession.setVisible(terminal);
-            previewPane.setVisible(hasChoice || active);
-            if (active) {
-                sessionMessage.setText("");
-                return;
-            }
-
-            List<RehabilitationExercise> exercises = selection != null ? selection.getExercises()
-                    : (exercise == null ? List.of() : List.of(exercise));
-            updatePreview(preview, exercises);
-            String message = null;
-            if (single && exerciseChoices.getItems().isEmpty()) {
-                message = "No exercises in the catalog.";
-            } else if (exercise != null && profileChoices.getValue() == null) {
-                message = "Select a patient profile to start.";
-            } else if (protocol && protocolChoices.getItems().isEmpty()) {
-                message = "No therapy protocols available.";
-            } else if (selection != null) {
-                message = sessionController.getProtocolStartError(selection);
-            }
-            startSession.setDisable(!hasChoice || message != null);
-            sessionMessage.setText(message == null ? "" : message);
-        };
-
-        Runnable refreshExercises = () -> {
-            refreshChoices(exerciseChoices, catalog.getExercises());
-            updateControls.run();
-        };
-        catalog.addChangeListener(refreshExercises);
-        refreshExercises.run();
-
-        singleMode.setOnAction(event -> {
-            updateControls.run();
-            showChoices(exerciseChoices);
-        });
-        protocolMode.setOnAction(event -> {
-            updateControls.run();
-            showChoices(protocolChoices);
-        });
-        exerciseChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
-        protocolChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
-        profileChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
-
-        Consumer<SessionContext> refreshActiveExercise = session -> {
-            RehabilitationExercise activeExercise = session.getActiveExercise();
-            currentExercise.setText(activeExercise == null ? "None" : activeExercise.name());
-            updateActiveRow.accept(session);
-            if (session.getState() instanceof CompletedState) {
-                stopTelemetry();
-                status.setText("Completed");
-                telemetryStatus.setText("Not running");
-                updateControls.run();
-            }
-        };
-        telemetryTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
-            telemetry.updateSample(sessionController.advanceTelemetry(1));
-            refreshActiveExercise.accept(sessionController.getActiveSession());
-        }));
-        telemetryTimer.setCycleCount(Timeline.INDEFINITE);
-        pauseSession.setOnAction(event -> {
-            if (!sessionController.pauseSession()) {
-                sessionMessage.setText("Only a running session can be paused.");
-                return;
-            }
-            telemetryTimer.stop();
-            status.setText("Paused");
-            telemetryStatus.setText("Paused");
-            updateControls.run();
-        });
-        skipSession.setOnAction(event -> {
-            if (!sessionController.skipActiveExercise()) {
-                sessionMessage.setText("Only a running session can skip its active exercise.");
-                return;
-            }
-            SessionContext session = sessionController.getActiveSession();
+    private void refreshSessionButtons() {
+        var state = sessionController.sessionStateProperty().get();
+        if (state == SessionStatus.RUNNING || state == SessionStatus.PAUSED) {
+            previewPane.setVisible(true);
             sessionMessage.setText("");
-            refreshActiveExercise.accept(session);
-            if (sessionController.isSessionRunning()) {
-                telemetryStatus.setText("Running");
-                telemetryTimer.playFromStart();
-            }
-        });
-        resumeSession.setOnAction(event -> {
-            if (!sessionController.resumeSession()) {
-                sessionMessage.setText("Only a paused session can be resumed.");
-                return;
-            }
-            SessionContext session = sessionController.getActiveSession();
-            status.setText(session.getPreparedProtocol() == null ? "In progress" : "Protocol in progress");
-            telemetryStatus.setText("Running");
-            sessionMessage.setText("");
-            updateControls.run();
-            telemetryTimer.playFromStart();
-        });
-        endSession.setOnAction(event -> {
-            if (!sessionController.endSession()) {
-                sessionMessage.setText("Only a running or paused session can be ended.");
-                return;
-            }
-            telemetryTimer.stop();
-            SessionContext session = sessionController.getActiveSession();
-            currentExercise.setText("None");
-            updateActiveRow.accept(session);
-            status.setText("Ended");
-            telemetryStatus.setText("Not running");
-            sessionMessage.setText("");
-            updateControls.run();
-        });
-        newSession.setOnAction(event -> {
-            if (!sessionController.prepareForNewSession()) {
-                sessionMessage.setText("End or complete the current session before setting up a new one.");
-                return;
-            }
-            telemetryTimer.stop();
-            status.setText("Idle");
-            protocolName.setText("None");
-            currentExercise.setText("None");
-            patientProfile.setText("None");
-            telemetryStatus.setText("Not running");
-            telemetry.clearSample();
-            remainingTime.setText("");
-            recordRep.setText("");
-            countdownHeader.setText("");
-            activeRow.set(-1);
-            sessionMessage.setText("");
-            updateControls.run();
-        });
-        recordRep.setOnAction(event -> {
-            try {
-                sessionController.recordRepetition();
-                SessionContext session = sessionController.getActiveSession();
-                refreshActiveExercise.accept(session);
-                if (session.getActiveExerciseRemainingSeconds().isPresent()) {
-                    telemetryTimer.playFromStart();
-                }
-            } catch (IllegalStateException exception) {
-                sessionMessage.setText(exception.getMessage());
-            }
-        });
-        startSession.setOnAction(event -> {
-            try {
-                long seed = System.nanoTime();
-                if (singleMode.isSelected()) {
-                    sessionController.selectExercise(exerciseChoices.getValue());
-                    sessionController.prepareSession(profileChoices.getValue(), seed);
-                } else {
-                    sessionController.selectProtocol(protocolChoices.getValue());
-                    sessionController.prepareProtocolSession(seed);
-                }
-                SessionContext session = sessionController.startSession();
-                TherapyProtocol activeProtocol = session.getPreparedProtocol();
-                status.setText(activeProtocol == null ? "In progress" : "Protocol in progress");
-                protocolName.setText(activeProtocol == null ? "None" : activeProtocol.name());
-                currentExercise.setText(session.getActiveExercise().name());
-                patientProfile.setText(session.getProfileType().toString());
-                telemetryStatus.setText("Running");
-                telemetry.updateSample(session.getLatestSample());
-                sessionMessage.setText("");
-                updatePreview(preview, session.getPreparedExercises());
-                updateActiveRow.accept(session);
-                updateControls.run();
-                telemetryTimer.playFromStart();
-            } catch (IllegalStateException exception) {
-                sessionMessage.setText(exception.getMessage());
-            }
-        });
+        }
+    }
 
-        TitledPane monitor = new TitledPane("Session Monitor",
-                new VBox(12, sessionStatus, modePane, telemetry, sessionMessage, previewPane));
-        monitor.setCollapsible(false);
-        setContent(monitor);
-        setFitToWidth(true);
+    private void refreshActiveExercise(SessionContext session) {
+        RehabilitationExercise activeExercise = session.getActiveExercise();
+        currentExercise.setText(activeExercise == null ? "None" : activeExercise.name());
+        updateActiveRow(session);
+    }
+
+    private void showCompletedSession() {
+        refreshActiveExercise(sessionController.getCurrentSession());
+        telemetryStatus.setText("Not running");
+        refreshSelectedMode();
+    }
+
+    private void showEndedSession() {
+        SessionContext session = sessionController.getCurrentSession();
+        currentExercise.setText("None");
+        updateActiveRow(session);
+        telemetryStatus.setText("Not running");
+        sessionMessage.setText("");
+        refreshSessionButtons();
+        refreshSelectedMode();
+    }
+
+    private void showIdleSession() {
+        protocolName.setText("None");
+        currentExercise.setText("None");
+        patientProfile.setText("None");
+        telemetryStatus.setText("Not running");
+        remainingTime.setText("");
+        countdownHeader.setText("");
+        activeRow.set(-1);
+        sessionMessage.setText("");
+        refreshSelectedMode();
+    }
+
+    private static Button createSessionButton(String text) {
+        Button button = new Button(text);
+        button.setMinSize(112, 44);
+        button.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        button.managedProperty().bind(button.visibleProperty());
+        return button;
     }
 
     void refreshProtocols(List<TherapyProtocol> protocols) {
         refreshChoices(protocolChoices, protocols);
-        updateControls.run();
-    }
-
-    void stopTelemetry() {
-        telemetryTimer.stop();
+        refreshSelectedMode();
     }
 
     private void showChoices(ComboBox<?> choices) {
@@ -411,20 +499,31 @@ public class SessionMonitorPanel extends ScrollPane {
         }
     }
 
-    private TableView<ExerciseRow> createPreviewTable(
-            IntegerProperty activeRow, ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow, Label countdownHeader
+    private TableView<RehabilitationExercise> createPreviewTable(
+            IntegerProperty activeRow, ObjectProperty<TableRow<RehabilitationExercise>> renderedActiveRow,
+            Label countdownHeader
     ) {
-        TableView<ExerciseRow> table = new TableView<>();
+        TableView<RehabilitationExercise> table = new TableView<>();
+        var position = detailColumn("#", 35, exercise -> "");
+        position.setCellFactory(column -> {
+            var cell = new TableCell<RehabilitationExercise, String>();
+            cell.textProperty().bind(Bindings.when(cell.emptyProperty()).then("")
+                    .otherwise(cell.indexProperty().add(1).asString()));
+            return cell;
+        });
         table.getColumns().setAll(List.of(
-                detailColumn("#", 35, row -> Integer.toString(row.index() + 1)),
-                detailColumn("Name", 118, ExerciseRow::name),
-                detailColumn("District", 90, ExerciseRow::district),
-                detailColumn("Goal type", 79, ExerciseRow::goalType),
-                detailColumn("Target", 64, ExerciseRow::target),
-                detailColumn("Target intensity", 94, ExerciseRow::intensity),
-                detailColumn("Maximum safe heart rate", 148, ExerciseRow::maxHeartRate)));
+                position,
+                detailColumn("Name", 118, RehabilitationExercise::name),
+                detailColumn("District", 90,
+                        exercise -> ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict())),
+                detailColumn("Goal type", 79,
+                        exercise -> exercise.getGoal().type() == ExerciseGoal.Type.DURATION ? "Duration" : "Repetitions"),
+                detailColumn("Target", 64, exercise -> ExerciseCatalogController.formatGoal(exercise.getGoal())),
+                detailColumn("Target intensity", 94, exercise -> exercise.getTargetIntensity() + "/10"),
+                detailColumn("Maximum safe heart rate", 148,
+                        exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm()))));
         table.setRowFactory(view -> {
-            TableRow<ExerciseRow> row = new TableRow<>();
+            TableRow<RehabilitationExercise> row = new TableRow<>();
             var active = row.emptyProperty().not().and(row.indexProperty().isEqualTo(activeRow));
             row.styleProperty().bind(Bindings.when(active)
                     .then("-fx-background: derive(-fx-accent, 70%); -fx-font-weight: bold;")
@@ -457,7 +556,7 @@ public class SessionMonitorPanel extends ScrollPane {
     }
 
     private void trackProgressPosition(
-            IntegerProperty activeRow, ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow,
+            IntegerProperty activeRow, ObjectProperty<TableRow<RehabilitationExercise>> renderedActiveRow,
             Pane lane, StackPane progress, Label countdownHeader
     ) {
         DoubleProperty position = new SimpleDoubleProperty(-1);
@@ -483,31 +582,15 @@ public class SessionMonitorPanel extends ScrollPane {
         });
     }
 
-    private TableColumn<ExerciseRow, String> detailColumn(String title, int width, Function<ExerciseRow, String> value) {
-        TableColumn<ExerciseRow, String> column = new TableColumn<>(title);
+    private TableColumn<RehabilitationExercise, String> detailColumn(
+            String title, int width, Function<RehabilitationExercise, String> value
+    ) {
+        TableColumn<RehabilitationExercise, String> column = new TableColumn<>(title);
         column.setPrefWidth(width);
         column.setSortable(false);
         column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
         return column;
     }
-
-    private void updatePreview(TableView<ExerciseRow> preview, List<RehabilitationExercise> exercises) {
-        List<ExerciseRow> rows = new ArrayList<>(exercises.size());
-        for (int index = 0; index < exercises.size(); index++) {
-            rows.add(exerciseRow(index, exercises.get(index)));
-        }
-        preview.getItems().setAll(rows);
-    }
-
-    private ExerciseRow exerciseRow(int index, RehabilitationExercise exercise) {
-        String[] details = exerciseController.getExerciseRow(exercise);
-        String type = exercise.getGoal().type() == ExerciseGoal.Type.DURATION ? "Duration" : "Repetitions";
-        return new ExerciseRow(index, details[0], details[1], type, details[2], details[3] + "/10", details[4]);
-    }
-
-    private record ExerciseRow(
-            int index, String name, String district, String goalType, String target, String intensity, String maxHeartRate
-    ) {}
 
     private <T> void refreshChoices(ComboBox<T> choices, List<T> options) {
         T selected = choices.getValue();

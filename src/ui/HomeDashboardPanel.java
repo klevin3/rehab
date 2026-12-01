@@ -35,8 +35,9 @@ public class HomeDashboardPanel extends Application {
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
-    private final ProtocolEditorController protocolController = new ProtocolEditorController(protocols, catalog);
-    private final SessionMonitorController sessionController = new SessionMonitorController();
+    private final SessionMonitorController sessionController = SessionMonitorController.withAutomaticTelemetry();
+    private final ProtocolEditorController protocolController =
+            new ProtocolEditorController(protocols, catalog, sessionController::getCurrentProtocol);
     private SessionMonitorPanel sessionMonitor;
 
     @Override
@@ -55,17 +56,15 @@ public class HomeDashboardPanel extends Application {
 
     @Override
     public void stop() {
-        if (sessionMonitor != null) {
-            sessionMonitor.stopTelemetry();
-        }
+        sessionController.stopTimer();
     }
 
     Parent createWorkspace() {
-        sessionMonitor = new SessionMonitorPanel(catalog, exerciseController, sessionController);
+        sessionMonitor = new SessionMonitorPanel(catalog, sessionController);
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
         ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
-                sessionController::isProtocolInUse, () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
+                () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
 
         fitTableColumns(catalogPanel);
         fitTableColumns(protocolPanel);

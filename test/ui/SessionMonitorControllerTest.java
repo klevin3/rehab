@@ -2,6 +2,7 @@ package ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,80 +11,94 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import Session.SessionStatus;
+import java.util.ArrayList;
+import java.util.List;
 import medsim.ClinicalProfileType;
-import medsim.PatientTelemetrySimulator;
 import medsim.TelemetrySample;
 import org.junit.jupiter.api.Test;
 
 class SessionMonitorControllerTest {
 
     @Test
-    void preparesAndStartsTheSelectedExerciseForTheChosenProfile() {
+    void observesStateChangesAndStopsFollowingAResetSession() {
+        var controller = new SessionMonitorController();
+        var observed = new ArrayList<SessionStatus>();
+        var state = controller.sessionStateProperty();
+        assertEquals(SessionStatus.IDLE, state.get());
+        state.addListener((observable, old, current) -> observed.add(current));
+
+        var running = controller.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
+        assertSame(running.getState(), state.get());
+        assertTrue(controller.pauseSession());
+        assertTrue(controller.resumeSession());
+        assertTrue(controller.skipActiveExercise());
+        assertTrue(controller.newSession());
+        running.start();
+        controller.startExerciseSession(exercise("Step-up", 6), ClinicalProfileType.ATHLETIC);
+        assertTrue(controller.endSession());
+
+        assertEquals(List.of(SessionStatus.RUNNING, SessionStatus.PAUSED, SessionStatus.RUNNING,
+                SessionStatus.COMPLETED, SessionStatus.IDLE, SessionStatus.RUNNING, SessionStatus.ENDED), observed);
+    }
+
+    @Test
+    void startsTheSelectedExerciseForTheChosenProfile() {
         var controller = new SessionMonitorController();
         var exercise = exercise("Squat", 6);
-        controller.selectExercise(exercise);
 
-        var prepared = controller.prepareSession(ClinicalProfileType.CARDIAC_REHAB, 42L);
-        assertSame(exercise, prepared.getPreparedExercise());
-        assertEquals(ClinicalProfileType.CARDIAC_REHAB, prepared.getProfileType());
-        assertTrue(controller.getActiveSession() == null);
-
-        var running = controller.startSession();
-        assertSame(prepared, running);
+        var running = controller.startExerciseSession(exercise, ClinicalProfileType.CARDIAC_REHAB);
+        assertSame(running, controller.getCurrentSession());
+        assertEquals(ClinicalProfileType.CARDIAC_REHAB, running.getProfileType());
         assertSame(exercise, running.getActiveExercise());
-        assertTrue(controller.isSessionRunning());
+        assertEquals(SessionStatus.RUNNING, controller.sessionStateProperty().get());
     }
 
     @Test
-    void requiresExerciseAndPreparedSessionBeforeStart() {
+    void requiresExerciseAndProfileBeforeStart() {
         var controller = new SessionMonitorController();
 
         assertThrows(IllegalStateException.class,
-                () -> controller.prepareSession(ClinicalProfileType.ATHLETIC, 7L));
-        assertThrows(IllegalStateException.class, controller::startSession);
+                () -> controller.startExerciseSession(null, ClinicalProfileType.ATHLETIC));
+        assertThrows(NullPointerException.class, () -> controller.startExerciseSession(exercise("Squat", 6), null));
+        assertNull(controller.getCurrentSession());
     }
 
     @Test
-    void preventsPreparingAnotherSessionWhileOneIsRunning() {
+    void observesTelemetryFromTheCurrentSession() {
         var controller = new SessionMonitorController();
-        controller.selectExercise(exercise("Squat", 6));
-        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
-        controller.startSession();
+        var observedSamples = new ArrayList<TelemetrySample>();
+        controller.telemetrySampleProperty().addListener((observable, old, sample) -> observedSamples.add(sample));
+        assertNull(controller.telemetrySampleProperty().get());
 
-        controller.selectExercise(exercise("Step-up", 4));
-        assertThrows(IllegalStateException.class,
-                () -> controller.prepareSession(ClinicalProfileType.ATHLETIC, 2L));
-        assertThrows(IllegalStateException.class, controller::startSession);
-    }
+        var session = controller.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
+        var initialSample = session.getLatestSample();
 
-    @Test
-    void advancesTelemetryOnlyAfterStartingAndUsesActiveExercise() {
-        var controller = new SessionMonitorController();
-        assertThrows(IllegalStateException.class, () -> controller.advanceTelemetry(1));
-
-        controller.selectExercise(exercise("Squat", 6));
-        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
-        controller.startSession();
-
-        var sample = controller.advanceTelemetry(1);
+        var sample = session.tickElapsed(1);
         assertEquals(1, sample.getElapsedSeconds());
-        assertSame(sample, controller.getActiveSession().getLatestSample());
+        assertSame(sample, session.getLatestSample());
+        var nextSample = session.tickElapsed(1);
+        assertEquals(List.of(initialSample, sample, nextSample), observedSamples);
+
+        assertTrue(controller.endSession());
+        assertTrue(controller.newSession());
+        assertNull(controller.telemetrySampleProperty().get());
+        session.start();
+        session.tickElapsed(1);
+        assertNull(controller.telemetrySampleProperty().get());
     }
 
     @Test
     void pausesTheActiveSessionAndStopsFurtherTelemetry() {
         var controller = new SessionMonitorController();
-        controller.selectExercise(exercise("Squat", 6));
-        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
-        controller.startSession();
-        controller.advanceTelemetry(3);
+        var session = controller.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
+        session.tickElapsed(3);
 
         assertTrue(controller.pauseSession());
 
-        assertTrue(controller.isSessionPaused());
-        assertFalse(controller.isSessionRunning());
-        assertThrows(IllegalStateException.class, () -> controller.advanceTelemetry(1));
-        assertEquals(3, controller.getActiveSession().getActiveExerciseElapsedSeconds());
+        assertEquals(SessionStatus.PAUSED, controller.sessionStateProperty().get());
+        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
+        assertEquals(3, session.getActiveExerciseElapsedSeconds());
     }
 
     @Test
@@ -91,80 +106,68 @@ class SessionMonitorControllerTest {
         var controller = new SessionMonitorController();
         assertFalse(controller.endSession());
 
-        controller.selectExercise(exercise("Squat", 6));
-        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
-        controller.startSession();
-        controller.recordRepetition();
+        controller.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
         assertTrue(controller.pauseSession());
 
         assertTrue(controller.endSession());
 
-        assertTrue(controller.getActiveSession().isEnded());
-        assertFalse(controller.isSessionActive());
+        assertTrue(controller.getCurrentSession().isEnded());
+        assertEquals(SessionStatus.ENDED, controller.sessionStateProperty().get());
         assertFalse(controller.endSession());
     }
 
     @Test
-    void resetsCompletedSessionAndAllowsPreparingAnother() {
+    void resetsCompletedSessionAndAllowsStartingAnother() {
         var controller = new SessionMonitorController();
-        assertFalse(controller.prepareForNewSession());
+        assertFalse(controller.newSession());
 
-        controller.selectExercise(exercise("Squat", 6));
-        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
-        controller.startSession();
-        for (int repetition = 0; repetition < 10; repetition++) {
-            controller.recordRepetition();
-        }
+        controller.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
+        assertTrue(controller.skipActiveExercise());
 
-        assertTrue(controller.prepareForNewSession());
-        assertTrue(controller.getActiveSession() == null);
-        assertTrue(controller.getPreparedSession() == null);
+        assertTrue(controller.newSession());
+        assertTrue(controller.getCurrentSession() == null);
 
         var nextExercise = exercise("Step-up", 4);
-        controller.selectExercise(nextExercise);
-        controller.prepareSession(ClinicalProfileType.ATHLETIC, 2L);
-        assertSame(nextExercise, controller.startSession().getActiveExercise());
-        assertTrue(controller.isSessionRunning());
+        var next = controller.startExerciseSession(nextExercise, ClinicalProfileType.ATHLETIC);
+        assertSame(nextExercise, next.getActiveExercise());
+        assertEquals(SessionStatus.RUNNING, controller.sessionStateProperty().get());
     }
 
     @Test
     void resetsEndedSession() {
         var controller = new SessionMonitorController();
-        controller.selectExercise(exercise("Squat", 6));
-        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
-        controller.startSession();
+        controller.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
         assertTrue(controller.endSession());
 
-        assertTrue(controller.prepareForNewSession());
-        assertTrue(controller.getActiveSession() == null);
-        assertTrue(controller.getPreparedSession() == null);
+        assertTrue(controller.newSession());
+        assertTrue(controller.getCurrentSession() == null);
     }
 
     @Test
-    void resumesOnlyAPausedRepetitionSessionAndContinuesItsProgress() {
+    void resumesOnlyAPausedRepetitionSessionAndAllowsCompletion() {
         var controller = new SessionMonitorController();
         assertFalse(controller.resumeSession());
 
-        controller.selectExercise(exercise("Squat", 6));
-        controller.prepareSession(ClinicalProfileType.ATHLETIC, 1L);
-        controller.startSession();
-        controller.recordRepetition();
-        controller.recordRepetition();
-        controller.recordRepetition();
+        var exercise = exercise("Squat", 6);
+        var session = controller.startExerciseSession(exercise, ClinicalProfileType.ATHLETIC);
         assertFalse(controller.resumeSession());
         assertTrue(controller.pauseSession());
 
         assertTrue(controller.resumeSession());
 
-        assertTrue(controller.isSessionRunning());
-        assertEquals(7, controller.getActiveSession().getActiveExerciseRemainingRepetitions().orElseThrow());
-        controller.recordRepetition();
-        assertEquals(6, controller.getActiveSession().getActiveExerciseRemainingRepetitions().orElseThrow());
+        assertEquals(SessionStatus.RUNNING, controller.sessionStateProperty().get());
+        assertSame(exercise, session.getActiveExercise());
+        assertTrue(session.hasActiveRepetitionGoal());
+        assertTrue(controller.skipActiveExercise());
+        assertEquals(SessionStatus.COMPLETED, controller.sessionStateProperty().get());
     }
 
     @Test
     void forwardsSkipRequestsAndCompletesAfterSkippingTheLastExercise() {
         var controller = new SessionMonitorController();
+        var observedIndices = new ArrayList<Integer>();
+        controller.activeExerciseIndexProperty().addListener((observable, old, index) ->
+                observedIndices.add(index.intValue()));
         assertFalse(controller.skipActiveExercise());
 
         var first = exercise("Squat", 6);
@@ -172,112 +175,62 @@ class SessionMonitorControllerTest {
         var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.ATHLETIC);
         protocol.addExercise(first);
         protocol.addExercise(second);
-        controller.selectProtocol(protocol);
-        controller.prepareProtocolSession(1L);
-        controller.startSession();
-        controller.recordRepetition();
+        controller.startProtocolSession(protocol);
 
         assertTrue(controller.skipActiveExercise());
-        assertTrue(controller.isSessionRunning());
-        assertSame(second, controller.getActiveSession().getActiveExercise());
-        assertEquals(10, controller.getActiveSession().getActiveExerciseRemainingRepetitions().orElseThrow());
+        assertEquals(SessionStatus.RUNNING, controller.sessionStateProperty().get());
+        assertSame(second, controller.getCurrentSession().getActiveExercise());
+        assertTrue(controller.getCurrentSession().hasActiveRepetitionGoal());
 
         assertTrue(controller.skipActiveExercise());
-        assertFalse(controller.isSessionRunning());
+        assertEquals(SessionStatus.COMPLETED, controller.sessionStateProperty().get());
+        assertEquals(List.of(0, 1, -1), observedIndices);
         assertFalse(controller.skipActiveExercise());
     }
 
     @Test
     void rejectsProtocolsWithoutExercisesOrAssignedProfile() {
         var controller = new SessionMonitorController();
-        var protocol = new TherapyProtocol("Empty protocol");
-        controller.selectProtocol(protocol);
+        var noProfile = new TherapyProtocol("Missing profile");
+        noProfile.addExercise(exercise("Squat", 6));
+        var empty = new TherapyProtocol("Empty protocol", ClinicalProfileType.ATHLETIC);
 
-        assertTrue(!controller.canStartSelectedProtocol());
-        assertThrows(IllegalStateException.class, () -> controller.prepareProtocolSession(12L));
-
-        protocol.setTargetProfile(ClinicalProfileType.ATHLETIC);
-        assertTrue(!controller.canStartSelectedProtocol());
-        assertThrows(IllegalStateException.class, () -> controller.prepareProtocolSession(12L));
+        assertThrows(IllegalStateException.class, () -> controller.startProtocolSession(noProfile));
+        assertThrows(IllegalStateException.class, () -> controller.startProtocolSession(empty));
+        assertNull(controller.getCurrentSession());
     }
 
     @Test
-    void preparesAndStartsProtocolWithItsProfileAndFirstExercise() {
+    void startsProtocolWithItsProfileAndFirstExercise() {
         var controller = new SessionMonitorController();
         var first = exercise("Squat", 6);
         var second = exercise("Step-up", 4);
         var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.CARDIAC_REHAB);
         protocol.addExercise(first);
         protocol.addExercise(second);
-        controller.selectProtocol(protocol);
-
-        assertTrue(controller.canStartSelectedProtocol());
-        var prepared = controller.prepareProtocolSession(42L);
-        assertSame(protocol, prepared.getPreparedProtocol());
-        assertEquals(ClinicalProfileType.CARDIAC_REHAB, prepared.getProfileType());
-        assertEquals(java.util.List.of(first, second), prepared.getPreparedExercises());
-        assertTrue(!prepared.isRunning());
-
-        var running = controller.startSession();
-        assertSame(prepared, running);
+        var running = controller.startProtocolSession(protocol);
+        assertSame(running, controller.getCurrentSession());
+        assertSame(protocol, running.getPreparedProtocol());
+        assertEquals(ClinicalProfileType.CARDIAC_REHAB, running.getProfileType());
+        assertEquals(List.of(first, second), running.getPreparedExercises());
+        assertSame(protocol.getExercises(), running.getPreparedExercises());
         assertSame(first, running.getActiveExercise());
-        assertTrue(controller.isSessionRunning());
+        assertEquals(SessionStatus.RUNNING, controller.sessionStateProperty().get());
     }
 
     @Test
-    void protocolTelemetryUsesItsProfileAndActiveExerciseIntensity() {
+    void protocolTelemetryFollowsTheStartedSession() {
         var controller = new SessionMonitorController();
         var first = exercise("Squat", 6);
         var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.CARDIAC_REHAB);
         protocol.addExercise(first);
-        controller.selectProtocol(protocol);
-        controller.prepareProtocolSession(42L);
-        controller.startSession();
+        var session = controller.startProtocolSession(protocol);
 
-        var expectedSimulator = new PatientTelemetrySimulator(ClinicalProfileType.CARDIAC_REHAB, 42L);
-        var expected = expectedSimulator.step(3, 6, false);
-        var actual = controller.advanceTelemetry(3);
-        assertSampleEquals(expected, actual);
-    }
-
-    @Test
-    void cannotPrepareAnotherProtocolSessionWhileOneIsRunning() {
-        var controller = new SessionMonitorController();
-        var firstProtocol = protocolWithExercise("First", exercise("Squat", 6));
-        controller.selectProtocol(firstProtocol);
-        controller.prepareProtocolSession(1L);
-        controller.startSession();
-
-        controller.selectProtocol(protocolWithExercise("Second", exercise("Step-up", 4)));
-        assertThrows(IllegalStateException.class, () -> controller.prepareProtocolSession(2L));
-    }
-
-    @Test
-    void detectsProtocolsUsedByPreparedOrRunningSessions() {
-        var controller = new SessionMonitorController();
-        var protocol = protocolWithExercise("First", exercise("Squat", 6));
-        controller.selectProtocol(protocol);
-        controller.prepareProtocolSession(1L);
-
-        assertTrue(controller.isProtocolInUse(protocol));
-        controller.startSession();
-        assertTrue(controller.isProtocolInUse(protocol));
-        assertTrue(!controller.isProtocolInUse(
-                protocolWithExercise("Other", exercise("Step-up", 4))));
-    }
-
-    private static TherapyProtocol protocolWithExercise(String name, RehabilitationExercise exercise) {
-        var protocol = new TherapyProtocol(name, ClinicalProfileType.ATHLETIC);
-        protocol.addExercise(exercise);
-        return protocol;
-    }
-
-    private static void assertSampleEquals(TelemetrySample expected, TelemetrySample actual) {
-        assertEquals(expected.getElapsedSeconds(), actual.getElapsedSeconds());
-        assertEquals(expected.getHeartRateBpm(), actual.getHeartRateBpm());
-        assertEquals(expected.getSpo2Percentage(), actual.getSpo2Percentage());
-        assertEquals(expected.getFatigueIndex(), actual.getFatigueIndex());
-        assertEquals(expected.getPainScore(), actual.getPainScore());
+        assertSame(session.getLatestSample(), controller.telemetrySampleProperty().get());
+        var sample = session.tickElapsed(3);
+        assertEquals(3, sample.getElapsedSeconds());
+        assertSame(session.getLatestSample(), sample);
+        assertSame(sample, controller.telemetrySampleProperty().get());
     }
 
     private static RehabilitationExercise exercise(String name, int intensity) {

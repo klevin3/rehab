@@ -3,180 +3,155 @@ package ui;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
 import Session.SessionContext;
-import java.util.Objects;
+import Session.SessionStatus;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.util.Duration;
 import medsim.ClinicalProfileType;
 import medsim.TelemetrySample;
 
 public class SessionMonitorController {
-    private RehabilitationExercise selectedExercise;
-    private TherapyProtocol selectedProtocol;
-    private SessionContext preparedSession;
-    private SessionContext activeSession;
+    private SessionContext currentSession;
+    private final ReadOnlyObjectWrapper<SessionStatus> sessionState = new ReadOnlyObjectWrapper<>(SessionStatus.IDLE);
+    private final ReadOnlyIntegerWrapper activeExerciseIndex = new ReadOnlyIntegerWrapper(-1);
+    private final ReadOnlyObjectWrapper<TelemetrySample> telemetrySample = new ReadOnlyObjectWrapper<>();
+    private final boolean automaticTelemetry;//false for tests
+    private Timeline fxTimer;
 
-    /** Stores the catalog exercise selected for a future single-exercise session. */
-    public void selectExercise(RehabilitationExercise exercise) {
-        selectedExercise = Objects.requireNonNull(exercise, "exercise");
-        if (!isSessionActive()) {
-            preparedSession = null;
+    public SessionMonitorController() {//constructor for tests
+        this(false);
+    }
+
+    static SessionMonitorController withAutomaticTelemetry() {//constructor for app
+        return new SessionMonitorController(true);
+    }
+
+    private SessionMonitorController(boolean automaticTelemetry) {
+        this.automaticTelemetry = automaticTelemetry;
+    }
+
+    SessionContext startExerciseSession(RehabilitationExercise exercise, ClinicalProfileType profileType) {//singleStart action
+        SessionContext session = new SessionContext(profileType, exercise);
+        session.start();
+        currentSession = session;
+        bindCurrentSession();
+        return currentSession;
+    }
+
+    SessionContext startProtocolSession(TherapyProtocol protocol) {//protocolStart action
+        if (protocol == null || protocol.getTargetProfile() == null || !protocol.hasExercises()) {
+            throw new IllegalStateException("Select a protocol with a patient profile and at least one exercise.");
         }
+        SessionContext session = new SessionContext(protocol);
+        session.start();
+        currentSession = session;
+        bindCurrentSession();
+        return currentSession;
     }
 
-    public RehabilitationExercise getSelectedExercise() {
-        return selectedExercise;
+    private void bindCurrentSession() {//binding with SessionContext
+        configureTimer();
+        activeExerciseIndex.bind(currentSession.activeExerciseIndexProperty());
+        telemetrySample.bind(currentSession.latestSampleProperty());
+        sessionState.bind(currentSession.stateProperty());
+        startTimer();
     }
 
-    public void selectProtocol(TherapyProtocol protocol) {
-        selectedProtocol = Objects.requireNonNull(protocol, "protocol");
-        if (!isSessionActive()) {
-            preparedSession = null;
+    private void configureTimer() {//starting fx timer
+        if (!automaticTelemetry || fxTimer != null) {
+            return;
         }
+        fxTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> currentSession.tickElapsed(1)));
+        fxTimer.setCycleCount(Timeline.INDEFINITE);
+        sessionStateProperty().addListener((observable, old, current) -> {
+            if (current != SessionStatus.RUNNING && current != SessionStatus.PAUSED) {
+                stopTimer();
+            }
+        });
     }
 
-    public TherapyProtocol getSelectedProtocol() {
-        return selectedProtocol;
-    }
-
-    public void clearSelectedProtocol() {
-        selectedProtocol = null;
-    }
-
-    public String getSelectedProtocolStartError() {
-        return getProtocolStartError(selectedProtocol);
-    }
-
-    String getProtocolStartError(TherapyProtocol protocol) {
-        if (protocol == null) {
-            return "Select a protocol first";
-        }
-        if (protocol.getTargetProfile() == null) {
-            return "Assign a target patient profile to the protocol first";
-        }
-        if (!protocol.hasExercises()) {
-            return "Add at least one exercise to the protocol before starting it";
-        }
-        return null;
-    }
-
-    public boolean canStartSelectedProtocol() {
-        return getSelectedProtocolStartError() == null;
-    }
-
-    /** Prepares a session from the selected protocol and its assigned patient profile. */
-    public SessionContext prepareProtocolSession(long seed) {
-        if (isSessionActive()) {
-            throw new IllegalStateException("A session is already active");
-        }
-        String error = getSelectedProtocolStartError();
-        if (error != null) {
-            throw new IllegalStateException(error);
-        }
-        preparedSession = new SessionContext(selectedProtocol, seed);
-        return preparedSession;
-    }
-
-    public void clearSelectedExercise() {
-        selectedExercise = null;
-        if (!isSessionActive()) {
-            preparedSession = null;
-        }
-    }
-
-    /** Creates a session context using the selected exercise and patient profile. */
-    public SessionContext prepareSession(ClinicalProfileType profileType, long seed) {
-        if (isSessionActive()) {
-            throw new IllegalStateException("A session is already active");
-        }
-        if (selectedExercise == null) {
-            throw new IllegalStateException("Select an exercise before preparing a session");
-        }
-        preparedSession = new SessionContext(
-                Objects.requireNonNull(profileType, "profileType"),
-                seed,
-                selectedExercise
-        );
-        return preparedSession;
-    }
-
-    public SessionContext startSession() {
-        if (preparedSession == null) {
-            throw new IllegalStateException("Prepare a session before starting it");
-        }
-        preparedSession.start();
-        activeSession = preparedSession;
-        return activeSession;
-    }
-
-    public SessionContext getPreparedSession() {
-        return preparedSession;
-    }
-
-    public SessionContext getActiveSession() {
-        return activeSession;
-    }
-
-    public boolean isSessionRunning() {
-        return activeSession != null && activeSession.isRunning();
-    }
-
-    public boolean isSessionPaused() {
-        return activeSession != null && activeSession.isPaused();
-    }
-
-    public boolean isSessionActive() {
-        return isSessionRunning() || isSessionPaused();
-    }
-
-    public boolean pauseSession() {
-        return activeSession != null && activeSession.pause();
-    }
-
-    public boolean resumeSession() {
-        return activeSession != null && activeSession.resume();
-    }
-
-    public boolean endSession() {
-        return activeSession != null && activeSession.end();
-    }
-
-    public boolean prepareForNewSession() {
-        if (activeSession == null || !activeSession.reset()) {
+    public boolean pauseSession() {//pause Action
+        if (currentSession == null || !currentSession.pause()) {
             return false;
         }
-
-        activeSession = null;
-        preparedSession = null;
+        if (fxTimer != null) {
+            fxTimer.pause();
+        }
         return true;
     }
 
-    public boolean skipActiveExercise() {
-        return activeSession != null && activeSession.skipActiveExercise();
-    }
-
-    /** Returns whether the protocol is tied to a session being prepared or run. */
-    public boolean isProtocolInUse(TherapyProtocol protocol) {
-        if (protocol == null) {
+    public boolean resumeSession() {//resume Action
+        if (currentSession == null || !currentSession.resume()) {
             return false;
         }
-        if (preparedSession != null && preparedSession.getPreparedProtocol() == protocol) {
-            return preparedSession != activeSession || isSessionActive();
-        }
-        return activeSession != null
-                && activeSession.getPreparedProtocol() == protocol
-                && isSessionActive();
+        startTimer();
+        return true;
     }
 
-    /** Advances the active session's simulated patient telemetry. */
-    public TelemetrySample advanceTelemetry(int deltaSeconds) {
-        if (!isSessionRunning()) {
-            throw new IllegalStateException("Start a session before advancing telemetry");
+    public boolean skipActiveExercise() {//skip Action
+        if (currentSession == null || !currentSession.skipActiveExercise()) {
+            return false;
         }
-        return activeSession.tick(deltaSeconds);
+        if (fxTimer != null && currentSession.isRunning()) {
+            fxTimer.playFromStart();
+        }
+        return true;
     }
 
-    public void recordRepetition() {
-        if (!isSessionRunning()) {
-            throw new IllegalStateException("Start a session before recording a repetition");
+    public boolean endSession() {//end Action
+        return currentSession != null && currentSession.end();
+    }
+
+    public boolean newSession() {//newSession Action
+        if (currentSession == null || !currentSession.reset()) {
+            return false;
         }
-        activeSession.recordRepetition();
+        unbindCurrentSession();
+        return true;
+    }
+
+    private void unbindCurrentSession() {//unbinding from SessionContext
+        currentSession = null;
+        sessionState.unbind();
+        activeExerciseIndex.unbind();
+        telemetrySample.unbind();
+        telemetrySample.set(null);
+    }
+
+    private void startTimer() {//starting Timer funcion
+        if (fxTimer != null && fxTimer.getStatus() != Animation.Status.RUNNING) {
+            fxTimer.play();
+        }
+    }
+
+    void stopTimer() {//stopping Timer funcion
+        if (fxTimer != null && fxTimer.getStatus() != Animation.Status.STOPPED) {
+            fxTimer.stop();
+        }
+    }
+
+    public SessionContext getCurrentSession() {
+        return currentSession;
+    }
+
+    ReadOnlyObjectProperty<SessionStatus> sessionStateProperty() {//for button Status label
+        return sessionState.getReadOnlyProperty();
+    }
+
+    ReadOnlyIntegerProperty activeExerciseIndexProperty() {//for active excercise row
+        return activeExerciseIndex.getReadOnlyProperty();
+    }
+
+    ReadOnlyObjectProperty<TelemetrySample> telemetrySampleProperty() {//for telemetry display
+        return telemetrySample.getReadOnlyProperty();
+    }
+
+    TherapyProtocol getCurrentProtocol() {//for checking if a protocol is used before deleting
+        return currentSession == null ? null : currentSession.getPreparedProtocol();
     }
 }

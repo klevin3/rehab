@@ -11,6 +11,8 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import java.util.ArrayList;
+import java.util.List;
 import medsim.ClinicalProfileType;
 import medsim.PatientTelemetrySimulator;
 import medsim.TelemetrySample;
@@ -30,19 +32,19 @@ class SessionContextTest {
 
     @Test
     void advancesAndRetainsTelemetryUsingTheActiveExerciseIntensity() {
-        var session = new SessionContext(PROFILE, SEED);
+        var protocol = new TherapyProtocol("Lower limb", PROFILE);
+        protocol.addExercise(exercise("Squat", ExerciseGoal.Type.DURATION, 60, 8));
+        protocol.addExercise(exercise("Step-up", ExerciseGoal.Type.DURATION, 60, 3));
+        var session = new SessionContext(protocol, SEED);
         var simulator = new PatientTelemetrySimulator(PROFILE, SEED);
-        var goal = new ExerciseGoal(ExerciseGoal.Type.DURATION, 60);
-        var squat = new RehabilitationExercise("Squat", AnatomicalDistrict.LOWER_LIMB, goal);
-        squat.setTargetIntensity(8);
-        var stepUp = new RehabilitationExercise("Step-up", AnatomicalDistrict.LOWER_LIMB, goal);
-        stepUp.setTargetIntensity(3);
+        session.start();
 
-        var firstSample = session.tick(2, squat);
+        var firstSample = session.tickElapsed(2);
         assertSampleEquals(simulator.step(2, 8, false), firstSample);
         assertSame(firstSample, session.getLatestSample());
 
-        var secondSample = session.tick(3, stepUp);
+        assertTrue(session.skipActiveExercise());
+        var secondSample = session.tickElapsed(3);
         assertSampleEquals(simulator.step(3, 3, false), secondSample);
         assertSame(secondSample, session.getLatestSample());
     }
@@ -62,7 +64,6 @@ class SessionContextTest {
 
         assertTrue(session.isRunning());
         assertSame(exercise, session.getActiveExercise());
-        assertSame(exercise, ((RunningState) session.getState()).getActiveExercise());
     }
 
     @Test
@@ -81,7 +82,7 @@ class SessionContextTest {
         var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
         var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        session.tick(7);
+        session.tickElapsed(7);
         int activeIndex = session.getActiveExerciseIndex();
 
         assertTrue(session.pause());
@@ -91,23 +92,21 @@ class SessionContextTest {
         assertEquals(activeIndex, session.getActiveExerciseIndex());
         assertEquals(7, session.getActiveExerciseElapsedSeconds());
         assertEquals(53, session.getActiveExerciseRemainingSeconds().orElseThrow());
-        assertThrows(IllegalStateException.class, () -> session.tick(1));
+        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
         assertEquals(7, session.getActiveExerciseElapsedSeconds());
     }
 
     @Test
-    void pausePreservesRepetitionProgressAndPreventsFurtherRepetitions() {
+    void pauseKeepsTheRepetitionExerciseAndPreventsAdvancing() {
         var exercise = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5);
         var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        session.recordRepetition();
-        session.recordRepetition();
 
         assertTrue(session.pause());
 
-        assertEquals(8, session.getActiveExerciseRemainingRepetitions().orElseThrow());
-        assertThrows(IllegalStateException.class, session::recordRepetition);
-        assertEquals(8, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+        assertTrue(session.hasActiveRepetitionGoal());
+        assertFalse(session.skipActiveExercise());
+        assertSame(exercise, session.getActiveExercise());
     }
 
     @Test
@@ -115,7 +114,7 @@ class SessionContextTest {
         var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
         var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        session.tick(7);
+        session.tickElapsed(7);
         session.pause();
 
         assertTrue(session.resume());
@@ -124,43 +123,41 @@ class SessionContextTest {
         assertSame(exercise, session.getActiveExercise());
         assertEquals(7, session.getActiveExerciseElapsedSeconds());
         assertEquals(53, session.getActiveExerciseRemainingSeconds().orElseThrow());
-        session.tick(1);
+        session.tickElapsed(1);
         assertEquals(8, session.getActiveExerciseElapsedSeconds());
         assertEquals(52, session.getActiveExerciseRemainingSeconds().orElseThrow());
     }
 
     @Test
-    void resumesRepetitionExerciseAndPreservesItsProgress() {
+    void resumesRepetitionExerciseAndAllowsCompletion() {
         var exercise = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5);
         var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        session.recordRepetition();
-        session.recordRepetition();
         session.pause();
 
         assertTrue(session.resume());
 
         assertTrue(session.isRunning());
         assertSame(exercise, session.getActiveExercise());
-        assertEquals(8, session.getActiveExerciseRemainingRepetitions().orElseThrow());
-        session.recordRepetition();
-        assertEquals(7, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+        assertTrue(session.hasActiveRepetitionGoal());
+        assertTrue(session.skipActiveExercise());
+        assertEquals(SessionStatus.COMPLETED, session.getState());
     }
 
     @Test
     void cannotResumeAnIdleRunningOrCompletedSession() {
         var idle = new SessionContext(PROFILE, SEED);
         assertFalse(idle.resume());
-        assertTrue(idle.getState() instanceof IdleState);
+        assertEquals(SessionStatus.IDLE, idle.getState());
 
         var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 1, 5);
         var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
         assertFalse(session.resume());
-        session.tick(1);
+        session.tickElapsed(1);
 
         assertFalse(session.resume());
-        assertTrue(session.getState() instanceof CompletedState);
+        assertEquals(SessionStatus.COMPLETED, session.getState());
     }
 
     @Test
@@ -172,7 +169,7 @@ class SessionContextTest {
         protocol.addExercise(second);
         var session = new SessionContext(protocol, SEED);
         session.start();
-        session.tick(7);
+        session.tickElapsed(7);
 
         assertTrue(session.skipActiveExercise());
 
@@ -180,7 +177,7 @@ class SessionContextTest {
         assertSame(second, session.getActiveExercise());
         assertEquals(1, session.getActiveExerciseIndex());
         assertEquals(0, session.getActiveExerciseElapsedSeconds());
-        assertEquals(10, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+        assertTrue(session.hasActiveRepetitionGoal());
     }
 
     @Test
@@ -188,14 +185,12 @@ class SessionContextTest {
         var exercise = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5);
         var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        session.recordRepetition();
-
         assertTrue(session.skipActiveExercise());
 
-        assertTrue(session.getState() instanceof CompletedState);
+        assertEquals(SessionStatus.COMPLETED, session.getState());
         assertNull(session.getActiveExercise());
         assertEquals(-1, session.getActiveExerciseIndex());
-        assertTrue(session.getActiveExerciseRemainingRepetitions().isEmpty());
+        assertFalse(session.hasActiveRepetitionGoal());
     }
 
     @Test
@@ -212,63 +207,61 @@ class SessionContextTest {
         var completed = new SessionContext(
                 PROFILE, SEED, exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5));
         completed.start();
-        completed.tick(1);
+        completed.tickElapsed(1);
         assertFalse(completed.skipActiveExercise());
-        assertTrue(completed.getState() instanceof CompletedState);
+        assertEquals(SessionStatus.COMPLETED, completed.getState());
     }
 
     @Test
-    void endsRunningSessionAndDiscardsActiveExerciseProgress() {
-        var session = new SessionContext(
-                PROFILE, SEED, exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5));
+    void endsRunningSessionAndKeepsProgressUntilReset() {
+        var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
+        var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        session.tick(7);
+        session.tickElapsed(7);
 
         assertTrue(session.end());
 
         assertTrue(session.isEnded());
         assertFalse(session.isRunning());
         assertFalse(session.isPaused());
-        assertNull(session.getActiveExercise());
-        assertEquals(-1, session.getActiveExerciseIndex());
-        assertEquals(0, session.getActiveExerciseElapsedSeconds());
-        assertTrue(session.getActiveExerciseRemainingSeconds().isEmpty());
-        assertThrows(IllegalStateException.class, () -> session.tick(1));
+        assertSame(exercise, session.getActiveExercise());
+        assertEquals(0, session.getActiveExerciseIndex());
+        assertEquals(7, session.getActiveExerciseElapsedSeconds());
+        assertEquals(53, session.getActiveExerciseRemainingSeconds().orElseThrow());
+        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
         assertFalse(session.resume());
         assertFalse(session.skipActiveExercise());
         assertFalse(session.end());
     }
 
     @Test
-    void endsPausedSessionAndDiscardsRepetitionProgress() {
-        var session = new SessionContext(
-                PROFILE, SEED, exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5));
+    void endsPausedRepetitionSessionAndKeepsItsExerciseUntilReset() {
+        var exercise = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5);
+        var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        session.recordRepetition();
-        session.recordRepetition();
         assertTrue(session.pause());
 
         assertTrue(session.end());
 
         assertTrue(session.isEnded());
-        assertNull(session.getActiveExercise());
-        assertTrue(session.getActiveExerciseRemainingRepetitions().isEmpty());
-        assertThrows(IllegalStateException.class, session::recordRepetition);
+        assertSame(exercise, session.getActiveExercise());
+        assertTrue(session.hasActiveRepetitionGoal());
+        assertFalse(session.skipActiveExercise());
     }
 
     @Test
     void cannotEndIdleOrCompletedSession() {
         var idle = new SessionContext(PROFILE, SEED);
         assertFalse(idle.end());
-        assertTrue(idle.getState() instanceof IdleState);
+        assertEquals(SessionStatus.IDLE, idle.getState());
 
         var completed = new SessionContext(
                 PROFILE, SEED, exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5));
         completed.start();
-        completed.tick(1);
+        completed.tickElapsed(1);
 
         assertFalse(completed.end());
-        assertTrue(completed.getState() instanceof CompletedState);
+        assertEquals(SessionStatus.COMPLETED, completed.getState());
     }
 
     @Test
@@ -276,12 +269,12 @@ class SessionContextTest {
         var exercise = exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5);
         var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        session.tick(1);
-        assertTrue(session.getState() instanceof CompletedState);
+        session.tickElapsed(1);
+        assertEquals(SessionStatus.COMPLETED, session.getState());
 
         assertTrue(session.reset());
 
-        assertTrue(session.getState() instanceof IdleState);
+        assertEquals(SessionStatus.IDLE, session.getState());
         assertNull(session.getActiveExercise());
         assertEquals(-1, session.getActiveExerciseIndex());
         assertEquals(0, session.getActiveExerciseElapsedSeconds());
@@ -296,12 +289,12 @@ class SessionContextTest {
         var session = new SessionContext(
                 PROFILE, SEED, exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5));
         session.start();
-        session.tick(7);
+        session.tickElapsed(7);
         session.end();
 
         assertTrue(session.reset());
 
-        assertTrue(session.getState() instanceof IdleState);
+        assertEquals(SessionStatus.IDLE, session.getState());
         assertNull(session.getActiveExercise());
         assertEquals(-1, session.getActiveExerciseIndex());
         assertEquals(0, session.getActiveExerciseElapsedSeconds());
@@ -326,7 +319,7 @@ class SessionContextTest {
         var session = new SessionContext(PROFILE, SEED);
 
         assertFalse(session.pause());
-        assertTrue(session.getState() instanceof IdleState);
+        assertEquals(SessionStatus.IDLE, session.getState());
     }
 
     @Test
@@ -337,20 +330,20 @@ class SessionContextTest {
 
         assertEquals(0, session.getActiveExerciseIndex());
         assertEquals(5, session.getActiveExerciseRemainingSeconds().orElseThrow());
-        session.tick(4);
+        session.tickElapsed(4);
         assertTrue(session.isRunning());
         assertEquals(4, session.getActiveExerciseElapsedSeconds());
         assertEquals(1, session.getActiveExerciseRemainingSeconds().orElseThrow());
         assertSame(exercise, session.getActiveExercise());
 
-        var finalSample = session.tick(1);
-        assertTrue(session.getState() instanceof CompletedState);
+        var finalSample = session.tickElapsed(1);
+        assertEquals(SessionStatus.COMPLETED, session.getState());
         assertNull(session.getActiveExercise());
         assertEquals(-1, session.getActiveExerciseIndex());
         assertTrue(session.getActiveExerciseRemainingSeconds().isEmpty());
         assertEquals(5, session.getActiveExerciseElapsedSeconds());
         assertEquals(5, finalSample.getElapsedSeconds());
-        assertThrows(IllegalStateException.class, () -> session.tick(1));
+        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
         assertSame(finalSample, session.getLatestSample());
     }
 
@@ -360,9 +353,9 @@ class SessionContextTest {
         var simulator = new PatientTelemetrySimulator(PROFILE, SEED);
         session.start();
 
-        assertSampleEquals(simulator.step(2, 4, false), session.tick(2));
-        assertSampleEquals(simulator.step(3, 4, false), session.tick(10));
-        assertTrue(session.getState() instanceof CompletedState);
+        assertSampleEquals(simulator.step(2, 4, false), session.tickElapsed(2));
+        assertSampleEquals(simulator.step(3, 4, false), session.tickElapsed(10));
+        assertEquals(SessionStatus.COMPLETED, session.getState());
         assertEquals(5, session.getActiveExerciseElapsedSeconds());
     }
 
@@ -375,21 +368,24 @@ class SessionContextTest {
         protocol.addExercise(second);
         var session = new SessionContext(protocol, SEED);
         var simulator = new PatientTelemetrySimulator(PROFILE, SEED);
+        var observedExerciseIndices = new ArrayList<Integer>();
+        session.latestSampleProperty().addListener((observable, old, sample) ->
+                observedExerciseIndices.add(session.getActiveExerciseIndex()));
         session.start();
 
-        assertSampleEquals(simulator.step(5, 4, false), session.tick(7));
+        assertSampleEquals(simulator.step(5, 4, false), session.tickElapsed(7));
         assertTrue(session.isRunning());
         assertSame(second, session.getActiveExercise());
-        assertSame(second, ((RunningState) session.getState()).getActiveExercise());
         assertEquals(0, session.getActiveExerciseElapsedSeconds());
 
-        assertSampleEquals(simulator.step(2, 6, false), session.tick(2));
+        assertSampleEquals(simulator.step(2, 6, false), session.tickElapsed(2));
         assertTrue(session.isRunning());
         assertEquals(2, session.getActiveExerciseElapsedSeconds());
-        assertSampleEquals(simulator.step(1, 6, false), session.tick(1));
-        assertTrue(session.getState() instanceof CompletedState);
+        assertSampleEquals(simulator.step(1, 6, false), session.tickElapsed(1));
+        assertEquals(SessionStatus.COMPLETED, session.getState());
         assertNull(session.getActiveExercise());
         assertEquals(8, session.getLatestSample().getElapsedSeconds());
+        assertEquals(List.of(1, 1, -1), observedExerciseIndices);
     }
 
     @Test
@@ -401,14 +397,14 @@ class SessionContextTest {
         var session = new SessionContext(protocol, SEED);
         session.start();
 
-        session.tick(2);
+        session.tickElapsed(2);
         assertTrue(session.isRunning());
         assertSame(exercise, session.getActiveExercise());
         assertEquals(1, session.getActiveExerciseIndex());
         assertEquals(0, session.getActiveExerciseElapsedSeconds());
 
-        session.tick(2);
-        assertTrue(session.getState() instanceof CompletedState);
+        session.tickElapsed(2);
+        assertEquals(SessionStatus.COMPLETED, session.getState());
         assertEquals(4, session.getLatestSample().getElapsedSeconds());
     }
 
@@ -422,42 +418,36 @@ class SessionContextTest {
         var session = new SessionContext(protocol, SEED);
         session.start();
 
-        session.tick(2);
-        session.tick(10);
+        session.tickElapsed(2);
+        session.tickElapsed(10);
 
         assertTrue(session.isRunning());
         assertSame(counted, session.getActiveExercise());
         assertEquals(10, session.getActiveExerciseElapsedSeconds());
         assertTrue(session.getActiveExerciseRemainingSeconds().isEmpty());
-        assertEquals(3, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+        assertTrue(session.hasActiveRepetitionGoal());
     }
 
     @Test
-    void completesSingleRepetitionExerciseOnTheLastRecordedRep() {
+    void completingARepetitionExerciseKeepsItsLatestSample() {
         var exercise = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 3, 6);
         var session = new SessionContext(PROFILE, SEED, exercise);
         session.start();
-        assertEquals(3, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+        assertTrue(session.hasActiveRepetitionGoal());
 
-        var sample = session.tick(10);
-        assertEquals(3, session.getActiveExerciseRemainingRepetitions().orElseThrow());
-        session.recordRepetition();
-        assertEquals(2, session.getActiveExerciseRemainingRepetitions().orElseThrow());
-        session.recordRepetition();
+        var sample = session.tickElapsed(10);
         assertTrue(session.isRunning());
         assertSame(exercise, session.getActiveExercise());
-        assertEquals(1, session.getActiveExerciseRemainingRepetitions().orElseThrow());
 
-        session.recordRepetition();
-        assertTrue(session.getState() instanceof CompletedState);
+        assertTrue(session.skipActiveExercise());
+        assertEquals(SessionStatus.COMPLETED, session.getState());
         assertNull(session.getActiveExercise());
-        assertTrue(session.getActiveExerciseRemainingRepetitions().isEmpty());
+        assertFalse(session.hasActiveRepetitionGoal());
         assertSame(sample, session.getLatestSample());
-        assertThrows(IllegalStateException.class, session::recordRepetition);
     }
 
     @Test
-    void resetsRepetitionsForTheNextOccurrenceAndCanAdvanceToATimedExercise() {
+    void advancesThroughRepeatedOccurrencesToATimedExercise() {
         var counted = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 2, 6);
         var timed = exercise("Cool-down", ExerciseGoal.Type.DURATION, 3, 2);
         var protocol = new TherapyProtocol("Mixed", PROFILE);
@@ -467,33 +457,29 @@ class SessionContextTest {
         var session = new SessionContext(protocol, SEED);
         session.start();
 
-        session.recordRepetition();
-        session.recordRepetition();
+        assertTrue(session.skipActiveExercise());
         assertSame(counted, session.getActiveExercise());
         assertEquals(1, session.getActiveExerciseIndex());
-        assertEquals(2, session.getActiveExerciseRemainingRepetitions().orElseThrow());
-        session.recordRepetition();
-        assertEquals(1, session.getActiveExerciseRemainingRepetitions().orElseThrow());
-        session.recordRepetition();
+        assertTrue(session.hasActiveRepetitionGoal());
+        assertTrue(session.skipActiveExercise());
         assertSame(timed, session.getActiveExercise());
         assertEquals(0, session.getActiveExerciseElapsedSeconds());
         assertEquals(3, session.getActiveExerciseRemainingSeconds().orElseThrow());
-        assertTrue(session.getActiveExerciseRemainingRepetitions().isEmpty());
+        assertFalse(session.hasActiveRepetitionGoal());
 
-        session.tick(3);
-        assertTrue(session.getState() instanceof CompletedState);
+        session.tickElapsed(3);
+        assertEquals(SessionStatus.COMPLETED, session.getState());
     }
 
     @Test
-    void rejectsRepetitionsOutsideAnActiveRepetitionExercise() {
+    void idleAndTimedExercisesHaveNoActiveRepetitionGoal() {
         var session = new SessionContext(PROFILE, SEED, exercise("Squat", ExerciseGoal.Type.DURATION, 5, 4));
-        assertThrows(IllegalStateException.class, session::recordRepetition);
+        assertFalse(session.hasActiveRepetitionGoal());
         session.start();
-        session.tick(1);
+        session.tickElapsed(1);
 
-        assertThrows(IllegalStateException.class, session::recordRepetition);
         assertEquals(4, session.getActiveExerciseRemainingSeconds().orElseThrow());
-        assertTrue(session.getActiveExerciseRemainingRepetitions().isEmpty());
+        assertFalse(session.hasActiveRepetitionGoal());
     }
 
     private static RehabilitationExercise exercise(String name, ExerciseGoal.Type type, int target, int intensity) {

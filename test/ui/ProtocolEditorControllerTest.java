@@ -234,6 +234,34 @@ class ProtocolEditorControllerTest {
     }
 
     @Test
+    void blocksDeletingTheCurrentProtocolUntilNewSessionClearsIt() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionMonitorController();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var current = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var other = protocols.createProtocol("Strength");
+        current.addExercise(catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL));
+        session.startProtocolSession(current);
+
+        editor.selectProtocolForDeletion(other);
+        assertTrue(editor.deleteSelectedProtocol());
+        editor.selectProtocolForDeletion(current);
+        assertFalse(editor.deleteSelectedProtocol());
+        assertTrue(session.pauseSession());
+        assertFalse(editor.deleteSelectedProtocol());
+        assertTrue(session.endSession());
+        assertFalse(editor.deleteSelectedProtocol());
+        assertTrue(session.newSession());
+
+        session.startProtocolSession(current);
+        assertTrue(session.skipActiveExercise());
+        assertFalse(editor.deleteSelectedProtocol());
+        assertTrue(session.newSession());
+        assertTrue(editor.deleteSelectedProtocol());
+    }
+
+    @Test
     void deletionWithoutASelectionDoesNothing() {
         Protocols protocols = new Protocols();
         ProtocolEditorController controller = new ProtocolEditorController(protocols);

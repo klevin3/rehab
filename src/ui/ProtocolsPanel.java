@@ -4,7 +4,6 @@ import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import java.util.List;
-import java.util.function.Predicate;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
@@ -40,7 +39,6 @@ public class ProtocolsPanel extends BorderPane {
     public ProtocolsPanel(
             ProtocolEditorController controller,
             ExerciseCatalog catalog,
-            Predicate<TherapyProtocol> isProtocolInUse,
             Runnable onProtocolsChanged
     ) {
         this.controller = controller;
@@ -72,7 +70,7 @@ public class ProtocolsPanel extends BorderPane {
         Button edit = new Button("Edit");
         edit.setOnAction(event -> showEditor(table.getSelectionModel().getSelectedItem()));
         Button delete = new Button("Delete");
-        delete.setOnAction(event -> deleteSelection(isProtocolInUse));
+        delete.setOnAction(event -> deleteSelection());
         for (Button action : new Button[] {edit, delete}) {
             action.visibleProperty().bind(table.getSelectionModel().selectedItemProperty().isNotNull());
             action.managedProperty().bind(action.visibleProperty());
@@ -122,13 +120,14 @@ public class ProtocolsPanel extends BorderPane {
         dialog.showAndWait();
     }
 
-    private void deleteSelection(Predicate<TherapyProtocol> isProtocolInUse) {
+    private void deleteSelection() {
         TherapyProtocol protocol = controller.getSelectedProtocolForDeletion();
         if (protocol == null) {
             return;
         }
-        if (isProtocolInUse.test(protocol)) {
-            message.setText("Cannot delete a protocol with a prepared or running session.");
+        String blockedReason = controller.getDeleteBlockedReason(protocol);
+        if (blockedReason != null) {
+            message.setText(blockedReason);
             return;
         }
         Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION,
@@ -143,7 +142,8 @@ public class ProtocolsPanel extends BorderPane {
                 message.setText("Deleted: " + protocol.name());
                 onProtocolsChanged.run();
             } else {
-                message.setText("The selected protocol is no longer available.");
+                blockedReason = controller.getDeleteBlockedReason(protocol);
+                message.setText(blockedReason == null ? "The selected protocol is no longer available." : blockedReason);
             }
         }
     }
@@ -155,25 +155,19 @@ public class ProtocolsPanel extends BorderPane {
         ListView<RehabilitationExercise> catalogExercises =
                 new ListView<>(FXCollections.observableArrayList(catalog.getExercises()));
         ListView<RehabilitationExercise> protocolExercises =
-                new ListView<>(FXCollections.observableArrayList(protocol.getExercises()));
+                new ListView<>(protocol.getExercises());
         Label status = new Label();
         status.setWrapText(true);
 
         Button add = new Button("Add");
         add.setOnAction(event -> {
-            boolean changed = false;
             for (RehabilitationExercise exercise : List.copyOf(catalogExercises.getSelectionModel().getSelectedItems())) {
                 var result = controller.tryAddExerciseToProtocol(protocol, exercise);
                 if (!result.isSuccess()) {
                     status.setText(result.errorMessage());
-                    break;
+                    return;
                 }
-                changed = true;
                 status.setText("Added exercises to " + protocol.name());
-            }
-            if (changed) {
-                protocolExercises.getItems().setAll(protocol.getExercises());
-                onProtocolsChanged.run();
             }
         });
 
@@ -192,8 +186,6 @@ public class ProtocolsPanel extends BorderPane {
             }
             if (changed) {
                 protocolExercises.getSelectionModel().clearSelection();
-                protocolExercises.getItems().setAll(protocol.getExercises());
-                onProtocolsChanged.run();
             }
         });
 
