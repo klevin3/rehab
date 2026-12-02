@@ -13,7 +13,7 @@ import medsim.TelemetrySample;
 import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
 
-public class SessionMonitorPanel extends ScrollPane {
+public class SessionMonitorPane extends ScrollPane {
     private final ObjectProperty<SessionState> currentState = new SimpleObjectProperty<>(new IdleState());
     private final ObjectProperty<ExerciseProgress> exerciseProgress = new SimpleObjectProperty<>(ExerciseProgress.EMPTY);
     private final ObjectProperty<TelemetrySample> telemetrySample = new SimpleObjectProperty<>();
@@ -22,24 +22,24 @@ public class SessionMonitorPanel extends ScrollPane {
     private final TelemetryPanel telemetry = new TelemetryPanel(telemetrySample);
     private final ExerciseProgressPane previewPane = new ExerciseProgressPane(exerciseProgress,
             () -> performAction(Action.DONE), () -> performAction(Action.SKIP));
-    private final SessionSetupPane setupPane = new SessionSetupPane(this::refreshSelectedMode,
+    private final SessionModePane modePane = new SessionModePane(this::refreshSelectedMode,
             (exercise, profile) -> transitionTo(currentState.get().startExercise(exercise, profile)),
             protocol -> transitionTo(currentState.get().startProtocol(protocol)));
 
-    public SessionMonitorPanel(ExerciseCatalog catalog) {
+    public SessionMonitorPane(ExerciseCatalog catalog) {
         currentState.addListener((observable, old, current) -> renderSessionState(current));
         exerciseProgress.addListener((observable, old, current) -> renderExerciseProgress(current));
         renderSessionState(currentState.get());
 
         Runnable refreshExercises = () -> {
-            setupPane.refreshExercises(catalog.getExercises());
+            modePane.refreshExercises(catalog.getExercises());
             previewPane.refreshExercises();
         };
         catalog.addChangeListener(refreshExercises);
         refreshExercises.run();
 
         TitledPane monitor = new TitledPane("Session Monitor",
-                new VBox(12, statusPane, setupPane, telemetry, previewPane));
+                new VBox(12, statusPane, modePane, telemetry, previewPane));
         monitor.setCollapsible(false);
         setContent(monitor);
         setFitToWidth(true);
@@ -67,7 +67,7 @@ public class SessionMonitorPanel extends ScrollPane {
     }
 
     private void renderSessionState(SessionState state) {
-        setupPane.setSetupAllowed(state.allowsSetup());
+        modePane.setSetupAllowed(state.allowsSetup());
         statusPane.renderState(state);
         renderExerciseProgress(exerciseProgress.get());
         refreshSelectedMode();
@@ -75,12 +75,12 @@ public class SessionMonitorPanel extends ScrollPane {
 
     private void refreshSelectedMode() {
         boolean sessionActive = currentState.get().isActive();
-        setupPane.refreshMessage(sessionActive);
+        modePane.refreshMessage(sessionActive);
         if (sessionActive) {
             previewPane.setVisible(true);
             return;
         }
-        var exercises = setupPane.selectedExercises();
+        var exercises = modePane.selectedExercises();
         previewPane.setExercises(exercises == null ? FXCollections.emptyObservableList() : exercises);
         previewPane.setVisible(exercises != null);
     }
@@ -92,7 +92,7 @@ public class SessionMonitorPanel extends ScrollPane {
     }
 
     public void refreshProtocols(List<TherapyProtocol> protocols) {
-        setupPane.refreshProtocols(protocols);
+        modePane.refreshProtocols(protocols);
     }
 
     public TherapyProtocol getCurrentProtocol() {

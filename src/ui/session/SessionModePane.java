@@ -25,7 +25,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import medsim.ClinicalProfileType;
 
-final class SessionSetupPane extends TitledPane {
+final class SessionModePane extends TitledPane {
     private final RadioButton singleMode = new RadioButton("Single");
     private final RadioButton protocolMode = new RadioButton("Protocol");
     private final ComboBox<RehabilitationExercise> exerciseChoices = new ComboBox<>();
@@ -41,9 +41,9 @@ final class SessionSetupPane extends TitledPane {
     private final Label message = new Label();
     private final Runnable onSelectionChanged;
 
-    SessionSetupPane(Runnable onSelectionChanged,
-                     BiConsumer<RehabilitationExercise, ClinicalProfileType> onStartExercise,
-                     Consumer<TherapyProtocol> onStartProtocol) {
+    SessionModePane(Runnable onSelectionChanged,
+                    BiConsumer<RehabilitationExercise, ClinicalProfileType> onStartExercise,
+                    Consumer<TherapyProtocol> onStartProtocol) {
         this.onSelectionChanged = onSelectionChanged;
         setText("Mode");
         setCollapsible(false);

@@ -28,7 +28,7 @@ import javafx.scene.shape.Path;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.stage.Stage;
-import ui.session.SessionMonitorPanel;
+import ui.session.SessionMonitorPane;
 
 public class HomeDashboardPanel extends Application {
     private static final String STYLESHEET = "/rehab.css";
@@ -36,7 +36,7 @@ public class HomeDashboardPanel extends Application {
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
-    private SessionMonitorPanel sessionMonitor;
+    private SessionMonitorPane sessionMonitor;
     private final ProtocolEditorController protocolController =
             new ProtocolEditorController(protocols, catalog,
                     () -> sessionMonitor == null ? null : sessionMonitor.getCurrentProtocol());
@@ -63,7 +63,7 @@ public class HomeDashboardPanel extends Application {
     }
 
     Parent createWorkspace() {
-        sessionMonitor = new SessionMonitorPanel(catalog);
+        sessionMonitor = new SessionMonitorPane(catalog);
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
         ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
