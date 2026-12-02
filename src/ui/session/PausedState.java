@@ -30,10 +30,10 @@ final class PausedState extends SessionState {
                 : Set.of(Action.RESUME, Action.END);
     }
 
-    // While paused, enables Resume and End.
+    // Keeps Done disabled even when it is visible for a repetition exercise.
     @Override
     boolean isActionEnabled(Action action) {
-        return action == Action.RESUME || action == Action.END;
+        return action != Action.DONE && super.isActionEnabled(action);
     }
 
     // Keeps the exercise preview and current exercise visible while paused.
@@ -56,14 +56,11 @@ final class PausedState extends SessionState {
 
     // Resumes the same run or transitions to Ended.
     @Override
-    boolean perform(Action action, Consumer<SessionState> transition) {
-        switch (action) {
-            case RESUME -> transition.accept(run);
-            case END -> transition.accept(new FinishedState(run, FinishedState.Outcome.ENDED));
-            default -> {
-                return false;
-            }
-        }
-        return true;
+    SessionState handleAction(Action action) {
+        return switch (action) {
+            case RESUME -> run;
+            case END -> new FinishedState(run, FinishedState.Outcome.ENDED);
+            default -> throw new IllegalStateException("Unexpected paused action: " + action);
+        };
     }
 }

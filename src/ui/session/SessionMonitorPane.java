@@ -22,7 +22,7 @@ public class SessionMonitorPane extends ScrollPane {
     private final SessionStatusPane statusPane = new SessionStatusPane(action -> performAction(action));
     private final TelemetryPanel telemetry = new TelemetryPanel(telemetrySample);
     private final SessionModePane modePane = new SessionModePane(
-            idleState.setup(), () -> transitionTo(currentState.get().start()));
+            idleState.setup(), () -> performAction(Action.START));
     private final ExerciseProgressPane previewPane;
 
     // Builds the monitor and keeps the exercise choices and preview synced with the catalog.
@@ -57,9 +57,13 @@ public class SessionMonitorPane extends ScrollPane {
         setFitToWidth(true);
     }
 
-    // Lets the current state handle a button action and request a transition.
+    // Applies the result of a button action when it changes the session state.
     private void performAction(Action action) {
-        currentState.get().perform(action, nextState -> transitionTo(nextState));
+        SessionState state = currentState.get();
+        SessionState next = state.perform(action).orElse(state);
+        if (next != state) {
+            transitionTo(next);
+        }
     }
 
     // Updates the progress and telemetry bindings when the run changes, then enters and publishes the next state.

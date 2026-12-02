@@ -164,23 +164,19 @@ final class RunningState extends SessionState {
 
     // Handles Pause, End, Skip, and Done, restarting the timer when an action advances the run.
     @Override
-    boolean perform(Action action, Consumer<SessionState> transition) {
-        switch (action) {
-            case PAUSE -> transition.accept(new PausedState(this));
-            case END -> transition.accept(new FinishedState(this, FinishedState.Outcome.ENDED));
+    SessionState handleAction(Action action) {
+        return switch (action) {
+            case PAUSE -> new PausedState(this);
+            case END -> new FinishedState(this, FinishedState.Outcome.ENDED);
             case SKIP, DONE -> {
-                if (action == Action.DONE && !hasRepetitionGoal()) {
-                    return false;
-                }
-                if (advanceExercise(transition) && fxTimer != null) {
+                SessionState next = advanceExercise();
+                if (next == this && fxTimer != null) {
                     fxTimer.playFromStart();
                 }
+                yield next;
             }
-            default -> {
-                return false;
-            }
-        }
-        return true;
+            default -> throw new IllegalStateException("Unexpected running action: " + action);
+        };
     }
 
     // Advances telemetry and exercise time, moving on when a timed goal is reached.
@@ -191,7 +187,10 @@ final class RunningState extends SessionState {
         TelemetrySample sample = telemetrySource.step(exerciseSeconds, exercise.getTargetIntensity(), false);
         elapsedSeconds += exerciseSeconds;
         if (timed && elapsedSeconds == goal.target()) {
-            advanceExercise(transition);
+            SessionState next = advanceExercise();
+            if (next != this) {
+                transition.accept(next);
+            }
         } else {
             exerciseProgress.set(progress());
         }
@@ -200,19 +199,18 @@ final class RunningState extends SessionState {
     }
 
     // Activates the next exercise or completes the run when the sequence is exhausted.
-    private boolean advanceExercise(Consumer<SessionState> transition) {
+    private SessionState advanceExercise() {
         int nextIndex = index + 1;
         if (nextIndex < exercises.size()) {
             activateExercise(nextIndex);
             exerciseProgress.set(progress());
-            return true;
+            return this;
         }
         index = -1;
         exercise = null;
         goal = null;
         exerciseProgress.set(progress());
-        transition.accept(new FinishedState(this, FinishedState.Outcome.COMPLETED));
-        return false;
+        return new FinishedState(this, FinishedState.Outcome.COMPLETED);
     }
 
     // Loads the exercise and goal at the given index and resets the elapsed time.

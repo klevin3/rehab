@@ -1,11 +1,12 @@
 package ui.session;
 
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import medsim.TelemetrySample;
 
-abstract class SessionState {
-    enum Action { PAUSE, SKIP, RESUME, END, NEW_SESSION, DONE }
+abstract sealed class SessionState permits IdleState, RunningState, PausedState, FinishedState {
+    enum Action { START, PAUSE, SKIP, RESUME, END, NEW_SESSION, DONE }
 
     // Supplies the status text shown in the session summary.
     abstract String statusText();
@@ -43,15 +44,20 @@ abstract class SessionState {
     // Gives a new state a hook to start, pause, or stop its timer.
     void enter(Consumer<SessionState> transition) {}
 
-    // Rejects Start unless the state can create a run from the setup.
-    RunningState start() {
-        throw new IllegalStateException("Start a new session from the idle screen.");
+    // Returns the resulting state for an enabled action, or empty when the action is ignored.
+    final Optional<SessionState> perform(Action action) {
+        if (!isActionEnabled(action)) {
+            rejectUnavailableAction(action);
+            return Optional.empty();
+        }
+        return Optional.of(handleAction(action));
     }
 
-    // Returns false by default so states can opt in to handling individual actions.
-    boolean perform(Action action, Consumer<SessionState> transition) {
-        return false;
-    }
+    // Allows a state to report a reason when an action is unavailable.
+    void rejectUnavailableAction(Action action) {}
+
+    // Handles an enabled action and returns this state if no transition is needed.
+    abstract SessionState handleAction(Action action);
 
     // Rejects elapsed-time updates in states that do not advance telemetry.
     TelemetrySample tickElapsed(int deltaSeconds, Consumer<SessionState> transition) {

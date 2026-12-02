@@ -37,14 +37,17 @@ class SessionStateActionsTest {
         session.startExerciseSession(selectedExercise, ClinicalProfileType.ATHLETIC);
         var running = assertInstanceOf(RunningState.class, state.get());
         assertEquals(Set.of(Action.PAUSE, Action.SKIP, Action.END, Action.DONE), running.visibleActions());
+        assertFalse(session.perform(Action.START));
         assertTrue(session.perform(Action.PAUSE));
         assertEquals(Set.of(Action.RESUME, Action.END, Action.DONE), state.get().visibleActions());
         assertFalse(state.get().isActionEnabled(Action.DONE));
         assertFalse(session.perform(Action.DONE));
+        assertFalse(session.perform(Action.START));
         assertTrue(session.perform(Action.RESUME));
         assertSame(running, state.get());
         assertTrue(session.perform(Action.DONE));
         assertEquals(Set.of(Action.NEW_SESSION), state.get().visibleActions());
+        assertFalse(session.perform(Action.START));
         assertTrue(session.perform(Action.NEW_SESSION));
         assertSame(idle, state.get());
         assertSame(selectedExercise, idle.setup().exerciseProperty().get());
@@ -191,9 +194,10 @@ class SessionStateActionsTest {
         protocol.addExercise(first);
         protocol.addExercise(second);
         session.startProtocolSession(protocol);
+        var running = assertInstanceOf(RunningState.class, session.sessionStateProperty().get());
 
         assertTrue(session.perform(Action.SKIP));
-        assertInstanceOf(RunningState.class, session.sessionStateProperty().get());
+        assertSame(running, session.sessionStateProperty().get());
         assertSame(second, progress(session).exercise());
         assertTrue(progress(session).repetitionGoal());
 
@@ -217,20 +221,27 @@ class SessionStateActionsTest {
 
     @Test
     void idleSetupTracksTheSelectedProtocolsExercisesAndProfile() {
-        var idle = new IdleState();
+        var session = new SessionStateHarness();
+        var idle = assertInstanceOf(IdleState.class, session.sessionStateProperty().get());
         var setup = idle.setup();
         var protocol = new TherapyProtocol("Lower limb");
         setup.modeProperty().set(Mode.PROTOCOL);
         setup.protocolProperty().set(protocol);
         assertSame(protocol.getExercises(), setup.selectedExercisesProperty().get());
         assertFalse(setup.canStart().get());
+        assertFalse(idle.isActionEnabled(Action.START));
+        assertThrows(IllegalStateException.class, () -> session.perform(Action.START));
+        assertSame(idle, session.sessionStateProperty().get());
 
         protocol.setTargetProfile(ClinicalProfileType.ATHLETIC);
         assertFalse(setup.canStart().get());
         var selectedExercise = exercise("Squat", 6);
         protocol.addExercise(selectedExercise);
         assertTrue(setup.canStart().get());
-        var run = idle.start();
+        assertEquals(Set.of(Action.START), idle.visibleActions());
+        assertTrue(idle.isActionEnabled(Action.START));
+        assertTrue(session.perform(Action.START));
+        var run = assertInstanceOf(RunningState.class, session.sessionStateProperty().get());
         assertSame(protocol, run.protocol());
         assertSame(protocol.getExercises(), run.exercises());
         assertSame(selectedExercise, run.exerciseProgressProperty().get().exercise());

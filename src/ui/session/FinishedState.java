@@ -51,11 +51,7 @@ final class FinishedState extends SessionState {
 
     // Handles New Session by restoring the setup used to start the run.
     @Override
-    boolean perform(Action action, Consumer<SessionState> transition) {
-        if (action != Action.NEW_SESSION) {
-            return false;
-        }
-        transition.accept(run.idleState());
-        return true;
+    IdleState handleAction(Action action) {
+        return run.idleState();
     }
 }

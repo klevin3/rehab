@@ -28,14 +28,14 @@ public final class SessionStateHarness {
         setup.modeProperty().set(Mode.SINGLE);
         setup.exerciseProperty().set(exercise);
         setup.profileProperty().set(profile);
-        transitionTo(state.get().start());
+        perform(Action.START);
     }
 
     public void startProtocolSession(TherapyProtocol protocol) {
         SessionSetup setup = idleSetup();
         setup.modeProperty().set(Mode.PROTOCOL);
         setup.protocolProperty().set(protocol);
-        transitionTo(state.get().start());
+        perform(Action.START);
     }
 
     private SessionSetup idleSetup() {
@@ -62,7 +62,13 @@ public final class SessionStateHarness {
     }
 
     boolean perform(Action action) {
-        return state.get().perform(action, this::transitionTo);
+        SessionState current = state.get();
+        var result = current.perform(action);
+        SessionState next = result.orElse(current);
+        if (next != current) {
+            transitionTo(next);
+        }
+        return result.isPresent();
     }
 
     TelemetrySample tickElapsed(int seconds) {
