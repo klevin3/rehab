@@ -17,6 +17,7 @@ final class TelemetryPanel extends TitledPane {
     private final Label fatigue = new Label("—");
     private final Label pain = new Label("—");
 
+    // Creates the telemetry summary and binds each reading to the latest sample.
     TelemetryPanel(ObservableValue<TelemetrySample> sample) {
         setText("Telemetry");
         setCollapsible(false);
@@ -41,6 +42,7 @@ final class TelemetryPanel extends TitledPane {
         setContent(readings);
     }
 
+    // Places a reading label and its value in one column.
     private VBox reading(String caption, Label value) {
         Label label = new Label(caption);
         label.setWrapText(true);
@@ -48,6 +50,7 @@ final class TelemetryPanel extends TitledPane {
         return new VBox(4, label, value);
     }
 
+    // Formats each incoming reading and shows a dash until a sample is available.
     private void bindReading(Label label, ObservableValue<TelemetrySample> sample,
                              Function<TelemetrySample, String> format) {
         label.textProperty().bind(Bindings.createStringBinding(() -> {

@@ -62,10 +62,14 @@ public class ProtocolEditorController {
     }
 
     String getDeleteBlockedReason(TherapyProtocol protocol) {
-        if (protocol != null && protocol == currentProtocol.get()) {
+        if (isCurrentSessionProtocol(protocol)) {
             return "Cannot delete the current session's protocol. Choose New Session to release it.";
         }
         return null;
+    }
+
+    private boolean isCurrentSessionProtocol(TherapyProtocol protocol) {
+        return protocol != null && protocol == currentProtocol.get();
     }
 
     public record CreationResult(TherapyProtocol protocol, String errorMessage) {
@@ -141,6 +145,10 @@ public class ProtocolEditorController {
         }
         if (exerciseIndex < 0 || exerciseIndex >= protocol.getExercises().size()) {
             return removeFailure("Select an exercise to remove");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return removeFailure("Cannot remove exercises from the current session's protocol. "
+                    + "Choose New Session to release it.");
         }
 
         return new RemoveExerciseResult(protocol.removeExerciseAt(exerciseIndex), null);

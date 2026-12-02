@@ -23,6 +23,7 @@ final class SessionStatusPane extends BorderPane {
     private final Map<Action, Button> buttons = new LinkedHashMap<>();
     private final HBox actions = new HBox(8);
 
+    // Builds the status summary and connects the session buttons to the monitor.
     SessionStatusPane(Consumer<Action> onAction) {
         GridPane summary = new GridPane();
         summary.setHgap(24);
@@ -50,6 +51,7 @@ final class SessionStatusPane extends BorderPane {
         BorderPane.setMargin(actions, new Insets(0, 0, 0, 12));
     }
 
+    // Updates the summary and the visibility and enabled state of the session buttons.
     void renderState(SessionState state) {
         status.setText(state.statusText());
         telemetryStatus.setText(state.telemetryStatusText());
@@ -60,10 +62,14 @@ final class SessionStatusPane extends BorderPane {
         patientProfile.setText(run == null ? "None" : run.profile().toString());
 
         var visible = state.visibleActions();
-        buttons.forEach((action, button) -> button.setVisible(visible.contains(action)));
-        actions.setVisible(buttons.keySet().stream().anyMatch(visible::contains));
+        buttons.forEach((action, button) -> {
+            button.setVisible(visible.contains(action));
+            button.setDisable(!state.isActionEnabled(action));
+        });
+        actions.setVisible(buttons.keySet().stream().anyMatch(action -> visible.contains(action)));
     }
 
+    // Shows the current exercise name or None when no exercise is active.
     void setCurrentExercise(RehabilitationExercise exercise) {
         currentExercise.setText(exercise == null ? "None" : exercise.name());
     }

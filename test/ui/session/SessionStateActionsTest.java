@@ -19,6 +19,7 @@ import medsim.ClinicalProfileType;
 import medsim.TelemetrySample;
 import org.junit.jupiter.api.Test;
 import ui.session.RunningState.ExerciseProgress;
+import ui.session.SessionSetup.Mode;
 import ui.session.SessionState.Action;
 
 class SessionStateActionsTest {
@@ -28,11 +29,12 @@ class SessionStateActionsTest {
         var session = new SessionStateHarness();
         var observed = new ArrayList<Class<? extends SessionState>>();
         var state = session.sessionStateProperty();
-        assertInstanceOf(IdleState.class, state.get());
+        var idle = assertInstanceOf(IdleState.class, state.get());
         assertTrue(state.get().visibleActions().isEmpty());
         state.addListener((observable, old, current) -> observed.add(current.getClass()));
 
-        session.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
+        var selectedExercise = exercise("Squat", 6);
+        session.startExerciseSession(selectedExercise, ClinicalProfileType.ATHLETIC);
         var running = assertInstanceOf(RunningState.class, state.get());
         assertEquals(Set.of(Action.PAUSE, Action.SKIP, Action.END, Action.DONE), running.visibleActions());
         assertTrue(session.perform(Action.PAUSE));
@@ -44,13 +46,16 @@ class SessionStateActionsTest {
         assertTrue(session.perform(Action.DONE));
         assertEquals(Set.of(Action.NEW_SESSION), state.get().visibleActions());
         assertTrue(session.perform(Action.NEW_SESSION));
+        assertSame(idle, state.get());
+        assertSame(selectedExercise, idle.setup().exerciseProperty().get());
+        assertTrue(idle.setup().canStart().get());
         assertNull(state.get().run());
         session.startExerciseSession(exercise("Step-up", 6), ClinicalProfileType.ATHLETIC);
         assertFalse(running == state.get());
         assertTrue(session.perform(Action.END));
 
         assertEquals(List.of(RunningState.class, PausedState.class, RunningState.class,
-                CompletedState.class, IdleState.class, RunningState.class, EndedState.class), observed);
+                FinishedState.class, IdleState.class, RunningState.class, FinishedState.class), observed);
     }
 
     @Test
@@ -70,7 +75,7 @@ class SessionStateActionsTest {
 
         assertThrows(IllegalStateException.class,
                 () -> session.startExerciseSession(null, ClinicalProfileType.ATHLETIC));
-        assertThrows(NullPointerException.class, () -> session.startExerciseSession(exercise("Squat", 6), null));
+        assertThrows(IllegalStateException.class, () -> session.startExerciseSession(exercise("Squat", 6), null));
         assertNull(session.sessionStateProperty().get().run());
     }
 
@@ -119,7 +124,7 @@ class SessionStateActionsTest {
 
         assertTrue(session.perform(Action.END));
 
-        assertInstanceOf(EndedState.class, session.sessionStateProperty().get());
+        assertEquals("Ended", assertInstanceOf(FinishedState.class, session.sessionStateProperty().get()).statusText());
         assertFalse(session.perform(Action.END));
     }
 
@@ -166,7 +171,7 @@ class SessionStateActionsTest {
         assertSame(exercise, progress(session).exercise());
         assertTrue(progress(session).repetitionGoal());
         assertTrue(session.perform(Action.SKIP));
-        assertInstanceOf(CompletedState.class, session.sessionStateProperty().get());
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, session.sessionStateProperty().get()).statusText());
     }
 
     @Test
@@ -193,7 +198,7 @@ class SessionStateActionsTest {
         assertTrue(progress(session).repetitionGoal());
 
         assertTrue(session.perform(Action.SKIP));
-        assertInstanceOf(CompletedState.class, session.sessionStateProperty().get());
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, session.sessionStateProperty().get()).statusText());
         assertEquals(List.of(0, 1, -1), observedIndices);
         assertFalse(session.perform(Action.SKIP));
     }
@@ -208,6 +213,27 @@ class SessionStateActionsTest {
         assertThrows(IllegalStateException.class, () -> session.startProtocolSession(noProfile));
         assertThrows(IllegalStateException.class, () -> session.startProtocolSession(empty));
         assertNull(session.sessionStateProperty().get().run());
+    }
+
+    @Test
+    void idleSetupTracksTheSelectedProtocolsExercisesAndProfile() {
+        var idle = new IdleState();
+        var setup = idle.setup();
+        var protocol = new TherapyProtocol("Lower limb");
+        setup.modeProperty().set(Mode.PROTOCOL);
+        setup.protocolProperty().set(protocol);
+        assertSame(protocol.getExercises(), setup.selectedExercisesProperty().get());
+        assertFalse(setup.canStart().get());
+
+        protocol.setTargetProfile(ClinicalProfileType.ATHLETIC);
+        assertFalse(setup.canStart().get());
+        var selectedExercise = exercise("Squat", 6);
+        protocol.addExercise(selectedExercise);
+        assertTrue(setup.canStart().get());
+        var run = idle.start();
+        assertSame(protocol, run.protocol());
+        assertSame(protocol.getExercises(), run.exercises());
+        assertSame(selectedExercise, run.exerciseProgressProperty().get().exercise());
     }
 
     @Test

@@ -142,7 +142,7 @@ class SessionStateTest {
         assertSame(exercise, progress(session).exercise());
         assertTrue(progress(session).repetitionGoal());
         assertTrue(session.perform(Action.SKIP));
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
     }
 
     @Test
@@ -158,7 +158,7 @@ class SessionStateTest {
         session.tickElapsed(1);
 
         assertFalse(session.perform(Action.RESUME));
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
     }
 
     @Test
@@ -188,7 +188,7 @@ class SessionStateTest {
         session.startExerciseSession(exercise, PROFILE);
         assertTrue(session.perform(Action.SKIP));
 
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertNull(progress(session).exercise());
         assertEquals(-1, progress(session).index());
         assertFalse(progress(session).repetitionGoal());
@@ -209,7 +209,7 @@ class SessionStateTest {
         completed.startExerciseSession(exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5), PROFILE);
         completed.tickElapsed(1);
         assertFalse(completed.perform(Action.SKIP));
-        assertInstanceOf(CompletedState.class, state(completed));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(completed)).statusText());
     }
 
     @Test
@@ -221,7 +221,7 @@ class SessionStateTest {
 
         assertTrue(session.perform(Action.END));
 
-        assertInstanceOf(EndedState.class, state(session));
+        assertEquals("Ended", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertFalse(state(session) instanceof RunningState);
         assertFalse(state(session) instanceof PausedState);
         assertSame(exercise, progress(session).exercise());
@@ -243,7 +243,7 @@ class SessionStateTest {
 
         assertTrue(session.perform(Action.END));
 
-        assertInstanceOf(EndedState.class, state(session));
+        assertEquals("Ended", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertSame(exercise, progress(session).exercise());
         assertTrue(progress(session).repetitionGoal());
         assertFalse(session.perform(Action.SKIP));
@@ -260,7 +260,7 @@ class SessionStateTest {
         completed.tickElapsed(1);
 
         assertFalse(completed.perform(Action.END));
-        assertInstanceOf(CompletedState.class, state(completed));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(completed)).statusText());
     }
 
     @Test
@@ -269,7 +269,7 @@ class SessionStateTest {
         var session = new SessionStateHarness();
         session.startExerciseSession(exercise, PROFILE);
         session.tickElapsed(1);
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
 
         assertTrue(session.perform(Action.NEW_SESSION));
 
@@ -334,7 +334,7 @@ class SessionStateTest {
         assertSame(exercise, progress(session).exercise());
 
         var finalSample = session.tickElapsed(1);
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertNull(progress(session).exercise());
         assertEquals(-1, progress(session).index());
         assertTrue(progress(session).remainingSeconds().isEmpty());
@@ -351,7 +351,7 @@ class SessionStateTest {
 
         assertSampleEquals(simulator.step(2, 4, false), session.tickElapsed(2));
         assertSampleEquals(simulator.step(3, 4, false), session.tickElapsed(10));
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertEquals(5, progress(session).elapsedSeconds());
     }
 
@@ -377,7 +377,7 @@ class SessionStateTest {
         assertInstanceOf(RunningState.class, state(session));
         assertEquals(2, progress(session).elapsedSeconds());
         assertSampleEquals(simulator.step(1, 6, false), session.tickElapsed(1));
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertNull(progress(session).exercise());
         assertEquals(8, session.telemetrySampleProperty().get().getElapsedSeconds());
         assertEquals(List.of(1, 1, -1), observedExerciseIndices);
@@ -399,7 +399,7 @@ class SessionStateTest {
         assertEquals(0, progress(session).elapsedSeconds());
 
         session.tickElapsed(2);
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertEquals(4, session.telemetrySampleProperty().get().getElapsedSeconds());
     }
 
@@ -435,7 +435,7 @@ class SessionStateTest {
         assertSame(exercise, progress(session).exercise());
 
         assertTrue(session.perform(Action.DONE));
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertNull(progress(session).exercise());
         assertFalse(progress(session).repetitionGoal());
         assertSame(sample, session.telemetrySampleProperty().get());
@@ -464,7 +464,7 @@ class SessionStateTest {
         assertFalse(session.perform(Action.DONE));
 
         session.tickElapsed(3);
-        assertInstanceOf(CompletedState.class, state(session));
+        assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
     }
 
     @Test
@@ -480,13 +480,13 @@ class SessionStateTest {
 
     private static SessionStateHarness startSeededExercise(RehabilitationExercise exercise) {
         var session = new SessionStateHarness();
-        session.startRun(new RunningState(PROFILE, null, List.of(exercise), SEED));
+        session.startSeededRun(PROFILE, null, List.of(exercise), SEED);
         return session;
     }
 
     private static SessionStateHarness startSeededProtocol(TherapyProtocol protocol) {
         var session = new SessionStateHarness();
-        session.startRun(new RunningState(protocol.getTargetProfile(), protocol, protocol.getExercises(), SEED));
+        session.startSeededRun(protocol.getTargetProfile(), protocol, protocol.getExercises(), SEED);
         return session;
     }
 

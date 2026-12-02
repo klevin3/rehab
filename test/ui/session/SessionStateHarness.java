@@ -2,29 +2,47 @@ package ui.session;
 
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import java.util.List;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import medsim.ClinicalProfileType;
 import medsim.TelemetrySample;
 import ui.session.RunningState.ExerciseProgress;
+import ui.session.SessionSetup.Mode;
 import ui.session.SessionState.Action;
 
 /** Exercises state transitions with manually supplied ticks and no JavaFX controls or animation. */
 public final class SessionStateHarness {
-    private final ObjectProperty<SessionState> state = new SimpleObjectProperty<>(new IdleState());
+    private final IdleState idle = new IdleState();
+    private final ObjectProperty<SessionState> state = new SimpleObjectProperty<>(idle);
     private final ObjectProperty<ExerciseProgress> progress = new SimpleObjectProperty<>(ExerciseProgress.EMPTY);
     private final ObjectProperty<TelemetrySample> telemetry = new SimpleObjectProperty<>();
 
-    void startRun(RunningState run) {
-        transitionTo(run);
+    void startSeededRun(ClinicalProfileType profile, TherapyProtocol protocol,
+                        List<RehabilitationExercise> exercises, long seed) {
+        transitionTo(new RunningState(idle, profile, protocol, exercises, seed));
     }
 
     void startExerciseSession(RehabilitationExercise exercise, ClinicalProfileType profile) {
-        transitionTo(state.get().startExercise(exercise, profile));
+        SessionSetup setup = idleSetup();
+        setup.modeProperty().set(Mode.SINGLE);
+        setup.exerciseProperty().set(exercise);
+        setup.profileProperty().set(profile);
+        transitionTo(state.get().start());
     }
 
     public void startProtocolSession(TherapyProtocol protocol) {
-        transitionTo(state.get().startProtocol(protocol));
+        SessionSetup setup = idleSetup();
+        setup.modeProperty().set(Mode.PROTOCOL);
+        setup.protocolProperty().set(protocol);
+        transitionTo(state.get().start());
+    }
+
+    private SessionSetup idleSetup() {
+        if (state.get() != idle) {
+            throw new IllegalStateException("Start a new session from the idle screen.");
+        }
+        return idle.setup();
     }
 
     public boolean pause() {

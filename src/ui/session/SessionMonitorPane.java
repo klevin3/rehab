@@ -3,9 +3,9 @@ package ui.session;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import java.util.List;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
-import javafx.collections.FXCollections;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.VBox;
@@ -14,19 +14,31 @@ import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
 
 public class SessionMonitorPane extends ScrollPane {
-    private final ObjectProperty<SessionState> currentState = new SimpleObjectProperty<>(new IdleState());
+    private final IdleState idleState = new IdleState();
+    private final ObjectProperty<SessionState> currentState = new SimpleObjectProperty<>(idleState);
     private final ObjectProperty<ExerciseProgress> exerciseProgress = new SimpleObjectProperty<>(ExerciseProgress.EMPTY);
     private final ObjectProperty<TelemetrySample> telemetrySample = new SimpleObjectProperty<>();
 
-    private final SessionStatusPane statusPane = new SessionStatusPane(this::performAction);
+    private final SessionStatusPane statusPane = new SessionStatusPane(action -> performAction(action));
     private final TelemetryPanel telemetry = new TelemetryPanel(telemetrySample);
-    private final ExerciseProgressPane previewPane = new ExerciseProgressPane(exerciseProgress,
-            () -> performAction(Action.DONE), () -> performAction(Action.SKIP));
-    private final SessionModePane modePane = new SessionModePane(this::refreshSelectedMode,
-            (exercise, profile) -> transitionTo(currentState.get().startExercise(exercise, profile)),
-            protocol -> transitionTo(currentState.get().startProtocol(protocol)));
+    private final SessionModePane modePane = new SessionModePane(
+            idleState.setup(), () -> transitionTo(currentState.get().start()));
+    private final ExerciseProgressPane previewPane;
 
+    // Builds the monitor and keeps the exercise choices and preview synced with the catalog.
     public SessionMonitorPane(ExerciseCatalog catalog) {
+        var selectedExercises = idleState.setup().selectedExercisesProperty();
+        var displayedExercises = Bindings.createObjectBinding(() -> {
+            RunningState run = currentState.get().run();
+            return run == null ? selectedExercises.getValue() : run.exercises();
+        }, currentState, selectedExercises);
+        previewPane = new ExerciseProgressPane(
+                displayedExercises,
+                exerciseProgress,
+                () -> performAction(Action.DONE),
+                () -> performAction(Action.SKIP)
+        );
+
         currentState.addListener((observable, old, current) -> renderSessionState(current));
         exerciseProgress.addListener((observable, old, current) -> renderExerciseProgress(current));
         renderSessionState(currentState.get());
@@ -45,10 +57,12 @@ public class SessionMonitorPane extends ScrollPane {
         setFitToWidth(true);
     }
 
+    // Lets the current state handle a button action and request a transition.
     private void performAction(Action action) {
-        currentState.get().perform(action, this::transitionTo);
+        currentState.get().perform(action, nextState -> transitionTo(nextState));
     }
 
+    // Updates the progress and telemetry bindings when the run changes, then enters and publishes the next state.
     private void transitionTo(SessionState next) {
         RunningState run = next.run();
         if (run != currentState.get().run()) {
@@ -62,44 +76,36 @@ public class SessionMonitorPane extends ScrollPane {
                 telemetrySample.bind(run.telemetrySampleProperty());
             }
         }
-        next.enter(this::transitionTo);
+        next.enter(nextState -> transitionTo(nextState));
         currentState.set(next);
     }
 
+    // Updates setup availability, the status summary, and the exercise controls for the new state.
     private void renderSessionState(SessionState state) {
         modePane.setSetupAllowed(state.allowsSetup());
         statusPane.renderState(state);
         renderExerciseProgress(exerciseProgress.get());
-        refreshSelectedMode();
     }
 
-    private void refreshSelectedMode() {
-        boolean sessionActive = currentState.get().isActive();
-        modePane.refreshMessage(sessionActive);
-        if (sessionActive) {
-            previewPane.setVisible(true);
-            return;
-        }
-        var exercises = modePane.selectedExercises();
-        previewPane.setExercises(exercises == null ? FXCollections.emptyObservableList() : exercises);
-        previewPane.setVisible(exercises != null);
-    }
-
+    // Updates the current exercise in the summary and refreshes the Done and Skip controls.
     private void renderExerciseProgress(ExerciseProgress progress) {
         SessionState state = currentState.get();
         statusPane.setCurrentExercise(state.isActive() ? progress.exercise() : null);
         previewPane.renderActions(state);
     }
 
+    // Updates the protocols available in the mode pane.
     public void refreshProtocols(List<TherapyProtocol> protocols) {
         modePane.refreshProtocols(protocols);
     }
 
+    // Returns the protocol associated with the retained run, or null when there is none.
     public TherapyProtocol getCurrentProtocol() {
         RunningState run = currentState.get().run();
         return run == null ? null : run.protocol();
     }
 
+    // Stops the session timer if the state still has a run.
     public void stopTimer() {
         RunningState run = currentState.get().run();
         if (run != null) {

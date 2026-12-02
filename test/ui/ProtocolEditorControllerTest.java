@@ -11,6 +11,7 @@ import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
+import java.util.List;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
 import ui.session.SessionStateHarness;
@@ -260,6 +261,36 @@ class ProtocolEditorControllerTest {
         assertFalse(editor.deleteSelectedProtocol());
         assertTrue(session.newSession());
         assertTrue(editor.deleteSelectedProtocol());
+    }
+
+    @Test
+    void blocksRemovingExercisesFromTheCurrentProtocolUntilNewSessionClearsIt() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionStateHarness();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var current = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var other = protocols.createProtocol("Strength");
+        var squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var plank = catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        current.addExercise(squat);
+        current.addExercise(plank);
+        other.addExercise(squat);
+        session.startProtocolSession(current);
+
+        assertTrue(editor.tryRemoveExerciseFromProtocol(other, 0).isSuccess());
+        var blocked = editor.tryRemoveExerciseFromProtocol(current, 0);
+        assertFalse(blocked.isSuccess());
+        assertTrue(blocked.errorMessage().contains("New Session"));
+        assertTrue(session.pause());
+        assertFalse(editor.tryRemoveExerciseFromProtocol(current, 1).isSuccess());
+        assertTrue(session.end());
+        assertFalse(editor.tryRemoveExerciseFromProtocol(current, 0).isSuccess());
+        assertEquals(List.of(squat, plank), current.getExercises());
+
+        assertTrue(session.newSession());
+        assertTrue(editor.tryRemoveExerciseFromProtocol(current, 0).isSuccess());
+        assertEquals(List.of(plank), current.getExercises());
     }
 
     @Test

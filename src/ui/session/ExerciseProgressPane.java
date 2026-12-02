@@ -12,6 +12,7 @@ import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.value.ObservableObjectValue;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
@@ -40,7 +41,9 @@ final class ExerciseProgressPane extends TitledPane {
     private final Button skipButton = new Button("Skip");
     private final TableView<RehabilitationExercise> exerciseTable = createExerciseTable();
 
-    ExerciseProgressPane(ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip) {
+    // Binds the exercise list and connects the active-row controls to the monitor.
+    ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
+                         ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip) {
         countdownHeader.setAlignment(Pos.CENTER);
         countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
                 + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
@@ -78,6 +81,8 @@ final class ExerciseProgressPane extends TitledPane {
         setText("Exercises to run");
         setContent(exerciseList);
         setCollapsible(false);
+        exerciseTable.itemsProperty().bind(exercises);
+        visibleProperty().bind(Bindings.isNotNull(exercises));
         managedProperty().bind(visibleProperty());
 
         doneButton.setVisible(false);
@@ -86,14 +91,12 @@ final class ExerciseProgressPane extends TitledPane {
         renderProgress(progress.getValue());
     }
 
-    void setExercises(ObservableList<RehabilitationExercise> exercises) {
-        exerciseTable.setItems(exercises);
-    }
-
+    // Redraws the cells after catalog edits update exercise details.
     void refreshExercises() {
         exerciseTable.refresh();
     }
 
+    // Updates the visibility and enabled state of Done and Skip.
     void renderActions(SessionState state) {
         var visible = state.visibleActions();
         doneButton.setVisible(visible.contains(Action.DONE));
@@ -102,6 +105,7 @@ final class ExerciseProgressPane extends TitledPane {
         skipButton.setDisable(!state.isActionEnabled(Action.SKIP));
     }
 
+    // Updates the countdown and scrolls the active exercise into view when it changes.
     private void renderProgress(ExerciseProgress progress) {
         int seconds = progress.remainingSeconds().orElse(-1);
         remainingTime.setText(seconds < 0 ? "" : "%02d:%02d".formatted(seconds / 60, seconds % 60));
@@ -114,6 +118,7 @@ final class ExerciseProgressPane extends TitledPane {
         activeRow.set(index);
     }
 
+    // Creates the exercise columns and highlights the active row.
     private TableView<RehabilitationExercise> createExerciseTable() {
         TableView<RehabilitationExercise> table = new TableView<>();
         var position = detailColumn("#", 35, exercise -> "");
@@ -125,7 +130,7 @@ final class ExerciseProgressPane extends TitledPane {
         });
         table.getColumns().setAll(List.of(
                 position,
-                detailColumn("Name", 118, RehabilitationExercise::name),
+                detailColumn("Name", 118, exercise -> exercise.name()),
                 detailColumn("District", 90,
                         exercise -> ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict())),
                 detailColumn("Goal type", 79,
@@ -147,6 +152,7 @@ final class ExerciseProgressPane extends TitledPane {
                 getVirtualFlow().positionProperty().addListener(observable -> table.requestLayout());
             }
 
+            // Aligns the countdown header and finds the visible row for the active exercise.
             @Override
             protected void layoutChildren(double x, double y, double width, double height) {
                 super.layoutChildren(x, y, width, height);
@@ -167,6 +173,7 @@ final class ExerciseProgressPane extends TitledPane {
         return table;
     }
 
+    // Keeps the timer and buttons aligned with the active row while it is visible.
     private void trackProgressPosition(Pane lane, HBox progress) {
         DoubleProperty position = new SimpleDoubleProperty(-1);
         progress.translateYProperty().bind(position);
@@ -191,6 +198,7 @@ final class ExerciseProgressPane extends TitledPane {
         });
     }
 
+    // Creates a non-sortable column that formats one detail from each exercise.
     private TableColumn<RehabilitationExercise, String> detailColumn(
             String title, int width, Function<RehabilitationExercise, String> value
     ) {

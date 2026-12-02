@@ -3,15 +3,8 @@ package ui.session;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
 import java.util.List;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import javafx.beans.property.ListProperty;
-import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleListProperty;
-import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.InvalidationListener;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
-import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -24,6 +17,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import medsim.ClinicalProfileType;
+import ui.session.SessionSetup.Mode;
 
 final class SessionModePane extends TitledPane {
     private final RadioButton singleMode = new RadioButton("Single");
@@ -32,115 +26,63 @@ final class SessionModePane extends TitledPane {
     private final ComboBox<TherapyProtocol> protocolChoices = new ComboBox<>();
     private final ComboBox<ClinicalProfileType> profileChoices = new ComboBox<>(
             FXCollections.observableArrayList(ClinicalProfileType.values()));
-    private final ObjectProperty<ClinicalProfileType> selectedProtocolProfile = new SimpleObjectProperty<>();
-    private final ListProperty<RehabilitationExercise> selectedProtocolExercises =
-            new SimpleListProperty<>(FXCollections.emptyObservableList());
-    private final ObservableList<RehabilitationExercise> singleExercisePreview = FXCollections.observableArrayList();
     private final VBox modeSelection = new VBox(6);
     private final Button start = new Button("Start");
-    private final Label message = new Label();
-    private final Runnable onSelectionChanged;
+    private final Label startError = new Label();
 
-    SessionModePane(Runnable onSelectionChanged,
-                    BiConsumer<RehabilitationExercise, ClinicalProfileType> onStartExercise,
-                    Consumer<TherapyProtocol> onStartProtocol) {
-        this.onSelectionChanged = onSelectionChanged;
+    // Binds the selectors to the idle setup and forwards the Start button press.
+    SessionModePane(SessionSetup setup, Runnable onStart) {
         setText("Mode");
         setCollapsible(false);
-        setContent(createContent());
-        bindStartVisibility();
+        setContent(createContent(setup));
 
-        singleMode.setOnAction(event -> selectMode(exerciseChoices));
-        protocolMode.setOnAction(event -> selectMode(protocolChoices));
-        exerciseChoices.valueProperty().addListener((observable, old, current) -> onSelectionChanged.run());
-        profileChoices.valueProperty().addListener((observable, old, current) -> onSelectionChanged.run());
-        protocolChoices.valueProperty().addListener((observable, old, current) -> {
-            selectedProtocolExercises.set(current == null ? FXCollections.emptyObservableList() : current.getExercises());
-            if (current == null) {
-                selectedProtocolProfile.unbind();
-                selectedProtocolProfile.set(null);
-            } else {
-                selectedProtocolProfile.bind(current.targetProfileProperty());
-            }
-            onSelectionChanged.run();
-        });
-        selectedProtocolExercises.addListener(
-                (ListChangeListener<RehabilitationExercise>) change -> onSelectionChanged.run());
-        selectedProtocolProfile.addListener((observable, old, current) -> onSelectionChanged.run());
+        exerciseChoices.valueProperty().bindBidirectional(setup.exerciseProperty());
+        profileChoices.valueProperty().bindBidirectional(setup.profileProperty());
+        protocolChoices.valueProperty().bindBidirectional(setup.protocolProperty());
+        start.visibleProperty().bind(modeSelection.disableProperty().not().and(setup.canStart()));
+        start.disableProperty().bind(start.visibleProperty().not());
+
+        singleMode.setOnAction(event -> showChoices(exerciseChoices));
+        protocolMode.setOnAction(event -> showChoices(protocolChoices));
+        InvalidationListener clearStartError = observable -> startError.setText("");
+        setup.selectedExercisesProperty().addListener(clearStartError);
+        setup.profileProperty().addListener(clearStartError);
         start.setOnAction(event -> {
+            startError.setText("");
             try {
-                if (singleMode.isSelected()) {
-                    onStartExercise.accept(exerciseChoices.getValue(), profileChoices.getValue());
-                } else {
-                    onStartProtocol.accept(protocolChoices.getValue());
-                }
+                onStart.run();
             } catch (IllegalStateException exception) {
-                message.setText(exception.getMessage());
+                startError.setText(exception.getMessage());
             }
         });
     }
 
+    // Refreshes the choices in Single mode.
     void refreshExercises(List<RehabilitationExercise> exercises) {
         refreshChoices(exerciseChoices, exercises);
-        onSelectionChanged.run();
     }
 
+    // Enables or disables the mode and selection controls.
     void setSetupAllowed(boolean allowed) {
         modeSelection.setDisable(!allowed);
     }
 
+    // Refreshes the choices in Protocol mode.
     void refreshProtocols(List<TherapyProtocol> protocols) {
         refreshChoices(protocolChoices, protocols);
-        onSelectionChanged.run();
     }
 
-    ObservableList<RehabilitationExercise> selectedExercises() {
-        if (singleMode.isSelected()) {
-            RehabilitationExercise exercise = exerciseChoices.getValue();
-            if (exercise != null) {
-                if (singleExercisePreview.isEmpty() || singleExercisePreview.get(0) != exercise) {
-                    singleExercisePreview.setAll(exercise);
-                }
-                return singleExercisePreview;
-            }
-            singleExercisePreview.clear();
-        } else if (protocolMode.isSelected() && protocolChoices.getValue() != null) {
-            return selectedProtocolExercises.get();
-        }
-        return null;
-    }
-
-    void refreshMessage(boolean sessionActive) {
-        message.setText(sessionActive ? "" : selectionMessage());
-    }
-
-    private String selectionMessage() {
-        if (singleMode.isSelected()) {
-            if (exerciseChoices.getItems().isEmpty()) {
-                return "No exercises in the catalog.";
-            }
-            if (exerciseChoices.getValue() != null && profileChoices.getValue() == null) {
-                return "Select a patient profile to start.";
-            }
-        } else if (protocolMode.isSelected()) {
-            TherapyProtocol protocol = protocolChoices.getValue();
-            if (protocolChoices.getItems().isEmpty()) {
-                return "No therapy protocols available.";
-            }
-            if (protocol != null && protocol.getTargetProfile() == null) {
-                return "Assign a target patient profile to the protocol first";
-            }
-            if (protocol != null && !protocol.hasExercises()) {
-                return "Add at least one exercise to the protocol before starting it";
-            }
-        }
-        return "";
-    }
-
-    private VBox createContent() {
+    // Lays out the mode selectors, Start button, and any error from a failed start.
+    private VBox createContent(SessionSetup setup) {
         ToggleGroup modes = new ToggleGroup();
         singleMode.setToggleGroup(modes);
         protocolMode.setToggleGroup(modes);
+        singleMode.setUserData(Mode.SINGLE);
+        protocolMode.setUserData(Mode.PROTOCOL);
+        selectMode(modes, setup.modeProperty().get());
+        modes.selectedToggleProperty().addListener((observable, old, selected) ->
+                setup.modeProperty().set(selected == null ? null : (Mode) selected.getUserData()));
+        setup.modeProperty().addListener((observable, old, selected) -> selectMode(modes, selected));
         singleMode.setMinWidth(68);
         protocolMode.setMinWidth(68);
 
@@ -180,26 +122,26 @@ final class SessionModePane extends TitledPane {
         modeContent.setRight(start);
         BorderPane.setAlignment(start, Pos.CENTER_RIGHT);
         BorderPane.setMargin(start, new Insets(0, 0, 0, 12));
-        message.setWrapText(true);
-        message.visibleProperty().bind(message.textProperty().isNotEmpty());
-        message.managedProperty().bind(message.visibleProperty());
-        return new VBox(6, modeContent, message);
+        startError.setWrapText(true);
+        startError.visibleProperty().bind(startError.textProperty().isNotEmpty());
+        startError.managedProperty().bind(startError.visibleProperty());
+        return new VBox(6, modeContent, startError);
     }
 
-    private void bindStartVisibility() {
-        var singleReady = singleMode.selectedProperty()
-                .and(exerciseChoices.valueProperty().isNotNull())
-                .and(profileChoices.valueProperty().isNotNull());
-        var protocolReady = protocolMode.selectedProperty()
-                .and(protocolChoices.valueProperty().isNotNull())
-                .and(selectedProtocolExercises.emptyProperty().not())
-                .and(selectedProtocolProfile.isNotNull());
-        start.visibleProperty().bind(modeSelection.disableProperty().not().and(singleReady.or(protocolReady)));
-        start.disableProperty().bind(start.visibleProperty().not());
+    // Keeps the selected radio button in sync when the setup mode changes.
+    private void selectMode(ToggleGroup modes, Mode mode) {
+        if (mode == null) {
+            modes.selectToggle(null);
+            return;
+        }
+        modes.selectToggle(switch (mode) {
+            case SINGLE -> singleMode;
+            case PROTOCOL -> protocolMode;
+        });
     }
 
-    private void selectMode(ComboBox<?> choices) {
-        onSelectionChanged.run();
+    // Opens the dropdown when it has choices and its window is visible.
+    private void showChoices(ComboBox<?> choices) {
         var scene = getScene();
         if (scene != null && scene.getWindow() != null && scene.getWindow().isShowing()
                 && !choices.getItems().isEmpty()) {
@@ -207,6 +149,7 @@ final class SessionModePane extends TitledPane {
         }
     }
 
+    // Replaces the options and preserves the previous selection if it is still available.
     private static <T> void refreshChoices(ComboBox<T> choices, List<T> options) {
         T selected = choices.getValue();
         choices.getItems().setAll(options);

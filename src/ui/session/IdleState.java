@@ -1,34 +1,41 @@
 package ui.session;
 
-import Exercise.RehabilitationExercise;
-import Organization.TherapyProtocol;
-import java.util.List;
-import medsim.ClinicalProfileType;
+import ui.session.SessionSetup.Mode;
 
 final class IdleState extends SessionState {
+    private final SessionSetup setup = new SessionSetup();
+
+    // Exposes the setup that will be used to create the next run.
+    SessionSetup setup() {
+        return setup;
+    }
+
+    // Labels the monitor before a session starts.
     @Override
     String statusText() {
         return "Idle";
     }
 
+    // Allows exercise, profile, and protocol selection while idle.
     @Override
     boolean allowsSetup() {
         return true;
     }
 
+    // Validates the selected mode and creates a run from its profile and exercises.
     @Override
-    SessionState startExercise(RehabilitationExercise exercise, ClinicalProfileType profile) {
-        if (exercise == null) {
-            throw new IllegalStateException("A session must have an exercise before it can be started");
+    RunningState start() {
+        Mode mode = setup.modeProperty().get();
+        if (!setup.canStart().get()) {
+            if (mode == Mode.PROTOCOL) {
+                throw new IllegalStateException("Select a protocol with a patient profile and at least one exercise.");
+            }
+            if (mode == Mode.SINGLE) {
+                throw new IllegalStateException("Select an exercise and patient profile to start.");
+            }
+            throw new IllegalStateException("Choose Single or Protocol to start.");
         }
-        return new RunningState(profile, null, List.of(exercise));
-    }
-
-    @Override
-    SessionState startProtocol(TherapyProtocol protocol) {
-        if (protocol == null || protocol.getTargetProfile() == null || !protocol.hasExercises()) {
-            throw new IllegalStateException("Select a protocol with a patient profile and at least one exercise.");
-        }
-        return new RunningState(protocol.getTargetProfile(), protocol, protocol.getExercises());
+        var protocol = mode == Mode.PROTOCOL ? setup.protocolProperty().get() : null;
+        return new RunningState(this, setup.selectedProfile(), protocol, setup.selectedExercisesProperty().get());
     }
 }
