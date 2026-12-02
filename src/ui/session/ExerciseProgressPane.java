@@ -116,11 +116,17 @@ final class ExerciseProgressPane extends TitledPane {
             exerciseTable.scrollTo(index);
         }
         activeRow.set(index);
+        if (index >= 0) {
+            exerciseTable.getSelectionModel().clearAndSelect(index);
+        } else {
+            exerciseTable.getSelectionModel().clearSelection();
+        }
     }
 
     // Creates the exercise columns and highlights the active row.
     private TableView<RehabilitationExercise> createExerciseTable() {
         TableView<RehabilitationExercise> table = new TableView<>();
+        table.setFocusTraversable(false);
         var position = detailColumn("#", 35, exercise -> "");
         position.setCellFactory(column -> {
             var cell = new TableCell<RehabilitationExercise, String>();
@@ -141,7 +147,9 @@ final class ExerciseProgressPane extends TitledPane {
                         exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm()))));
         table.setRowFactory(view -> {
             TableRow<RehabilitationExercise> row = new TableRow<>();
-            var active = row.emptyProperty().not().and(row.indexProperty().isEqualTo(activeRow));
+            var active = row.emptyProperty().not()
+                    .and(row.indexProperty().isEqualTo(activeRow))
+                    .and(row.selectedProperty());
             row.styleProperty().bind(Bindings.when(active)
                     .then("-fx-background: derive(-fx-accent, 70%); -fx-font-weight: bold;")
                     .otherwise(""));

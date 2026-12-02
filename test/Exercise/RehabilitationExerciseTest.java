@@ -35,6 +35,16 @@ class RehabilitationExerciseTest {
     }
 
     @Test
+    void nameMadeOnlyOfPunctuationIsRejectedButSeparatorsAreAllowedWithWords() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new RehabilitationExercise("!", AnatomicalDistrict.CORE, TIMED_GOAL));
+
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "squat/flessioni", AnatomicalDistrict.CORE, TIMED_GOAL);
+        assertEquals("squat/flessioni", exercise.name());
+    }
+
+    @Test
     void surroundingWhitespaceIsStripped() {
         RehabilitationExercise exercise = new RehabilitationExercise(
                 "  Leg Press  ", AnatomicalDistrict.LOWER_LIMB, TIMED_GOAL);
@@ -90,6 +100,7 @@ class RehabilitationExerciseTest {
         assertThrows(NullPointerException.class, () -> exercise.setName(null));
         assertThrows(IllegalArgumentException.class, () -> exercise.setName(""));
         assertThrows(IllegalArgumentException.class, () -> exercise.setName("   "));
+        assertThrows(IllegalArgumentException.class, () -> exercise.setName("!!!"));
 
         assertEquals("Squat", exercise.name());
     }

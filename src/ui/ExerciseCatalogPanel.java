@@ -34,6 +34,7 @@ public class ExerciseCatalogPanel extends BorderPane {
         this.controller = controller;
         ExerciseCatalogTableModel model = new ExerciseCatalogTableModel(catalog, controller);
         table.setItems(model.getRows());
+        ToggleRowSelection.install(table);
         Label emptyCatalog = new Label("No exercises in the catalog");
         emptyCatalog.setGraphic(EmptyStateIllustration.create());
         emptyCatalog.setContentDisplay(ContentDisplay.RIGHT);

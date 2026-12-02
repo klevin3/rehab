@@ -43,8 +43,6 @@ final class SessionModePane extends TitledPane {
         start.visibleProperty().bind(modeSelection.disableProperty().not().and(setup.canStart()));
         start.disableProperty().bind(start.visibleProperty().not());
 
-        singleMode.setOnAction(event -> showChoices(exerciseChoices));
-        protocolMode.setOnAction(event -> showChoices(protocolChoices));
         InvalidationListener clearStartError = observable -> startError.setText("");
         setup.selectedExercisesProperty().addListener(clearStartError);
         setup.profileProperty().addListener(clearStartError);
@@ -156,15 +154,6 @@ final class SessionModePane extends TitledPane {
             case SINGLE -> singleMode;
             case PROTOCOL -> protocolMode;
         });
-    }
-
-    // Opens the dropdown when it has choices and its window is visible.
-    private void showChoices(ComboBox<?> choices) {
-        var scene = getScene();
-        if (scene != null && scene.getWindow() != null && scene.getWindow().isShowing()
-                && !choices.getItems().isEmpty()) {
-            choices.show();
-        }
     }
 
     // Replaces the options and preserves the previous selection if it is still available.
