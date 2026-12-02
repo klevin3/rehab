@@ -8,11 +8,13 @@ import medsim.ClinicalProfileType;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 public class ProtocolEditorController {
     private final Protocols protocols;
     private TherapyProtocol selectedProtocolForDeletion;
     private final ExerciseCatalog catalog;
+    private final Supplier<TherapyProtocol> currentProtocol;
 
     public ProtocolEditorController() {
         this(new Protocols());
@@ -24,8 +26,13 @@ public class ProtocolEditorController {
 
     // the catalog is the only source of exercises that can be added to a protocol
     public ProtocolEditorController(Protocols protocols, ExerciseCatalog catalog) {
+        this(protocols, catalog, () -> null);
+    }
+
+    ProtocolEditorController(Protocols protocols, ExerciseCatalog catalog, Supplier<TherapyProtocol> currentProtocol) {
         this.protocols = Objects.requireNonNull(protocols, "protocols");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
+        this.currentProtocol = Objects.requireNonNull(currentProtocol, "currentProtocol");
     }
 
     public List<TherapyProtocol> getProtocols() {
@@ -44,7 +51,7 @@ public class ProtocolEditorController {
     }
 
     public boolean deleteSelectedProtocol() {
-        if (selectedProtocolForDeletion == null) {
+        if (selectedProtocolForDeletion == null || getDeleteBlockedReason(selectedProtocolForDeletion) != null) {
             return false;
         }
         boolean removed = protocols.removeProtocol(selectedProtocolForDeletion);
@@ -52,6 +59,17 @@ public class ProtocolEditorController {
             selectedProtocolForDeletion = null;
         }
         return removed;
+    }
+
+    String getDeleteBlockedReason(TherapyProtocol protocol) {
+        if (isCurrentSessionProtocol(protocol)) {
+            return "Cannot delete the current session's protocol. Choose New Session to release it.";
+        }
+        return null;
+    }
+
+    private boolean isCurrentSessionProtocol(TherapyProtocol protocol) {
+        return protocol != null && protocol == currentProtocol.get();
     }
 
     public record CreationResult(TherapyProtocol protocol, String errorMessage) {
@@ -77,6 +95,16 @@ public class ProtocolEditorController {
             return new CreationResult(protocols.createProtocol(name, targetProfile), null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return failure(exception.getMessage());
+        }
+    }
+
+    /** Returns an error message if the name could not be saved, or null on success. */
+    String tryRenameProtocol(TherapyProtocol protocol, String name) {
+        try {
+            protocols.renameProtocol(protocol, name);
+            return null;
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return exception.getMessage();
         }
     }
 
@@ -127,6 +155,10 @@ public class ProtocolEditorController {
         }
         if (exerciseIndex < 0 || exerciseIndex >= protocol.getExercises().size()) {
             return removeFailure("Select an exercise to remove");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return removeFailure("Cannot remove exercises from the current session's protocol. "
+                    + "Choose New Session to release it.");
         }
 
         return new RemoveExerciseResult(protocol.removeExerciseAt(exerciseIndex), null);

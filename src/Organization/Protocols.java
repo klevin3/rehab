@@ -19,14 +19,28 @@ public class Protocols {
     }
 
     private TherapyProtocol addProtocol(TherapyProtocol protocol) {
-        if (containsName(protocol.name())) {
-            throw new IllegalArgumentException(
-                    "A therapy protocol named \"" + protocol.name() + "\" already exists"
-            );
-        }
-
+        requireUniqueName(protocol.name(), null);
         protocols.add(protocol);
         return protocol;
+    }
+
+    public void renameProtocol(TherapyProtocol protocol, String name) {
+        if (!protocols.contains(protocol)) {
+            throw new IllegalArgumentException("The protocol does not exist");
+        }
+
+        String normalized = TherapyProtocol.normalizeName(name);
+        requireUniqueName(normalized, protocol);
+        protocol.setName(normalized);
+    }
+
+    private void requireUniqueName(String name, TherapyProtocol renamedProtocol) {
+        if (protocols.stream().anyMatch(existing ->
+                existing != renamedProtocol && existing.name().equalsIgnoreCase(name))) {
+            throw new IllegalArgumentException(
+                    "A therapy protocol named \"" + name + "\" already exists"
+            );
+        }
     }
 
     public List<TherapyProtocol> getProtocols() {
@@ -42,9 +56,5 @@ public class Protocols {
         return protocols.stream()
                 .filter(protocol -> protocol.getExercises().stream().anyMatch(existing -> existing == exercise))
                 .toList();
-    }
-
-    private boolean containsName(String name) {
-        return protocols.stream().anyMatch(existing -> existing.name().equalsIgnoreCase(name));
     }
 }

@@ -28,6 +28,7 @@ import javafx.scene.shape.Path;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.stage.Stage;
+import ui.session.SessionMonitorPane;
 
 public class HomeDashboardPanel extends Application {
     private static final String STYLESHEET = "/rehab.css";
@@ -35,9 +36,10 @@ public class HomeDashboardPanel extends Application {
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
-    private final ProtocolEditorController protocolController = new ProtocolEditorController(protocols, catalog);
-    private final SessionMonitorController sessionController = new SessionMonitorController();
-    private SessionMonitorPanel sessionMonitor;
+    private SessionMonitorPane sessionMonitor;
+    private final ProtocolEditorController protocolController =
+            new ProtocolEditorController(protocols, catalog,
+                    () -> sessionMonitor == null ? null : sessionMonitor.getCurrentProtocol());
 
     @Override
     public void start(Stage stage) {
@@ -56,16 +58,16 @@ public class HomeDashboardPanel extends Application {
     @Override
     public void stop() {
         if (sessionMonitor != null) {
-            sessionMonitor.stopTelemetry();
+            sessionMonitor.stopTimer();
         }
     }
 
     Parent createWorkspace() {
-        sessionMonitor = new SessionMonitorPanel(catalog, exerciseController, sessionController);
+        sessionMonitor = new SessionMonitorPane(catalog);
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
         ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
-                sessionController::isProtocolInUse, () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
+                () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
 
         fitTableColumns(catalogPanel);
         fitTableColumns(protocolPanel);
