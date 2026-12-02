@@ -10,6 +10,7 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.ToggleGroup;
@@ -94,6 +95,8 @@ final class SessionModePane extends TitledPane {
         protocolChoices.setAccessibleText("Therapy protocol");
         protocolChoices.setPromptText("Select a protocol");
         protocolChoices.setPlaceholder(new Label("No protocols created yet"));
+        protocolChoices.setCellFactory(list -> protocolCell(null));
+        protocolChoices.setButtonCell(protocolCell(protocolChoices.getPromptText()));
         profileChoices.setPrefWidth(145);
         profileChoices.setPromptText("Select a profile");
         Label profileLabel = new Label("Patient profile");
@@ -126,6 +129,21 @@ final class SessionModePane extends TitledPane {
         startError.visibleProperty().bind(startError.textProperty().isNotEmpty());
         startError.managedProperty().bind(startError.visibleProperty());
         return new VBox(6, modeContent, startError);
+    }
+
+    private ListCell<TherapyProtocol> protocolCell(String emptyText) {
+        return new ListCell<>() {
+            @Override
+            protected void updateItem(TherapyProtocol protocol, boolean empty) {
+                super.updateItem(protocol, empty);
+                textProperty().unbind();
+                if (empty || protocol == null) {
+                    setText(emptyText);
+                } else {
+                    textProperty().bind(protocol.nameProperty());
+                }
+            }
+        };
     }
 
     // Keeps the selected radio button in sync when the setup mode changes.

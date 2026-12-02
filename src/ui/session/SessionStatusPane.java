@@ -58,7 +58,12 @@ final class SessionStatusPane extends BorderPane {
 
         RunningState run = state.run();
         TherapyProtocol protocol = run == null ? null : run.protocol();
-        protocolName.setText(protocol == null ? "None" : protocol.name());
+        protocolName.textProperty().unbind();
+        if (protocol == null) {
+            protocolName.setText("None");
+        } else {
+            protocolName.textProperty().bind(protocol.nameProperty());
+        }
         patientProfile.setText(run == null ? "None" : run.profile().toString());
 
         var visible = state.visibleActions();

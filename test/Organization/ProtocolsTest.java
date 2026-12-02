@@ -78,6 +78,30 @@ class ProtocolsTest {
     }
 
     @Test
+    void renameKeepsTheSameProtocolAndAllowsCaseOnlyChanges() {
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+
+        protocols.renameProtocol(protocol, "  WARM-UP  ");
+
+        assertSame(protocol, protocols.getProtocols().get(0));
+        assertEquals("WARM-UP", protocol.nameProperty().get());
+        assertSame(ClinicalProfileType.ATHLETIC, protocol.getTargetProfile());
+
+        protocols.renameProtocol(protocol, "Mobility");
+        assertEquals("Warm-up", protocols.createProtocol("Warm-up").name());
+    }
+
+    @Test
+    void renameRejectsBlankAndDuplicateNamesWithoutChangingTheProtocol() {
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up");
+        protocols.createProtocol("Strength");
+
+        assertThrows(IllegalArgumentException.class, () -> protocols.renameProtocol(protocol, "   "));
+        assertThrows(IllegalArgumentException.class, () -> protocols.renameProtocol(protocol, "  STRENGTH  "));
+        assertEquals("Warm-up", protocol.name());
+    }
+
+    @Test
     void returnedProtocolListCannotBeModified() {
         assertThrows(UnsupportedOperationException.class,
                 () -> protocols.getProtocols().add(new TherapyProtocol("Warm-up")));

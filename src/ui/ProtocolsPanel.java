@@ -4,6 +4,7 @@ import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import java.util.List;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
@@ -46,7 +47,7 @@ public class ProtocolsPanel extends BorderPane {
         this.onProtocolsChanged = onProtocolsChanged;
 
         TableColumn<TherapyProtocol, String> name = new TableColumn<>("Name");
-        name.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().name()));
+        name.setCellValueFactory(cell -> cell.getValue().nameProperty());
         TableColumn<TherapyProtocol, String> profile = new TableColumn<>("Target profile");
         profile.setCellValueFactory(cell -> {
             var value = cell.getValue().getTargetProfile();
@@ -193,9 +194,29 @@ public class ProtocolsPanel extends BorderPane {
                 exerciseList("Protocol Exercises", protocolExercises, remove));
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
-        dialog.setTitle("Edit Protocol - " + protocol.name());
-        dialog.getDialogPane().setContent(new VBox(8, lists, status));
-        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        dialog.titleProperty().bind(Bindings.concat("Edit Protocol - ", protocol.nameProperty()));
+
+        TextField name = new TextField(protocol.name());
+        Label nameLabel = new Label("Name");
+        nameLabel.setLabelFor(name);
+        Button saveName = new Button("Save Name");
+        saveName.disableProperty().bind(name.textProperty().isEqualTo(protocol.nameProperty()));
+        saveName.setOnAction(event -> {
+            String error = controller.tryRenameProtocol(protocol, name.getText());
+            if (error != null) {
+                status.setText(error);
+                return;
+            }
+            name.setText(protocol.name());
+            status.setText("Name saved");
+        });
+        name.setOnAction(event -> saveName.fire());
+        HBox nameRow = new HBox(8, nameLabel, name, saveName);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(name, Priority.ALWAYS);
+
+        dialog.getDialogPane().setContent(new VBox(8, nameRow, lists, status));
+        dialog.getDialogPane().getButtonTypes().add(new ButtonType("Close", ButtonType.CLOSE.getButtonData()));
         dialog.showAndWait();
     }
 

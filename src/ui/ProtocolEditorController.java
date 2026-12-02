@@ -98,6 +98,16 @@ public class ProtocolEditorController {
         }
     }
 
+    /** Returns an error message if the name could not be saved, or null on success. */
+    String tryRenameProtocol(TherapyProtocol protocol, String name) {
+        try {
+            protocols.renameProtocol(protocol, name);
+            return null;
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return exception.getMessage();
+        }
+    }
+
     /** Outcome of adding an exercise to a protocol, with an error message when it fails. */
     public record AddExerciseResult(RehabilitationExercise exercise, String errorMessage) {
         public boolean isSuccess() {

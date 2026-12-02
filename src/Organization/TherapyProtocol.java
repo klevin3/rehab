@@ -6,22 +6,28 @@ import medsim.ClinicalProfileType;
 import java.util.Objects;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 /** A named therapy protocol. */
 public class TherapyProtocol {
-    private final String name;
+    private final ReadOnlyStringWrapper name = new ReadOnlyStringWrapper();
     private final ReadOnlyObjectWrapper<ClinicalProfileType> targetProfile = new ReadOnlyObjectWrapper<>();
     private final ObservableList<RehabilitationExercise> exercises = FXCollections.observableArrayList();
     private final ObservableList<RehabilitationExercise> exerciseView = FXCollections.unmodifiableObservableList(exercises);
 
     public TherapyProtocol(String name) {
+        this.name.set(normalizeName(name));
+    }
+
+    static String normalizeName(String name) {
         Objects.requireNonNull(name, "name");
         if (name.isBlank()) {
             throw new IllegalArgumentException("Protocol name must not be empty or blank");
         }
-        this.name = name.strip();
+        return name.strip();
     }
 
     public TherapyProtocol(String name, ClinicalProfileType targetProfile) {
@@ -30,7 +36,15 @@ public class TherapyProtocol {
     }
 
     public String name() {
-        return name;
+        return name.get();
+    }
+
+    public ReadOnlyStringProperty nameProperty() {
+        return name.getReadOnlyProperty();
+    }
+
+    void setName(String name) {
+        this.name.set(name);
     }
 
     public ClinicalProfileType getTargetProfile() {
@@ -68,6 +82,6 @@ public class TherapyProtocol {
 
     @Override
     public String toString() {
-        return name;
+        return name();
     }
 }
