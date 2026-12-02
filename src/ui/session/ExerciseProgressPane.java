@@ -1,0 +1,203 @@
+package ui.session;
+
+import Exercise.ExerciseGoal;
+import Exercise.RehabilitationExercise;
+import java.util.List;
+import java.util.function.Function;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.property.SimpleIntegerProperty;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.value.ObservableValue;
+import javafx.collections.ObservableList;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TitledPane;
+import javafx.scene.control.skin.TableViewSkin;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
+import ui.ExerciseCatalogController;
+import ui.session.RunningState.ExerciseProgress;
+import ui.session.SessionState.Action;
+
+final class ExerciseProgressPane extends TitledPane {
+    private final IntegerProperty activeRow = new SimpleIntegerProperty(-1);
+    private final ObjectProperty<TableRow<RehabilitationExercise>> renderedActiveRow = new SimpleObjectProperty<>();
+    private final Label countdownHeader = new Label();
+    private final Label remainingTime = new Label();
+    private final Button doneButton = new Button("Done");
+    private final Button skipButton = new Button("Skip");
+    private final TableView<RehabilitationExercise> exerciseTable = createExerciseTable();
+
+    ExerciseProgressPane(ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip) {
+        countdownHeader.setAlignment(Pos.CENTER);
+        countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
+                + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
+        remainingTime.setAlignment(Pos.CENTER);
+        remainingTime.setAccessibleText("Time left");
+        remainingTime.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        remainingTime.setStyle("-fx-font-weight: bold;");
+        remainingTime.visibleProperty().bind(remainingTime.textProperty().isNotEmpty());
+        remainingTime.managedProperty().bind(remainingTime.visibleProperty());
+        doneButton.setMinSize(0, 0);
+        doneButton.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        doneButton.setStyle("-fx-padding: 1 4;");
+        doneButton.setAccessibleText("Complete exercise");
+        doneButton.managedProperty().bind(doneButton.visibleProperty());
+        skipButton.setStyle("-fx-padding: 1 4;");
+        skipButton.setAccessibleText("Skip current exercise");
+        skipButton.setVisible(false);
+        skipButton.managedProperty().bind(skipButton.visibleProperty());
+        skipButton.setOnAction(event -> onSkip.run());
+        countdownHeader.visibleProperty().bind(countdownHeader.textProperty().isNotEmpty());
+        StackPane progressDisplay = new StackPane(remainingTime, doneButton);
+        HBox progressCell = new HBox(4, progressDisplay, skipButton);
+        progressCell.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(progressDisplay, Priority.ALWAYS);
+        Pane countdownLane = new Pane(countdownHeader, progressCell);
+        countdownLane.setMinWidth(96);
+        countdownLane.setMaxWidth(96);
+        countdownHeader.prefWidthProperty().bind(countdownLane.widthProperty());
+        progressCell.prefWidthProperty().bind(countdownLane.widthProperty());
+        progressCell.prefHeightProperty().bind(countdownHeader.heightProperty());
+        trackProgressPosition(countdownLane, progressCell);
+        HBox exerciseList = new HBox(3, exerciseTable, countdownLane);
+        HBox.setHgrow(exerciseTable, Priority.ALWAYS);
+
+        setText("Exercises to run");
+        setContent(exerciseList);
+        setCollapsible(false);
+        managedProperty().bind(visibleProperty());
+
+        doneButton.setVisible(false);
+        doneButton.setOnAction(event -> onDone.run());
+        progress.addListener((observable, old, current) -> renderProgress(current));
+        renderProgress(progress.getValue());
+    }
+
+    void setExercises(ObservableList<RehabilitationExercise> exercises) {
+        exerciseTable.setItems(exercises);
+    }
+
+    void refreshExercises() {
+        exerciseTable.refresh();
+    }
+
+    void renderActions(SessionState state) {
+        var visible = state.visibleActions();
+        doneButton.setVisible(visible.contains(Action.DONE));
+        doneButton.setDisable(!state.isActionEnabled(Action.DONE));
+        skipButton.setVisible(visible.contains(Action.SKIP));
+        skipButton.setDisable(!state.isActionEnabled(Action.SKIP));
+    }
+
+    private void renderProgress(ExerciseProgress progress) {
+        int seconds = progress.remainingSeconds().orElse(-1);
+        remainingTime.setText(seconds < 0 ? "" : "%02d:%02d".formatted(seconds / 60, seconds % 60));
+        countdownHeader.setText(progress.repetitionGoal() ? "Repetitions" : (seconds >= 0 ? "Time left" : ""));
+
+        int index = progress.index();
+        if (index >= 0 && index != activeRow.get()) {
+            exerciseTable.scrollTo(index);
+        }
+        activeRow.set(index);
+    }
+
+    private TableView<RehabilitationExercise> createExerciseTable() {
+        TableView<RehabilitationExercise> table = new TableView<>();
+        var position = detailColumn("#", 35, exercise -> "");
+        position.setCellFactory(column -> {
+            var cell = new TableCell<RehabilitationExercise, String>();
+            cell.textProperty().bind(Bindings.when(cell.emptyProperty()).then("")
+                    .otherwise(cell.indexProperty().add(1).asString()));
+            return cell;
+        });
+        table.getColumns().setAll(List.of(
+                position,
+                detailColumn("Name", 118, RehabilitationExercise::name),
+                detailColumn("District", 90,
+                        exercise -> ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict())),
+                detailColumn("Goal type", 79,
+                        exercise -> exercise.getGoal().type() == ExerciseGoal.Type.DURATION ? "Duration" : "Repetitions"),
+                detailColumn("Target", 64, exercise -> ExerciseCatalogController.formatGoal(exercise.getGoal())),
+                detailColumn("Target intensity", 94, exercise -> exercise.getTargetIntensity() + "/10"),
+                detailColumn("Maximum safe heart rate", 148,
+                        exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm()))));
+        table.setRowFactory(view -> {
+            TableRow<RehabilitationExercise> row = new TableRow<>();
+            var active = row.emptyProperty().not().and(row.indexProperty().isEqualTo(activeRow));
+            row.styleProperty().bind(Bindings.when(active)
+                    .then("-fx-background: derive(-fx-accent, 70%); -fx-font-weight: bold;")
+                    .otherwise(""));
+            return row;
+        });
+        table.setSkin(new TableViewSkin<>(table) {
+            {
+                getVirtualFlow().positionProperty().addListener(observable -> table.requestLayout());
+            }
+
+            @Override
+            protected void layoutChildren(double x, double y, double width, double height) {
+                super.layoutChildren(x, y, width, height);
+                var header = getTableHeaderRow();
+                countdownHeader.setLayoutY(header.getLayoutY());
+                countdownHeader.setPrefHeight(header.getHeight());
+                var flow = getVirtualFlow();
+                flow.layout();
+                int index = activeRow.get();
+                renderedActiveRow.set(index < 0 ? null : flow.getVisibleCell(index));
+            }
+        });
+        activeRow.addListener(observable -> table.requestLayout());
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setPrefHeight(196);
+        table.setPlaceholder(new Label("No exercises to run"));
+        table.setAccessibleText("Exercises to run");
+        return table;
+    }
+
+    private void trackProgressPosition(Pane lane, HBox progress) {
+        DoubleProperty position = new SimpleDoubleProperty(-1);
+        progress.translateYProperty().bind(position);
+        progress.visibleProperty().bind(countdownHeader.visibleProperty().and(position.greaterThanOrEqualTo(0)));
+        renderedActiveRow.addListener((observable, previous, row) -> {
+            position.unbind();
+            if (row == null) {
+                position.set(-1);
+                return;
+            }
+            position.bind(Bindings.createDoubleBinding(() -> {
+                if (row.getIndex() != activeRow.get() || row.getScene() == null
+                        || row.getScene() != lane.getScene() || !row.isVisible()) {
+                    return -1.0;
+                }
+                var bounds = lane.sceneToLocal(row.localToScene(row.getLayoutBounds()));
+                double y = bounds.getMinY() + (bounds.getHeight() - progress.getHeight()) / 2;
+                return y >= 0 && y + progress.getHeight() <= lane.getHeight() ? y : -1;
+            }, activeRow, row.indexProperty(), row.sceneProperty(), row.visibleProperty(), row.localToSceneTransformProperty(),
+                    row.layoutBoundsProperty(), lane.sceneProperty(), lane.localToSceneTransformProperty(),
+                    lane.heightProperty(), progress.heightProperty()));
+        });
+    }
+
+    private TableColumn<RehabilitationExercise, String> detailColumn(
+            String title, int width, Function<RehabilitationExercise, String> value
+    ) {
+        TableColumn<RehabilitationExercise, String> column = new TableColumn<>(title);
+        column.setPrefWidth(width);
+        column.setSortable(false);
+        column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
+        return column;
+    }
+}

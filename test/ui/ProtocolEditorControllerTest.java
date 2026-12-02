@@ -13,6 +13,7 @@ import Organization.Protocols;
 import Organization.TherapyProtocol;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
+import ui.session.SessionStateHarness;
 
 class ProtocolEditorControllerTest {
     private static final ExerciseGoal GOAL = new ExerciseGoal(ExerciseGoal.Type.DURATION, 60);
@@ -237,7 +238,7 @@ class ProtocolEditorControllerTest {
     void blocksDeletingTheCurrentProtocolUntilNewSessionClearsIt() {
         var protocols = new Protocols();
         var catalog = new ExerciseCatalog();
-        var session = new SessionMonitorController();
+        var session = new SessionStateHarness();
         var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
         var current = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
         var other = protocols.createProtocol("Strength");
@@ -248,14 +249,14 @@ class ProtocolEditorControllerTest {
         assertTrue(editor.deleteSelectedProtocol());
         editor.selectProtocolForDeletion(current);
         assertFalse(editor.deleteSelectedProtocol());
-        assertTrue(session.pauseSession());
+        assertTrue(session.pause());
         assertFalse(editor.deleteSelectedProtocol());
-        assertTrue(session.endSession());
+        assertTrue(session.end());
         assertFalse(editor.deleteSelectedProtocol());
         assertTrue(session.newSession());
 
         session.startProtocolSession(current);
-        assertTrue(session.skipActiveExercise());
+        assertTrue(session.skip());
         assertFalse(editor.deleteSelectedProtocol());
         assertTrue(session.newSession());
         assertTrue(editor.deleteSelectedProtocol());

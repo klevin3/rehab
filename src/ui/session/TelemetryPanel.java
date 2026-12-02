@@ -1,4 +1,4 @@
-package ui;
+package ui.session;
 
 import java.util.Locale;
 import java.util.function.Function;
