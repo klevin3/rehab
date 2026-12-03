@@ -71,8 +71,15 @@ public final class SessionStateHarness {
         return result.isPresent();
     }
 
-    TelemetrySample tickElapsed(int seconds) {
-        return state.get().tickElapsed(seconds, this::transitionTo);
+    TelemetrySample tick() {
+        return state.get().tick(this::transitionTo);
+    }
+
+    TelemetrySample advanceSeconds(int seconds) {
+        for (int second = 0; second < seconds; second++) {
+            tick();
+        }
+        return telemetry.get();
     }
 
     ObjectProperty<SessionState> sessionStateProperty() {

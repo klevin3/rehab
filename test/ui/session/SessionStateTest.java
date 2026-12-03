@@ -41,13 +41,13 @@ class SessionStateTest {
         var session = startSeededProtocol(protocol);
         var simulator = new PatientTelemetrySimulator(PROFILE, SEED);
 
-        var firstSample = session.tickElapsed(2);
-        assertSampleEquals(simulator.step(2, 8, false), firstSample);
+        var firstSample = session.tick();
+        assertSampleEquals(simulator.step(1, 8, false), firstSample);
         assertSame(firstSample, session.telemetrySampleProperty().get());
 
         assertTrue(session.perform(Action.SKIP));
-        var secondSample = session.tickElapsed(3);
-        assertSampleEquals(simulator.step(3, 3, false), secondSample);
+        var secondSample = session.tick();
+        assertSampleEquals(simulator.step(1, 3, false), secondSample);
         assertSame(secondSample, session.telemetrySampleProperty().get());
     }
 
@@ -83,7 +83,7 @@ class SessionStateTest {
         var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
         var session = new SessionStateHarness();
         session.startExerciseSession(exercise, PROFILE);
-        session.tickElapsed(7);
+        session.advanceSeconds(7);
         int activeIndex = progress(session).index();
 
         assertTrue(session.perform(Action.PAUSE));
@@ -93,7 +93,7 @@ class SessionStateTest {
         assertEquals(activeIndex, progress(session).index());
         assertEquals(7, progress(session).elapsedSeconds());
         assertEquals(53, progress(session).remainingSeconds().orElseThrow());
-        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
+        assertThrows(IllegalStateException.class, () -> session.tick());
         assertEquals(7, progress(session).elapsedSeconds());
     }
 
@@ -115,7 +115,7 @@ class SessionStateTest {
         var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
         var session = new SessionStateHarness();
         session.startExerciseSession(exercise, PROFILE);
-        session.tickElapsed(7);
+        session.advanceSeconds(7);
         session.perform(Action.PAUSE);
 
         assertTrue(session.perform(Action.RESUME));
@@ -124,7 +124,7 @@ class SessionStateTest {
         assertSame(exercise, progress(session).exercise());
         assertEquals(7, progress(session).elapsedSeconds());
         assertEquals(53, progress(session).remainingSeconds().orElseThrow());
-        session.tickElapsed(1);
+        session.tick();
         assertEquals(8, progress(session).elapsedSeconds());
         assertEquals(52, progress(session).remainingSeconds().orElseThrow());
     }
@@ -155,7 +155,7 @@ class SessionStateTest {
         var session = new SessionStateHarness();
         session.startExerciseSession(exercise, PROFILE);
         assertFalse(session.perform(Action.RESUME));
-        session.tickElapsed(1);
+        session.tick();
 
         assertFalse(session.perform(Action.RESUME));
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
@@ -170,7 +170,7 @@ class SessionStateTest {
         protocol.addExercise(second);
         var session = new SessionStateHarness();
         session.startProtocolSession(protocol);
-        session.tickElapsed(7);
+        session.advanceSeconds(7);
 
         assertTrue(session.perform(Action.SKIP));
 
@@ -207,7 +207,7 @@ class SessionStateTest {
 
         var completed = new SessionStateHarness();
         completed.startExerciseSession(exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5), PROFILE);
-        completed.tickElapsed(1);
+        completed.tick();
         assertFalse(completed.perform(Action.SKIP));
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(completed)).statusText());
     }
@@ -217,7 +217,7 @@ class SessionStateTest {
         var exercise = exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5);
         var session = new SessionStateHarness();
         session.startExerciseSession(exercise, PROFILE);
-        session.tickElapsed(7);
+        session.advanceSeconds(7);
 
         assertTrue(session.perform(Action.END));
 
@@ -228,7 +228,7 @@ class SessionStateTest {
         assertEquals(0, progress(session).index());
         assertEquals(7, progress(session).elapsedSeconds());
         assertEquals(53, progress(session).remainingSeconds().orElseThrow());
-        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
+        assertThrows(IllegalStateException.class, () -> session.tick());
         assertFalse(session.perform(Action.RESUME));
         assertFalse(session.perform(Action.SKIP));
         assertFalse(session.perform(Action.END));
@@ -257,7 +257,7 @@ class SessionStateTest {
 
         var completed = new SessionStateHarness();
         completed.startExerciseSession(exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5), PROFILE);
-        completed.tickElapsed(1);
+        completed.tick();
 
         assertFalse(completed.perform(Action.END));
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(completed)).statusText());
@@ -268,7 +268,7 @@ class SessionStateTest {
         var exercise = exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5);
         var session = new SessionStateHarness();
         session.startExerciseSession(exercise, PROFILE);
-        session.tickElapsed(1);
+        session.tick();
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
 
         assertTrue(session.perform(Action.NEW_SESSION));
@@ -287,7 +287,7 @@ class SessionStateTest {
     void resetsEndedSessionToIdle() {
         var session = new SessionStateHarness();
         session.startExerciseSession(exercise("Timed squat", ExerciseGoal.Type.DURATION, 60, 5), PROFILE);
-        session.tickElapsed(7);
+        session.advanceSeconds(7);
         session.perform(Action.END);
 
         assertTrue(session.perform(Action.NEW_SESSION));
@@ -327,30 +327,33 @@ class SessionStateTest {
 
         assertEquals(0, progress(session).index());
         assertEquals(5, progress(session).remainingSeconds().orElseThrow());
-        session.tickElapsed(4);
+        session.advanceSeconds(4);
         assertInstanceOf(RunningState.class, state(session));
         assertEquals(4, progress(session).elapsedSeconds());
         assertEquals(1, progress(session).remainingSeconds().orElseThrow());
         assertSame(exercise, progress(session).exercise());
 
-        var finalSample = session.tickElapsed(1);
+        var finalSample = session.tick();
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertNull(progress(session).exercise());
         assertEquals(-1, progress(session).index());
         assertTrue(progress(session).remainingSeconds().isEmpty());
         assertEquals(5, progress(session).elapsedSeconds());
         assertEquals(5, finalSample.getElapsedSeconds());
-        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
+        assertThrows(IllegalStateException.class, () -> session.tick());
         assertSame(finalSample, session.telemetrySampleProperty().get());
     }
 
     @Test
-    void limitsAnOversizedTickToTheRemainingDuration() {
+    void advancesTelemetryOneSecondAtATimeUntilTheTimedGoal() {
         var session = startSeededExercise(exercise("Squat", ExerciseGoal.Type.DURATION, 5, 4));
         var simulator = new PatientTelemetrySimulator(PROFILE, SEED);
 
-        assertSampleEquals(simulator.step(2, 4, false), session.tickElapsed(2));
-        assertSampleEquals(simulator.step(3, 4, false), session.tickElapsed(10));
+        for (int second = 1; second <= 5; second++) {
+            var sample = session.tick();
+            assertSampleEquals(simulator.step(1, 4, false), sample);
+            assertEquals(second, sample.getElapsedSeconds());
+        }
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertEquals(5, progress(session).elapsedSeconds());
     }
@@ -368,19 +371,23 @@ class SessionStateTest {
         session.telemetrySampleProperty().addListener((observable, old, sample) ->
                 observedExerciseIndices.add(progress(session).index()));
 
-        assertSampleEquals(simulator.step(5, 4, false), session.tickElapsed(7));
+        for (int tick = 0; tick < 5; tick++) {
+            assertSampleEquals(simulator.step(1, 4, false), session.tick());
+        }
         assertInstanceOf(RunningState.class, state(session));
         assertSame(second, progress(session).exercise());
         assertEquals(0, progress(session).elapsedSeconds());
 
-        assertSampleEquals(simulator.step(2, 6, false), session.tickElapsed(2));
+        for (int tick = 0; tick < 2; tick++) {
+            assertSampleEquals(simulator.step(1, 6, false), session.tick());
+        }
         assertInstanceOf(RunningState.class, state(session));
         assertEquals(2, progress(session).elapsedSeconds());
-        assertSampleEquals(simulator.step(1, 6, false), session.tickElapsed(1));
+        assertSampleEquals(simulator.step(1, 6, false), session.tick());
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertNull(progress(session).exercise());
         assertEquals(8, session.telemetrySampleProperty().get().getElapsedSeconds());
-        assertEquals(List.of(1, 1, -1), observedExerciseIndices);
+        assertEquals(List.of(0, 0, 0, 0, 1, 1, 1, -1), observedExerciseIndices);
     }
 
     @Test
@@ -392,13 +399,13 @@ class SessionStateTest {
         var session = new SessionStateHarness();
         session.startProtocolSession(protocol);
 
-        session.tickElapsed(2);
+        session.advanceSeconds(2);
         assertInstanceOf(RunningState.class, state(session));
         assertSame(exercise, progress(session).exercise());
         assertEquals(1, progress(session).index());
         assertEquals(0, progress(session).elapsedSeconds());
 
-        session.tickElapsed(2);
+        session.advanceSeconds(2);
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertEquals(4, session.telemetrySampleProperty().get().getElapsedSeconds());
     }
@@ -413,8 +420,8 @@ class SessionStateTest {
         var session = new SessionStateHarness();
         session.startProtocolSession(protocol);
 
-        session.tickElapsed(2);
-        session.tickElapsed(10);
+        session.advanceSeconds(2);
+        session.advanceSeconds(10);
 
         assertInstanceOf(RunningState.class, state(session));
         assertSame(counted, progress(session).exercise());
@@ -430,7 +437,7 @@ class SessionStateTest {
         session.startExerciseSession(exercise, PROFILE);
         assertTrue(progress(session).repetitionGoal());
 
-        var sample = session.tickElapsed(10);
+        var sample = session.advanceSeconds(10);
         assertInstanceOf(RunningState.class, state(session));
         assertSame(exercise, progress(session).exercise());
 
@@ -463,7 +470,7 @@ class SessionStateTest {
         assertFalse(progress(session).repetitionGoal());
         assertFalse(session.perform(Action.DONE));
 
-        session.tickElapsed(3);
+        session.advanceSeconds(3);
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
     }
 
@@ -472,7 +479,7 @@ class SessionStateTest {
         var session = new SessionStateHarness();
         assertFalse(progress(session).repetitionGoal());
         session.startExerciseSession(exercise("Squat", ExerciseGoal.Type.DURATION, 5, 4), PROFILE);
-        session.tickElapsed(1);
+        session.tick();
 
         assertEquals(4, progress(session).remainingSeconds().orElseThrow());
         assertFalse(progress(session).repetitionGoal());

@@ -60,7 +60,7 @@ abstract sealed class SessionState permits IdleState, RunningState, PausedState,
     abstract SessionState handleAction(Action action);
 
     // Rejects elapsed-time updates in states that do not advance telemetry.
-    TelemetrySample tickElapsed(int deltaSeconds, Consumer<SessionState> transition) {
+    TelemetrySample tick(Consumer<SessionState> transition) {
         throw new IllegalStateException("Start the session before advancing telemetry");
     }
 }
