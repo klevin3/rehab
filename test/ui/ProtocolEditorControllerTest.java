@@ -2,6 +2,8 @@ package ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,6 +57,29 @@ class ProtocolEditorControllerTest {
         assertTrue(result.isSuccess());
         assertEquals(ClinicalProfileType.PULMONARY_COPD, result.protocol().getTargetProfile());
         assertEquals(ClinicalProfileType.PULMONARY_COPD, protocols.getProtocols().get(0).getTargetProfile());
+    }
+
+    @Test
+    void canSaveAProfileChangeWithoutRenamingTheProtocol() {
+        Protocols protocols = new Protocols();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols);
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+
+        assertNull(controller.tryUpdateProtocol(protocol, protocol.name(), ClinicalProfileType.CARDIAC_REHAB));
+        assertEquals("Warm-up", protocol.name());
+        assertSame(ClinicalProfileType.CARDIAC_REHAB, protocol.getTargetProfile());
+    }
+
+    @Test
+    void duplicateNameLeavesTheTargetProfileUnchanged() {
+        Protocols protocols = new Protocols();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols);
+        TherapyProtocol protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        protocols.createProtocol("Recovery");
+
+        assertNotNull(controller.tryUpdateProtocol(protocol, "Recovery", ClinicalProfileType.CARDIAC_REHAB));
+        assertEquals("Warm-up", protocol.name());
+        assertSame(ClinicalProfileType.ATHLETIC, protocol.getTargetProfile());
     }
 
     @Test
