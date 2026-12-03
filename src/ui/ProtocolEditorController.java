@@ -98,14 +98,17 @@ public class ProtocolEditorController {
         }
     }
 
-    /** Returns an error message if the name could not be saved, or null on success. */
-    String tryRenameProtocol(TherapyProtocol protocol, String name) {
+    /** Saves the name and any selected profile, or returns a validation error. */
+    String tryUpdateProtocol(TherapyProtocol protocol, String name, ClinicalProfileType targetProfile) {
         try {
             protocols.renameProtocol(protocol, name);
-            return null;
         } catch (IllegalArgumentException | NullPointerException exception) {
             return exception.getMessage();
         }
+        if (targetProfile != null) {
+            protocol.setTargetProfile(targetProfile);
+        }
+        return null;
     }
 
     /** Outcome of adding an exercise to a protocol, with an error message when it fails. */

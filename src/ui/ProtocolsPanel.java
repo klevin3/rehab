@@ -5,7 +5,6 @@ import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import java.util.List;
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
@@ -49,10 +48,10 @@ public class ProtocolsPanel extends BorderPane {
         TableColumn<TherapyProtocol, String> name = new TableColumn<>("Name");
         name.setCellValueFactory(cell -> cell.getValue().nameProperty());
         TableColumn<TherapyProtocol, String> profile = new TableColumn<>("Target profile");
-        profile.setCellValueFactory(cell -> {
+        profile.setCellValueFactory(cell -> Bindings.createStringBinding(() -> {
             var value = cell.getValue().getTargetProfile();
-            return new ReadOnlyStringWrapper(value == null ? "" : value.toString());
-        });
+            return value == null ? "" : value.toString();
+        }, cell.getValue().targetProfileProperty()));
         name.setSortable(false);
         profile.setSortable(false);
         table.getColumns().setAll(List.of(name, profile));
@@ -200,23 +199,34 @@ public class ProtocolsPanel extends BorderPane {
         TextField name = new TextField(protocol.name());
         Label nameLabel = new Label("Name");
         nameLabel.setLabelFor(name);
-        Button saveName = new Button("Save Name");
-        saveName.disableProperty().bind(name.textProperty().isEqualTo(protocol.nameProperty()));
-        saveName.setOnAction(event -> {
-            String error = controller.tryRenameProtocol(protocol, name.getText());
+        ComboBox<ClinicalProfileType> profile =
+                new ComboBox<>(FXCollections.observableArrayList(ClinicalProfileType.values()));
+        profile.setValue(protocol.getTargetProfile());
+        profile.setPromptText("Select a target profile");
+        profile.setMaxWidth(Double.MAX_VALUE);
+        Label profileLabel = new Label("Target profile");
+        profileLabel.setLabelFor(profile);
+        Button save = new Button("Save");
+        save.disableProperty().bind(name.textProperty().isEqualTo(protocol.nameProperty())
+                .and(profile.valueProperty().isEqualTo(protocol.targetProfileProperty())));
+        save.setOnAction(event -> {
+            String error = controller.tryUpdateProtocol(protocol, name.getText(), profile.getValue());
             if (error != null) {
                 status.setText(error);
                 return;
             }
             name.setText(protocol.name());
-            status.setText("Name saved");
+            status.setText("Protocol saved");
         });
-        name.setOnAction(event -> saveName.fire());
-        HBox nameRow = new HBox(8, nameLabel, name, saveName);
-        nameRow.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(name, Priority.ALWAYS);
+        name.setOnAction(event -> save.fire());
+        GridPane fields = new GridPane();
+        fields.setHgap(12);
+        fields.setVgap(8);
+        fields.addRow(0, nameLabel, name);
+        fields.addRow(1, profileLabel, profile, save);
+        GridPane.setHgrow(name, Priority.ALWAYS);
 
-        dialog.getDialogPane().setContent(new VBox(8, nameRow, lists, status));
+        dialog.getDialogPane().setContent(new VBox(8, fields, lists, status));
         dialog.getDialogPane().getButtonTypes().add(new ButtonType("Close", ButtonType.CLOSE.getButtonData()));
         dialog.showAndWait();
     }
