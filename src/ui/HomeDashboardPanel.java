@@ -1,5 +1,7 @@
 package ui;
 
+import Exercise.AnatomicalDistrict;
+import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import javafx.application.Application;
@@ -40,6 +42,26 @@ public class HomeDashboardPanel extends Application {
     private final ProtocolEditorController protocolController =
             new ProtocolEditorController(protocols, catalog,
                     () -> sessionMonitor == null ? null : sessionMonitor.getCurrentProtocol());
+
+    @Override
+    public void init() {
+        if (getParameters().getRaw().contains("--demo")) {
+            populateDemoCatalog();
+        }
+    }
+
+    private void populateDemoCatalog() {
+        catalog.createExercise("Seated March", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 15), 2, 160);
+        catalog.createExercise("Sit-to-Stand", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5), 3, 160);
+        catalog.createExercise("Wall Push-Up", AnatomicalDistrict.UPPER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8), 3, 160);
+        catalog.createExercise("Standing Balance", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 2, 160);
+        catalog.createExercise("Seated Torso Rotation", AnatomicalDistrict.CORE,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 6), 2, 160);
+    }
 
     @Override
     public void start(Stage stage) {
