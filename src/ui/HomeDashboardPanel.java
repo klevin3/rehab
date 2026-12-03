@@ -30,6 +30,7 @@ import javafx.scene.shape.Path;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.stage.Stage;
+import medsim.ClinicalProfileType;
 import ui.session.SessionMonitorPane;
 
 public class HomeDashboardPanel extends Application {
@@ -46,11 +47,11 @@ public class HomeDashboardPanel extends Application {
     @Override
     public void init() {
         if (getParameters().getRaw().contains("--demo")) {
-            populateDemoCatalog();
+            populateDemoData();
         }
     }
 
-    private void populateDemoCatalog() {
+    private void populateDemoData() {
         catalog.createExercise("Seated March", AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.DURATION, 15), 2, 160);
         catalog.createExercise("Sit-to-Stand", AnatomicalDistrict.LOWER_LIMB,
@@ -61,6 +62,9 @@ public class HomeDashboardPanel extends Application {
                 new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 2, 160);
         catalog.createExercise("Seated Torso Rotation", AnatomicalDistrict.CORE,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 6), 2, 160);
+
+        var protocol = protocols.createProtocol("Demo Protocol", ClinicalProfileType.PULMONARY_COPD);
+        catalog.getExercises().forEach(protocol::addExercise);
     }
 
     @Override
