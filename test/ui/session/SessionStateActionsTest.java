@@ -92,15 +92,15 @@ class SessionStateActionsTest {
         session.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
         var initialSample = session.telemetrySampleProperty().get();
 
-        var sample = session.tickElapsed(1);
+        var sample = session.tick();
         assertEquals(1, sample.getElapsedSeconds());
         assertSame(sample, session.telemetrySampleProperty().get());
-        var nextSample = session.tickElapsed(1);
+        var nextSample = session.tick();
         assertEquals(List.of(initialSample, sample, nextSample), observedSamples);
         assertTrue(session.perform(Action.END));
         assertTrue(session.perform(Action.NEW_SESSION));
         assertNull(session.telemetrySampleProperty().get());
-        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
+        assertThrows(IllegalStateException.class, () -> session.tick());
         assertNull(session.telemetrySampleProperty().get());
     }
 
@@ -108,12 +108,12 @@ class SessionStateActionsTest {
     void pausesTheActiveSessionAndStopsFurtherTelemetry() {
         var session = new SessionStateHarness();
         session.startExerciseSession(exercise("Squat", 6), ClinicalProfileType.ATHLETIC);
-        session.tickElapsed(3);
+        session.advanceSeconds(3);
 
         assertTrue(session.perform(Action.PAUSE));
 
         assertInstanceOf(PausedState.class, session.sessionStateProperty().get());
-        assertThrows(IllegalStateException.class, () -> session.tickElapsed(1));
+        assertThrows(IllegalStateException.class, () -> session.tick());
         assertEquals(3, progress(session).elapsedSeconds());
     }
 
@@ -273,7 +273,7 @@ class SessionStateActionsTest {
         session.startProtocolSession(protocol);
 
         assertEquals(0, session.telemetrySampleProperty().get().getElapsedSeconds());
-        var sample = session.tickElapsed(3);
+        var sample = session.advanceSeconds(3);
         assertEquals(3, sample.getElapsedSeconds());
         assertSame(sample, session.telemetrySampleProperty().get());
     }

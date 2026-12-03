@@ -142,7 +142,7 @@ final class RunningState extends SessionState {
     @Override
     void enter(Consumer<SessionState> transition) {
         if (fxTimer == null) {
-            fxTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> tickElapsed(1, transition)));
+            fxTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> tick(transition)));
             fxTimer.setCycleCount(Timeline.INDEFINITE);
         }
         fxTimer.play();
@@ -181,12 +181,10 @@ final class RunningState extends SessionState {
 
     // Advances telemetry and exercise time, moving on when a timed goal is reached.
     @Override
-    TelemetrySample tickElapsed(int deltaSeconds, Consumer<SessionState> transition) {
-        boolean timed = goal.type() == ExerciseGoal.Type.DURATION;
-        int exerciseSeconds = timed ? (int) Math.min(deltaSeconds, goal.target() - elapsedSeconds) : deltaSeconds;
-        TelemetrySample sample = telemetrySource.step(exerciseSeconds, exercise.getTargetIntensity(), false);
-        elapsedSeconds += exerciseSeconds;
-        if (timed && elapsedSeconds == goal.target()) {
+    TelemetrySample tick(Consumer<SessionState> transition) {
+        TelemetrySample sample = telemetrySource.step(1, exercise.getTargetIntensity(), false);
+        elapsedSeconds++;
+        if (goal.type() == ExerciseGoal.Type.DURATION && elapsedSeconds == goal.target()) {
             SessionState next = advanceExercise();
             if (next != this) {
                 transition.accept(next);
