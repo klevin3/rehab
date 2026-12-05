@@ -1,5 +1,6 @@
 package ui.session;
 
+import Exercise.RehabilitationExercise;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -33,6 +34,16 @@ abstract sealed class SessionState permits IdleState, RunningState, PausedState,
 
     // Indicates whether to display the active exercise and keep its preview visible.
     boolean isActive() {
+        return false;
+    }
+
+    // Indicates whether this state allows extending the future part of a protocol run.
+    boolean canAddUpcomingExercise() {
+        return false;
+    }
+
+    // Adds to the run only when the current state permits it.
+    boolean addUpcomingExercise(RehabilitationExercise exercise) {
         return false;
     }
 

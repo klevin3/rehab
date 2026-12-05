@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -243,7 +244,7 @@ class SessionStateActionsTest {
         assertTrue(session.perform(Action.START));
         var run = assertInstanceOf(RunningState.class, session.sessionStateProperty().get());
         assertSame(protocol, run.protocol());
-        assertSame(protocol.getExercises(), run.exercises());
+        assertNotSame(protocol.getExercises(), run.exercises());
         assertSame(selectedExercise, run.exerciseProgressProperty().get().exercise());
     }
 
@@ -260,7 +261,7 @@ class SessionStateActionsTest {
         assertSame(protocol, running.protocol());
         assertEquals(ClinicalProfileType.CARDIAC_REHAB, running.profile());
         assertEquals(List.of(first, second), running.exercises());
-        assertSame(protocol.getExercises(), running.exercises());
+        assertNotSame(protocol.getExercises(), running.exercises());
         assertSame(first, progress(session).exercise());
     }
 
