@@ -17,6 +17,7 @@ import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -28,6 +29,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import ui.ExerciseCatalogController;
 import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
@@ -39,11 +41,15 @@ final class ExerciseProgressPane extends TitledPane {
     private final Label remainingTime = new Label();
     private final Button doneButton = new Button("Done");
     private final Button skipButton = new Button("Skip");
+    private final ComboBox<RehabilitationExercise> upcomingExerciseChoices = new ComboBox<>();
+    private final Button addUpcomingExercise = new Button("Add exercise");
+    private final Label upcomingExerciseMessage = new Label();
     private final TableView<RehabilitationExercise> exerciseTable = createExerciseTable();
 
-    // Binds the exercise list and connects the active-row controls to the monitor.
+    // Binds the exercise list and owns its progress and upcoming-exercise controls.
     ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
-                         ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip) {
+                         ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip,
+                         ObjectProperty<SessionState> sessionState) {
         countdownHeader.setAlignment(Pos.CENTER);
         countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
                 + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
@@ -78,8 +84,25 @@ final class ExerciseProgressPane extends TitledPane {
         HBox exerciseList = new HBox(3, exerciseTable, countdownLane);
         HBox.setHgrow(exerciseTable, Priority.ALWAYS);
 
+        upcomingExerciseChoices.setPrefWidth(220);
+        upcomingExerciseChoices.setAccessibleText("Upcoming exercise");
+        upcomingExerciseChoices.setPromptText("Select an exercise to add");
+        upcomingExerciseChoices.setPlaceholder(new Label("No exercises in the catalog"));
+        addUpcomingExercise.getStyleClass().add("session-button");
+        addUpcomingExercise.disableProperty().bind(upcomingExerciseChoices.valueProperty().isNull());
+        addUpcomingExercise.setOnAction(event -> addSelectedUpcomingExercise(sessionState));
+        HBox addUpcomingControls = new HBox(
+                8, new Label("Add upcoming exercise"), upcomingExerciseChoices, addUpcomingExercise);
+        addUpcomingControls.setAlignment(Pos.CENTER_LEFT);
+        addUpcomingControls.visibleProperty().bind(Bindings.createBooleanBinding(
+                () -> sessionState.get().canAddUpcomingExercise(), sessionState));
+        addUpcomingControls.managedProperty().bind(addUpcomingControls.visibleProperty());
+        upcomingExerciseMessage.setWrapText(true);
+        upcomingExerciseMessage.visibleProperty().bind(upcomingExerciseMessage.textProperty().isNotEmpty());
+        upcomingExerciseMessage.managedProperty().bind(upcomingExerciseMessage.visibleProperty());
+
         setText("Exercises to run");
-        setContent(exerciseList);
+        setContent(new VBox(8, addUpcomingControls, upcomingExerciseMessage, exerciseList));
         setCollapsible(false);
         exerciseTable.itemsProperty().bind(exercises);
         visibleProperty().bind(Bindings.isNotNull(exercises));
@@ -94,6 +117,28 @@ final class ExerciseProgressPane extends TitledPane {
     // Redraws the cells after catalog edits update exercise details.
     void refreshExercises() {
         exerciseTable.refresh();
+    }
+
+    // Refreshes exercises that can be selected for insertion from the catalog.
+    void refreshCatalogExercises(List<RehabilitationExercise> exercises) {
+        RehabilitationExercise selected = upcomingExerciseChoices.getValue();
+        upcomingExerciseChoices.getItems().setAll(exercises);
+        upcomingExerciseChoices.setValue(selected != null && exercises.contains(selected) ? selected : null);
+    }
+
+    // Adds the selected exercise only when the current session state allows it.
+    private void addSelectedUpcomingExercise(ObjectProperty<SessionState> sessionState) {
+        RehabilitationExercise exercise = upcomingExerciseChoices.getValue();
+        if (exercise == null) {
+            upcomingExerciseMessage.setText("Select an exercise to add to the session.");
+            return;
+        }
+        if (!sessionState.get().addUpcomingExercise(exercise)) {
+            upcomingExerciseMessage.setText(
+                    "An exercise can only be added to a running or normally paused protocol session.");
+            return;
+        }
+        upcomingExerciseMessage.setText("Added " + exercise.name() + " to the upcoming session plan.");
     }
 
     // Updates the visibility and enabled state of Done and Skip.

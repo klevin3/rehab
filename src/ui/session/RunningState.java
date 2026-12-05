@@ -98,6 +98,8 @@ final class RunningState extends SessionState {
         if (!canAddUpcomingExercise()) {
             return false;
         }
+        // Persist the in-session change so the protocol editor shows it after the run ends.
+        protocol.addExercise(upcomingExercise);
         exercises.add(upcomingExercise);
         return true;
     }

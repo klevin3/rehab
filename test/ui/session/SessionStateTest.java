@@ -200,7 +200,7 @@ class SessionStateTest {
         assertTrue(run.addUpcomingExercise(added));
 
         assertEquals(List.of(completed, active, alreadyUpcoming, added), run.exercises());
-        assertEquals(List.of(completed, active, alreadyUpcoming), protocol.getExercises());
+        assertEquals(List.of(completed, active, alreadyUpcoming, added), protocol.getExercises());
         assertSame(activeProgress, progress(session));
         assertSame(active, progress(session).exercise());
         assertEquals(1, progress(session).index());
@@ -210,6 +210,8 @@ class SessionStateTest {
         assertSame(alreadyUpcoming, progress(session).exercise());
         assertTrue(session.perform(Action.SKIP));
         assertSame(added, progress(session).exercise());
+        assertTrue(session.perform(Action.END));
+        assertEquals(List.of(completed, active, alreadyUpcoming, added), protocol.getExercises());
     }
 
     @Test
