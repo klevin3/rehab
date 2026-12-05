@@ -141,6 +141,22 @@
     -fx-background-color: #912018;
 }
 
+.button.safety-alert-end-button {
+    -fx-background-color: white;
+    -fx-background-radius: 6;
+    -fx-border-color: #B42318;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-text-fill: #912018;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 7 15;
+}
+
+.button.safety-alert-end-button:hover {
+    -fx-background-color: #FEE4E2;
+}
+
 /* tables */
 .table-view {
     -fx-background-color: white;

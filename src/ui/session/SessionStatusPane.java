@@ -24,6 +24,7 @@ final class SessionStatusPane extends BorderPane {
     private final Label safetyAlertTitle = new Label();
     private final Label safetyAlertMessage = new Label();
     private final Button confirmSafetyResume = new Button("Confirm safety resume");
+    private final Button endSafetySession = new Button("End session");
     private final Label protocolName = new Label();
     private final Label currentExercise = new Label();
     private final Label patientProfile = new Label();
@@ -56,13 +57,17 @@ final class SessionStatusPane extends BorderPane {
         messageRow.getChildren().setAll(safetyAlertIcon, alertText);
         Region actionSpacer = new Region();
         HBox.setHgrow(actionSpacer, Priority.ALWAYS);
-        HBox alertActions = new HBox(actionSpacer, confirmSafetyResume);
+        HBox alertActions = new HBox(8, actionSpacer, endSafetySession, confirmSafetyResume);
         alertActions.setAlignment(Pos.CENTER_RIGHT);
         safetyAlert.getChildren().setAll(messageRow, alertActions);
         confirmSafetyResume.getStyleClass().add("safety-alert-confirm-button");
         confirmSafetyResume.setAccessibleText("Clinician confirms resuming the safety-paused session");
         confirmSafetyResume.managedProperty().bind(confirmSafetyResume.visibleProperty());
         confirmSafetyResume.setOnAction(event -> onAction.accept(Action.CONFIRM_SAFETY_RESUME));
+        endSafetySession.getStyleClass().add("safety-alert-end-button");
+        endSafetySession.setAccessibleText("End the safety-paused session");
+        endSafetySession.managedProperty().bind(endSafetySession.visibleProperty());
+        endSafetySession.setOnAction(event -> onAction.accept(Action.END));
         safetyAlert.setVisible(false);
         safetyAlert.setManaged(false);
 
@@ -106,10 +111,14 @@ final class SessionStatusPane extends BorderPane {
         patientProfile.setText(run == null ? "None" : run.profile().toString());
 
         var visible = state.visibleActions();
+        boolean safetyPaused = state instanceof SafetyPausedState;
         confirmSafetyResume.setVisible(visible.contains(Action.CONFIRM_SAFETY_RESUME));
         confirmSafetyResume.setDisable(!state.isActionEnabled(Action.CONFIRM_SAFETY_RESUME));
+        endSafetySession.setVisible(safetyPaused && visible.contains(Action.END));
+        endSafetySession.setDisable(!state.isActionEnabled(Action.END));
         buttons.forEach((action, button) -> {
-            button.setVisible(visible.contains(action));
+            boolean moveEndIntoAlert = safetyPaused && action == Action.END;
+            button.setVisible(visible.contains(action) && !moveEndIntoAlert);
             button.setDisable(!state.isActionEnabled(action));
         });
         actions.setVisible(buttons.keySet().stream().anyMatch(action -> visible.contains(action)));
