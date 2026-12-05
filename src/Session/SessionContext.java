@@ -3,6 +3,8 @@ package Session;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -13,6 +15,7 @@ public class SessionContext {
     private final ClinicalProfileType profileType;
     private final TherapyProtocol preparedProtocol;
     private final List<RehabilitationExercise> preparedExercises;
+    private final List<RehabilitationExercise> preparedExercisesView;
     private final RehabilitationExercise preparedExercise;
     private final TelemetrySource telemetrySource;
     private TelemetrySample latestSample;
@@ -48,7 +51,8 @@ public class SessionContext {
     ) {
         this.profileType = Objects.requireNonNull(profileType, "profileType");
         this.preparedProtocol = preparedProtocol;
-        this.preparedExercises = List.copyOf(preparedExercises);
+        this.preparedExercises = new ArrayList<>(preparedExercises);
+        this.preparedExercisesView = Collections.unmodifiableList(this.preparedExercises);
         this.preparedExercise = this.preparedExercises.isEmpty() ? null : this.preparedExercises.get(0);
         this.telemetrySource = new PatientTelemetryAdapter(this.profileType, seed);
         this.latestSample = telemetrySource.getCurrentSample();
@@ -107,7 +111,7 @@ public class SessionContext {
     }
 
     public List<RehabilitationExercise> getPreparedExercises() {
-        return preparedExercises;
+        return preparedExercisesView;
     }
 
     public SessionState getState() {
@@ -124,6 +128,27 @@ public class SessionContext {
 
     public boolean isEnded() {
         return state instanceof EndedState;
+    }
+
+    /**
+     * Whether an exercise may be appended to the future part of this protocol session.
+     * The active exercise and exercises preceding it are never candidates for modification.
+     */
+    public boolean canAddUpcomingExercise() {
+        return preparedProtocol != null
+                && activeExercise != null
+                && (isRunning() || isPaused());
+    }
+
+    /** Appends an exercise after all exercises already planned for this protocol session. */
+    public boolean addUpcomingExercise(RehabilitationExercise exercise) {
+        Objects.requireNonNull(exercise, "exercise");
+        if (!canAddUpcomingExercise()) {
+            return false;
+        }
+
+        preparedExercises.add(exercise);
+        return true;
     }
 
     /** Pauses the active exercise without changing its current progress. */

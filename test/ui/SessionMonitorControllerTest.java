@@ -225,6 +225,36 @@ class SessionMonitorControllerTest {
     }
 
     @Test
+    void allowsControllerToAddUpcomingExercisesOnlyToAnActiveProtocolSession() {
+        var controller = new SessionMonitorController();
+        var active = exercise("Squat", 6);
+        var alreadyUpcoming = exercise("Step-up", 4);
+        var addedWhileRunning = exercise("Lunge", 5);
+        var addedWhilePaused = exercise("Stretch", 2);
+        var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.ATHLETIC);
+        protocol.addExercise(active);
+        protocol.addExercise(alreadyUpcoming);
+        controller.selectProtocol(protocol);
+        controller.prepareProtocolSession(42L);
+
+        assertFalse(controller.canAddUpcomingExercise());
+        assertFalse(controller.addUpcomingExercise(addedWhileRunning));
+
+        controller.startSession();
+        assertTrue(controller.canAddUpcomingExercise());
+        assertTrue(controller.addUpcomingExercise(addedWhileRunning));
+        assertTrue(controller.pauseSession());
+        assertTrue(controller.canAddUpcomingExercise());
+        assertTrue(controller.addUpcomingExercise(addedWhilePaused));
+        assertEquals(java.util.List.of(active, alreadyUpcoming, addedWhileRunning, addedWhilePaused),
+                controller.getActiveSession().getPreparedExercises());
+
+        assertTrue(controller.endSession());
+        assertFalse(controller.canAddUpcomingExercise());
+        assertFalse(controller.addUpcomingExercise(exercise("Rejected", 1)));
+    }
+
+    @Test
     void protocolTelemetryUsesItsProfileAndActiveExerciseIntensity() {
         var controller = new SessionMonitorController();
         var first = exercise("Squat", 6);

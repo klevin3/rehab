@@ -85,6 +85,17 @@ public class SessionMonitorPanel extends ScrollPane {
         // tell the user what the box is for, also when it is empty
         exerciseChoices.setPromptText("Select an exercise");
         exerciseChoices.setPlaceholder(new Label("No exercises in the catalog"));
+        ComboBox<RehabilitationExercise> upcomingExerciseChoices = new ComboBox<>();
+        upcomingExerciseChoices.setPrefWidth(220);
+        upcomingExerciseChoices.setAccessibleText("Upcoming exercise");
+        upcomingExerciseChoices.setPromptText("Select an exercise to add");
+        upcomingExerciseChoices.setPlaceholder(new Label("No exercises in the catalog"));
+        Button addUpcomingExercise = new Button("Add exercise");
+        HBox addUpcomingControls = new HBox(
+                8, new Label("Add upcoming exercise"), upcomingExerciseChoices, addUpcomingExercise);
+        addUpcomingControls.setAlignment(Pos.CENTER_LEFT);
+        addUpcomingControls.setVisible(false);
+        addUpcomingControls.setManaged(false);
         protocolChoices.setPrefWidth(150);
         protocolChoices.setAccessibleText("Therapy protocol");
         protocolChoices.setPromptText("Select a protocol");
@@ -216,6 +227,7 @@ public class SessionMonitorPanel extends ScrollPane {
             boolean running = sessionController.isSessionRunning();
             boolean paused = sessionController.isSessionPaused();
             boolean active = running || paused;
+            boolean canAddUpcoming = sessionController.canAddUpcomingExercise();
             modeSelection.setDisable(active);
             SessionContext session = sessionController.getActiveSession();
             boolean terminal = session != null
@@ -226,6 +238,9 @@ public class SessionMonitorPanel extends ScrollPane {
             resumeSession.setVisible(paused);
             endSession.setVisible(active);
             newSession.setVisible(terminal);
+            addUpcomingControls.setVisible(canAddUpcoming);
+            addUpcomingControls.setManaged(canAddUpcoming);
+            addUpcomingExercise.setDisable(!canAddUpcoming || upcomingExerciseChoices.getValue() == null);
             previewPane.setVisible(hasChoice || active);
             if (active) {
                 sessionMessage.setText("");
@@ -251,6 +266,7 @@ public class SessionMonitorPanel extends ScrollPane {
 
         Runnable refreshExercises = () -> {
             refreshChoices(exerciseChoices, catalog.getExercises());
+            refreshChoices(upcomingExerciseChoices, catalog.getExercises());
             updateControls.run();
         };
         catalog.addChangeListener(refreshExercises);
@@ -263,6 +279,7 @@ public class SessionMonitorPanel extends ScrollPane {
             updateControls.run();
         });
         exerciseChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
+        upcomingExerciseChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
         protocolChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
         profileChoices.valueProperty().addListener((observable, old, current) -> updateControls.run());
 
@@ -362,6 +379,22 @@ public class SessionMonitorPanel extends ScrollPane {
                 sessionMessage.setText(exception.getMessage());
             }
         });
+        addUpcomingExercise.setOnAction(event -> {
+            RehabilitationExercise selected = upcomingExerciseChoices.getValue();
+            if (selected == null) {
+                sessionMessage.setText("Select an exercise to add to the session.");
+                return;
+            }
+            if (!sessionController.addUpcomingExercise(selected)) {
+                sessionMessage.setText("An exercise can only be added to a running or normally paused protocol session.");
+                updateControls.run();
+                return;
+            }
+            SessionContext session = sessionController.getActiveSession();
+            updatePreview(preview, session.getPreparedExercises());
+            updateActiveRow.accept(session);
+            sessionMessage.setText("Added " + selected.name() + " to the upcoming session plan.");
+        });
         startSession.setOnAction(event -> {
             try {
                 long seed = System.nanoTime();
@@ -391,7 +424,8 @@ public class SessionMonitorPanel extends ScrollPane {
         });
 
         TitledPane monitor = new TitledPane("Session Monitor",
-                new VBox(12, sessionStatus, modePane, telemetry, sessionMessage, previewPane));
+                new VBox(12, sessionStatus, modePane, telemetry, sessionMessage,
+                        addUpcomingControls, previewPane));
         monitor.setCollapsible(false);
         setContent(monitor);
         setFitToWidth(true);

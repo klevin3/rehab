@@ -11,6 +11,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import java.util.List;
 import medsim.ClinicalProfileType;
 import medsim.PatientTelemetrySimulator;
 import medsim.TelemetrySample;
@@ -181,6 +182,124 @@ class SessionContextTest {
         assertEquals(1, session.getActiveExerciseIndex());
         assertEquals(0, session.getActiveExerciseElapsedSeconds());
         assertEquals(10, session.getActiveExerciseRemainingRepetitions().orElseThrow());
+    }
+
+    @Test
+    void allowsAddingUpcomingExercisesOnlyDuringAnActiveProtocolSession() {
+        var first = exercise("Completed squat", ExerciseGoal.Type.DURATION, 60, 5);
+        var active = exercise("Active step-up", ExerciseGoal.Type.DURATION, 60, 6);
+        var protocol = new TherapyProtocol("Lower limb", PROFILE);
+        protocol.addExercise(first);
+        protocol.addExercise(active);
+
+        var idle = new SessionContext(protocol, SEED);
+        assertFalse(idle.canAddUpcomingExercise());
+
+        idle.start();
+        idle.tick(60);
+        idle.tick(7);
+        var planBeforeCheck = idle.getPreparedExercises();
+
+        assertTrue(idle.canAddUpcomingExercise());
+        assertSame(active, idle.getActiveExercise());
+        assertEquals(1, idle.getActiveExerciseIndex());
+        assertEquals(7, idle.getActiveExerciseElapsedSeconds());
+        assertSame(first, idle.getPreparedExercises().get(0));
+        assertSame(planBeforeCheck, idle.getPreparedExercises());
+
+        assertTrue(idle.pause());
+        assertTrue(idle.canAddUpcomingExercise());
+        assertSame(active, idle.getActiveExercise());
+        assertEquals(7, idle.getActiveExerciseElapsedSeconds());
+
+        assertTrue(idle.resume());
+        idle.tick(60);
+        assertFalse(idle.canAddUpcomingExercise());
+    }
+
+    @Test
+    void doesNotAllowAddingUpcomingExercisesToSingleExerciseSessions() {
+        var session = new SessionContext(
+                PROFILE, SEED, exercise("Squat", ExerciseGoal.Type.DURATION, 60, 5));
+        session.start();
+
+        assertFalse(session.canAddUpcomingExercise());
+        assertFalse(session.addUpcomingExercise(exercise("Step-up", ExerciseGoal.Type.DURATION, 60, 4)));
+    }
+
+    @Test
+    void appendsExerciseAfterExistingUpcomingItemsWithoutChangingCompletedOrActiveExercises() {
+        var completed = exercise("Completed squat", ExerciseGoal.Type.DURATION, 1, 5);
+        var active = exercise("Active step-up", ExerciseGoal.Type.DURATION, 60, 6);
+        var alreadyUpcoming = exercise("Planned lunge", ExerciseGoal.Type.REPETITIONS, 10, 4);
+        var added = exercise("Added stretch", ExerciseGoal.Type.DURATION, 30, 2);
+        var protocol = new TherapyProtocol("Lower limb", PROFILE);
+        protocol.addExercise(completed);
+        protocol.addExercise(active);
+        protocol.addExercise(alreadyUpcoming);
+        var session = new SessionContext(protocol, SEED);
+        session.start();
+        session.tick(1);
+        session.tick(8);
+
+        assertTrue(session.addUpcomingExercise(added));
+
+        assertEquals(List.of(completed, active, alreadyUpcoming, added), session.getPreparedExercises());
+        assertEquals(List.of(completed, active, alreadyUpcoming), protocol.getExercises());
+        assertSame(active, session.getActiveExercise());
+        assertEquals(1, session.getActiveExerciseIndex());
+        assertEquals(8, session.getActiveExerciseElapsedSeconds());
+        assertTrue(session.isRunning());
+
+        assertTrue(session.skipActiveExercise());
+        assertSame(alreadyUpcoming, session.getActiveExercise());
+        assertTrue(session.skipActiveExercise());
+        assertSame(added, session.getActiveExercise());
+    }
+
+    @Test
+    void appendsUpcomingExerciseWhileNormallyPausedWithoutResumingOrResettingProgress() {
+        var active = exercise("Active squat", ExerciseGoal.Type.DURATION, 60, 5);
+        var alreadyUpcoming = exercise("Planned step-up", ExerciseGoal.Type.REPETITIONS, 10, 4);
+        var added = exercise("Added lunge", ExerciseGoal.Type.DURATION, 30, 3);
+        var protocol = new TherapyProtocol("Lower limb", PROFILE);
+        protocol.addExercise(active);
+        protocol.addExercise(alreadyUpcoming);
+        var session = new SessionContext(protocol, SEED);
+        session.start();
+        session.tick(9);
+        assertTrue(session.pause());
+
+        assertTrue(session.addUpcomingExercise(added));
+
+        assertTrue(session.isPaused());
+        assertSame(active, session.getActiveExercise());
+        assertEquals(0, session.getActiveExerciseIndex());
+        assertEquals(9, session.getActiveExerciseElapsedSeconds());
+        assertEquals(List.of(active, alreadyUpcoming, added), session.getPreparedExercises());
+    }
+
+    @Test
+    void rejectsAddingUpcomingExercisesToIdleEndedAndCompletedProtocolSessions() {
+        var idleProtocol = new TherapyProtocol("Idle", PROFILE);
+        idleProtocol.addExercise(exercise("Idle exercise", ExerciseGoal.Type.DURATION, 60, 5));
+        var idle = new SessionContext(idleProtocol, SEED);
+        var added = exercise("Added stretch", ExerciseGoal.Type.DURATION, 30, 2);
+        assertFalse(idle.addUpcomingExercise(added));
+
+        var endedProtocol = new TherapyProtocol("Ended", PROFILE);
+        endedProtocol.addExercise(exercise("Ended exercise", ExerciseGoal.Type.DURATION, 60, 5));
+        var ended = new SessionContext(endedProtocol, SEED);
+        ended.start();
+        assertTrue(ended.end());
+        assertFalse(ended.addUpcomingExercise(added));
+
+        var completedProtocol = new TherapyProtocol("Completed", PROFILE);
+        completedProtocol.addExercise(exercise("Short exercise", ExerciseGoal.Type.DURATION, 1, 5));
+        var completed = new SessionContext(completedProtocol, SEED);
+        completed.start();
+        completed.tick(1);
+        assertFalse(completed.addUpcomingExercise(added));
     }
 
     @Test

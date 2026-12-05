@@ -148,6 +148,16 @@ public class SessionMonitorController {
         return true;
     }
 
+    /** Returns whether the active session accepts an upcoming exercise. */
+    public boolean canAddUpcomingExercise() {
+        return activeSession != null && activeSession.canAddUpcomingExercise();
+    }
+
+    /** Adds an exercise to the active session's future plan when its current state allows it. */
+    public boolean addUpcomingExercise(RehabilitationExercise exercise) {
+        return activeSession != null && activeSession.addUpcomingExercise(exercise);
+    }
+
     public boolean skipActiveExercise() {
         return activeSession != null && activeSession.skipActiveExercise();
     }
