@@ -81,6 +81,7 @@ public class ExerciseCatalogPanel extends BorderPane {
     public void openSessionAdditionMode(Function<RehabilitationExercise, String> addToSession) {
         sessionAdditionHandler = addToSession;
         sessionAdditionMode = true;
+        table.getSelectionModel().clearSelection();
         sessionAddColumn.setVisible(true);
         message.setText("Choose an exercise to add it to the active session and protocol.");
         table.refresh();
@@ -108,6 +109,7 @@ public class ExerciseCatalogPanel extends BorderPane {
                     message.setText("The selected catalog exercise is no longer available.");
                     return;
                 }
+                table.getSelectionModel().clearSelection();
                 message.setText(sessionAdditionHandler.apply(exercise));
             }
 

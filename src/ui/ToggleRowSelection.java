@@ -1,5 +1,7 @@
 package ui;
 
+import javafx.scene.Node;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.input.MouseButton;
@@ -17,6 +19,9 @@ final class ToggleRowSelection {
                 if (event.getButton() != MouseButton.PRIMARY || event.getClickCount() != 1 || row.isEmpty()) {
                     return;
                 }
+                if (isInsideButton(event.getTarget(), row)) {
+                    return;
+                }
                 if (table.getSelectionModel().getSelectedItem() == row.getItem()) {
                     table.getSelectionModel().clearSelection(row.getIndex());
                 } else {
@@ -27,5 +32,16 @@ final class ToggleRowSelection {
             });
             return row;
         });
+    }
+
+    private static boolean isInsideButton(Object target, TableRow<?> row) {
+        Object current = target;
+        while (current instanceof Node node && node != row) {
+            if (node instanceof ButtonBase) {
+                return true;
+            }
+            current = node.getParent();
+        }
+        return false;
     }
 }

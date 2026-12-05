@@ -90,7 +90,7 @@ public final class ExerciseProgressPane extends TitledPane {
         addUpcomingExercise.setTooltip(new Tooltip("Add an exercise from the catalog"));
         addUpcomingExercise.setOnAction(event -> openExerciseCatalog.run());
         HBox addUpcomingControls = new HBox(addUpcomingExercise);
-        addUpcomingControls.setAlignment(Pos.CENTER_RIGHT);
+        addUpcomingControls.setAlignment(Pos.CENTER_LEFT);
         addUpcomingControls.visibleProperty().bind(Bindings.createBooleanBinding(
                 () -> sessionState.get().canAddUpcomingExercise(), sessionState));
         addUpcomingControls.managedProperty().bind(addUpcomingControls.visibleProperty());
