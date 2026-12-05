@@ -17,7 +17,10 @@ import ui.session.SessionState.Action;
 
 final class SessionStatusPane extends BorderPane {
     private final Label status = new Label();
-    private final Label safetyAlert = new Label();
+    private final HBox safetyAlert = new HBox(12);
+    private final Label safetyAlertIcon = new Label("!");
+    private final Label safetyAlertTitle = new Label();
+    private final Label safetyAlertMessage = new Label();
     private final Label protocolName = new Label();
     private final Label currentExercise = new Label();
     private final Label patientProfile = new Label();
@@ -36,8 +39,16 @@ final class SessionStatusPane extends BorderPane {
         summary.addRow(3, new Label("Patient profile"), patientProfile);
         summary.addRow(4, new Label("Telemetry simulation"), telemetryStatus);
 
-        safetyAlert.getStyleClass().add("safety-alert");
-        safetyAlert.setWrapText(true);
+        safetyAlert.getStyleClass().add("safety-alert-card");
+        safetyAlert.setAlignment(Pos.CENTER_LEFT);
+        safetyAlert.setMaxWidth(Double.MAX_VALUE);
+        safetyAlertIcon.getStyleClass().add("safety-alert-icon");
+        safetyAlertIcon.setAccessibleText("Safety warning");
+        safetyAlertTitle.getStyleClass().add("safety-alert-title");
+        safetyAlertMessage.getStyleClass().add("safety-alert-message");
+        safetyAlertMessage.setWrapText(true);
+        safetyAlert.getChildren().setAll(safetyAlertIcon,
+                new VBox(4, safetyAlertTitle, safetyAlertMessage));
         safetyAlert.setVisible(false);
         safetyAlert.setManaged(false);
 
@@ -64,7 +75,8 @@ final class SessionStatusPane extends BorderPane {
         status.setText(state.statusText());
         telemetryStatus.setText(state.telemetryStatusText());
         SafetyAlertPresentation alert = SafetyAlertPresentation.forState(state);
-        safetyAlert.setText(alert.message());
+        safetyAlertTitle.setText(alert.title());
+        safetyAlertMessage.setText(alert.message());
         safetyAlert.setVisible(alert.visible());
         safetyAlert.setManaged(alert.visible());
 

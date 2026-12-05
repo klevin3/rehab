@@ -56,7 +56,8 @@ class SessionStateTest {
         assertEquals("Safety paused: heart rate exceeded the active exercise limit", paused.statusText());
         var alert = SafetyAlertPresentation.forState(paused);
         assertTrue(alert.visible());
-        assertEquals("SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit. "
+        assertEquals("Safety pause", alert.title());
+        assertEquals("Session paused because the heart rate exceeded the active exercise's safe limit. "
                         + "Clinician confirmation is required before resuming.",
                 alert.message());
         assertEquals(0, progress(session).elapsedSeconds());
@@ -93,7 +94,8 @@ class SessionStateTest {
         assertEquals("Safety paused: pain score exceeded the critical limit", paused.statusText());
         var alert = SafetyAlertPresentation.forState(paused);
         assertTrue(alert.visible());
-        assertEquals("SAFETY ALERT — Session paused because the pain score exceeded the critical limit (7/10). "
+        assertEquals("Safety pause", alert.title());
+        assertEquals("Session paused because the pain score exceeded the critical limit (7/10). "
                         + "Clinician confirmation is required before resuming.",
                 alert.message());
         assertEquals(0, progress(session).elapsedSeconds());
@@ -151,6 +153,7 @@ class SessionStateTest {
         normalPause.perform(Action.PAUSE);
         var normalAlert = SafetyAlertPresentation.forState(state(normalPause));
         assertFalse(normalAlert.visible());
+        assertEquals("", normalAlert.title());
         assertEquals("", normalAlert.message());
 
         var safetyPause = startWithPainScoreSample(8);
@@ -160,6 +163,7 @@ class SessionStateTest {
 
         var endedAlert = SafetyAlertPresentation.forState(state(safetyPause));
         assertFalse(endedAlert.visible());
+        assertEquals("", endedAlert.title());
         assertEquals("", endedAlert.message());
     }
 
