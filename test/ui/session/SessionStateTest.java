@@ -127,6 +127,7 @@ class SessionStateTest {
         normalPause.perform(Action.PAUSE);
         SessionState pausedNormally = state(normalPause);
         assertSame(pausedNormally, pausedNormally.confirmSafetyResume(Boolean.TRUE));
+        assertFalse(normalPause.perform(Action.CONFIRM_SAFETY_RESUME));
 
         var ended = startWithPainScoreSample(8);
         ended.tick();
@@ -134,12 +135,14 @@ class SessionStateTest {
         SessionState endedState = state(ended);
         assertInstanceOf(FinishedState.class, endedState);
         assertSame(endedState, endedState.confirmSafetyResume(Boolean.TRUE));
+        assertFalse(ended.perform(Action.CONFIRM_SAFETY_RESUME));
 
         var completed = startSeededExercise(exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5));
         completed.tick();
         SessionState completedState = state(completed);
         assertInstanceOf(FinishedState.class, completedState);
         assertSame(completedState, completedState.confirmSafetyResume(Boolean.TRUE));
+        assertFalse(completed.perform(Action.CONFIRM_SAFETY_RESUME));
     }
 
     @Test
