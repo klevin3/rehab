@@ -83,6 +83,7 @@ final class SafetyPausedState extends SessionState {
         if (!Boolean.TRUE.equals(clinicianConfirmed) || !run.hasActiveExercise()) {
             return this;
         }
+        run.acknowledgeSafetyBreach(reason);
         return run;
     }
 
