@@ -61,7 +61,7 @@ final class RunningState extends SessionState {
         this.idleState = idleState;
         this.profile = Objects.requireNonNull(profile, "profileType");
         this.protocol = protocol;
-        // A run owns its editable plan; changing it must not mutate the source protocol.
+        // The run owns its working list; future additions and removals are also persisted to the protocol.
         this.exercises = FXCollections.observableArrayList(exercises);
         this.telemetrySource = Objects.requireNonNull(telemetrySource, "telemetrySource");
         activateExercise(0);

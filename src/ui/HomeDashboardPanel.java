@@ -5,6 +5,8 @@ import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import javafx.application.Application;
+import javafx.beans.Observable;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
@@ -111,10 +113,19 @@ public class HomeDashboardPanel extends Application {
             }
         });
 
-        ToggleButton homeButton = pageButton("Home", pages, workspace, home);
-        pageButton("Session", pages, workspace, sessionMonitor);
-        pageButton("Exercise Catalog", pages, workspace, catalogPanel);
-        pageButton("Therapy Protocols", pages, workspace, protocolPanel);
+        ToggleButton homeButton = pageButton("Home", pages, workspace, home,
+                catalogPanel::closeSessionAdditionMode);
+        pageButton("Session", pages, workspace, sessionMonitor,
+                catalogPanel::closeSessionAdditionMode);
+        ToggleButton catalogButton = pageButton("Exercise Catalog", pages, workspace, catalogPanel,
+                catalogPanel::closeSessionAdditionMode);
+        pageButton("Therapy Protocols", pages, workspace, protocolPanel,
+                catalogPanel::closeSessionAdditionMode);
+        sessionMonitor.setOpenExerciseCatalogForAddition(() -> {
+            catalogPanel.openSessionAdditionMode(sessionMonitor::addUpcomingExerciseFromCatalog);
+            catalogButton.setSelected(true);
+            workspace.setCenter(catalogPanel);
+        });
 
         Label brand = new Label("Rehab", createStretchingIcon());
         brand.setGraphicTextGap(10);
@@ -184,9 +195,16 @@ public class HomeDashboardPanel extends Application {
     private static void fitTableColumns(Node page) {
         for (Node node : page.lookupAll(".table-view")) {
             TableView<?> table = (TableView<?>) node;
-            int columns = table.getColumns().size();
+            Observable[] widthDependencies = new Observable[table.getColumns().size() + 1];
+            widthDependencies[0] = table.widthProperty();
+            for (int index = 0; index < table.getColumns().size(); index++) {
+                widthDependencies[index + 1] = table.getColumns().get(index).visibleProperty();
+            }
             for (TableColumn<?, ?> column : table.getColumns()) {
-                column.prefWidthProperty().bind(table.widthProperty().subtract(4).divide(columns));
+                column.prefWidthProperty().bind(Bindings.createDoubleBinding(() -> {
+                    long visibleColumns = table.getColumns().stream().filter(TableColumn::isVisible).count();
+                    return visibleColumns == 0 ? 0 : (table.getWidth() - 4) / visibleColumns;
+                }, widthDependencies));
             }
         }
     }
@@ -203,10 +221,18 @@ public class HomeDashboardPanel extends Application {
     }
 
     private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page) {
+        return pageButton(title, group, workspace, page, () -> {});
+    }
+
+    private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page,
+                                   Runnable beforeNavigate) {
         ToggleButton button = new ToggleButton(title);
         button.getStyleClass().add("nav-button");
         button.setToggleGroup(group);
-        button.setOnAction(event -> workspace.setCenter(page));
+        button.setOnAction(event -> {
+            beforeNavigate.run();
+            workspace.setCenter(page);
+        });
         return button;
     }
 

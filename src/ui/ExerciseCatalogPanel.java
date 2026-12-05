@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import java.util.function.Function;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
@@ -16,6 +17,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
@@ -24,11 +26,15 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import ui.session.ExerciseProgressPane;
 
 public class ExerciseCatalogPanel extends BorderPane {
     private final ExerciseCatalogController controller;
     private final TableView<RehabilitationExercise> table = new TableView<>();
     private final Label message = new Label();
+    private final TableColumn<RehabilitationExercise, Void> sessionAddColumn = new TableColumn<>("Action");
+    private Function<RehabilitationExercise, String> sessionAdditionHandler;
+    private boolean sessionAdditionMode;
 
     public ExerciseCatalogPanel(ExerciseCatalog catalog, ExerciseCatalogController controller) {
         this.controller = controller;
@@ -48,6 +54,8 @@ public class ExerciseCatalogPanel extends BorderPane {
             detail.setSortable(false);
             table.getColumns().add(detail);
         }
+        configureSessionAddColumn();
+        table.getColumns().add(sessionAddColumn);
 
         Button create = new Button("New");
         create.setOnAction(event -> showExerciseDialog(null));
@@ -67,6 +75,48 @@ public class ExerciseCatalogPanel extends BorderPane {
         setCenter(table);
         BorderPane.setMargin(table, new Insets(10, 0, 0, 0));
         setPadding(new Insets(12));
+    }
+
+    /** Shows per-row Add buttons while this catalog is opened from the session's plus button. */
+    public void openSessionAdditionMode(Function<RehabilitationExercise, String> addToSession) {
+        sessionAdditionHandler = addToSession;
+        sessionAdditionMode = true;
+        sessionAddColumn.setVisible(true);
+        message.setText("Choose an exercise to add it to the active session and protocol.");
+        table.refresh();
+    }
+
+    /** Hides the contextual Add buttons when the user leaves this catalog flow. */
+    public void closeSessionAdditionMode() {
+        sessionAdditionMode = false;
+        sessionAdditionHandler = null;
+        sessionAddColumn.setVisible(false);
+        message.setText("");
+        table.refresh();
+    }
+
+    private void configureSessionAddColumn() {
+        sessionAddColumn.setPrefWidth(86);
+        sessionAddColumn.setSortable(false);
+        sessionAddColumn.setVisible(false);
+        sessionAddColumn.setCellFactory(column -> new TableCell<>() {
+            private final Button add = ExerciseProgressPane.createCatalogAddButton(this::addCurrentExercise);
+
+            private void addCurrentExercise() {
+                RehabilitationExercise exercise = getTableRow() == null ? null : getTableRow().getItem();
+                if (exercise == null || sessionAdditionHandler == null) {
+                    message.setText("The selected catalog exercise is no longer available.");
+                    return;
+                }
+                message.setText(sessionAdditionHandler.apply(exercise));
+            }
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                setGraphic(empty || !sessionAdditionMode ? null : add);
+            }
+        });
     }
 
     private void deleteSelection() {
