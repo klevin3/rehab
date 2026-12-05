@@ -59,7 +59,12 @@ final class SafetyPausedState extends SessionState {
 
     @Override
     Set<Action> visibleActions() {
-        return Set.of(Action.CONFIRM_SAFETY_RESUME, Action.END);
+        return Set.of(Action.RESUME, Action.CONFIRM_SAFETY_RESUME, Action.END);
+    }
+
+    @Override
+    boolean isActionEnabled(Action action) {
+        return action != Action.RESUME && super.isActionEnabled(action);
     }
 
     @Override

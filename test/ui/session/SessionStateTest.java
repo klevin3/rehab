@@ -114,6 +114,9 @@ class SessionStateTest {
         assertInstanceOf(RunningState.class, paused.confirmSafetyResume(Boolean.TRUE));
 
         assertTrue(paused.visibleActions().contains(Action.CONFIRM_SAFETY_RESUME));
+        assertTrue(paused.visibleActions().contains(Action.RESUME));
+        assertTrue(paused.isActionEnabled(Action.CONFIRM_SAFETY_RESUME));
+        assertFalse(paused.isActionEnabled(Action.RESUME));
         assertTrue(session.perform(Action.CONFIRM_SAFETY_RESUME));
         assertInstanceOf(RunningState.class, state(session));
     }
