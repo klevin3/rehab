@@ -215,6 +215,71 @@ class SessionStateTest {
     }
 
     @Test
+    void addsExerciseAfterExistingUpcomingItemsWithoutChangingCompletedOrActiveExercises() {
+        var completed = exercise("Completed squat", ExerciseGoal.Type.DURATION, 1, 5);
+        var active = exercise("Active step-up", ExerciseGoal.Type.DURATION, 60, 6);
+        var alreadyUpcoming = exercise("Planned lunge", ExerciseGoal.Type.REPETITIONS, 10, 4);
+        var added = exercise("Added stretch", ExerciseGoal.Type.DURATION, 30, 2);
+        var protocol = new TherapyProtocol("Lower limb", PROFILE);
+        protocol.addExercise(completed);
+        protocol.addExercise(active);
+        protocol.addExercise(alreadyUpcoming);
+        var session = startSeededProtocol(protocol);
+        session.tick();
+        session.advanceSeconds(8);
+        var run = assertInstanceOf(RunningState.class, state(session));
+        var activeProgress = progress(session);
+
+        assertTrue(run.addUpcomingExercise(added));
+
+        assertEquals(List.of(completed, active, alreadyUpcoming, added), run.exercises());
+        assertEquals(List.of(completed, active, alreadyUpcoming), protocol.getExercises());
+        assertSame(activeProgress, progress(session));
+        assertSame(active, progress(session).exercise());
+        assertEquals(1, progress(session).index());
+        assertEquals(8, progress(session).elapsedSeconds());
+
+        assertTrue(session.perform(Action.SKIP));
+        assertSame(alreadyUpcoming, progress(session).exercise());
+        assertTrue(session.perform(Action.SKIP));
+        assertSame(added, progress(session).exercise());
+    }
+
+    @Test
+    void addsUpcomingExerciseDuringANormalPauseAndRejectsOtherSessionStates() {
+        var active = exercise("Active squat", ExerciseGoal.Type.DURATION, 60, 5);
+        var alreadyUpcoming = exercise("Planned step-up", ExerciseGoal.Type.REPETITIONS, 10, 4);
+        var added = exercise("Added lunge", ExerciseGoal.Type.DURATION, 30, 3);
+        var protocol = new TherapyProtocol("Lower limb", PROFILE);
+        protocol.addExercise(active);
+        protocol.addExercise(alreadyUpcoming);
+        var session = startSeededProtocol(protocol);
+        session.advanceSeconds(9);
+        assertTrue(session.perform(Action.PAUSE));
+        var paused = assertInstanceOf(PausedState.class, state(session));
+        var activeProgress = progress(session);
+
+        assertTrue(paused.canAddUpcomingExercise());
+        assertTrue(paused.addUpcomingExercise(added));
+        assertSame(activeProgress, progress(session));
+        assertEquals(9, progress(session).elapsedSeconds());
+        assertEquals(List.of(active, alreadyUpcoming, added), paused.run().exercises());
+
+        assertFalse(new IdleState().canAddUpcomingExercise());
+        assertFalse(new IdleState().addUpcomingExercise(added));
+
+        var single = startSeededExercise(exercise("Single squat", ExerciseGoal.Type.DURATION, 60, 5));
+        var singleRun = assertInstanceOf(RunningState.class, state(single));
+        assertFalse(singleRun.canAddUpcomingExercise());
+        assertFalse(singleRun.addUpcomingExercise(added));
+
+        assertTrue(session.perform(Action.END));
+        var finished = assertInstanceOf(FinishedState.class, state(session));
+        assertFalse(finished.canAddUpcomingExercise());
+        assertFalse(finished.addUpcomingExercise(added));
+    }
+
+    @Test
     void skippingTheLastExerciseCompletesTheSession() {
         var exercise = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10, 5);
         var session = new SessionStateHarness();

@@ -59,8 +59,8 @@ final class RunningState extends SessionState {
         this.idleState = idleState;
         this.profile = Objects.requireNonNull(profile, "profileType");
         this.protocol = protocol;
-        this.exercises = exercises instanceof ObservableList<RehabilitationExercise> observableExercises
-                ? observableExercises : FXCollections.observableList(exercises);
+        // A run owns its editable plan; changing it must not mutate the source protocol.
+        this.exercises = FXCollections.observableArrayList(exercises);
         this.telemetrySource = Objects.requireNonNull(telemetrySource, "telemetrySource");
         activateExercise(0);
         exerciseProgress = new ReadOnlyObjectWrapper<>(progress());
@@ -90,6 +90,23 @@ final class RunningState extends SessionState {
     // Returns the exercise sequence in run order.
     ObservableList<RehabilitationExercise> exercises() {
         return exercises;
+    }
+
+    // Allows edits only while a protocol still has an active exercise.
+    @Override
+    boolean canAddUpcomingExercise() {
+        return protocol != null && exercise != null && index >= 0;
+    }
+
+    // Appends after the already planned future exercises, preserving the active index and order.
+    @Override
+    boolean addUpcomingExercise(RehabilitationExercise upcomingExercise) {
+        Objects.requireNonNull(upcomingExercise, "upcomingExercise");
+        if (!canAddUpcomingExercise()) {
+            return false;
+        }
+        exercises.add(upcomingExercise);
+        return true;
     }
 
     // Exposes exercise progress for the monitor to observe or bind to.

@@ -1,5 +1,6 @@
 package ui.session;
 
+import Exercise.RehabilitationExercise;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -46,6 +47,17 @@ final class PausedState extends SessionState {
     @Override
     RunningState run() {
         return run;
+    }
+
+    // A normal pause keeps the run editable without changing its progress.
+    @Override
+    boolean canAddUpcomingExercise() {
+        return run.canAddUpcomingExercise();
+    }
+
+    @Override
+    boolean addUpcomingExercise(RehabilitationExercise exercise) {
+        return run.addUpcomingExercise(exercise);
     }
 
     // Pauses the timer so the run keeps its current progress.
