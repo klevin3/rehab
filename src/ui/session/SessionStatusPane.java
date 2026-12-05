@@ -12,15 +12,18 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import ui.session.SessionState.Action;
 
 final class SessionStatusPane extends BorderPane {
     private final Label status = new Label();
-    private final HBox safetyAlert = new HBox(12);
+    private final VBox safetyAlert = new VBox(10);
     private final Label safetyAlertIcon = new Label("!");
     private final Label safetyAlertTitle = new Label();
     private final Label safetyAlertMessage = new Label();
+    private final Button confirmSafetyResume = new Button("Confirm safety resume");
     private final Label protocolName = new Label();
     private final Label currentExercise = new Label();
     private final Label patientProfile = new Label();
@@ -40,21 +43,31 @@ final class SessionStatusPane extends BorderPane {
         summary.addRow(4, new Label("Telemetry simulation"), telemetryStatus);
 
         safetyAlert.getStyleClass().add("safety-alert-card");
-        safetyAlert.setAlignment(Pos.CENTER_LEFT);
+        HBox messageRow = new HBox(12);
+        messageRow.setAlignment(Pos.CENTER_LEFT);
         safetyAlert.setMaxWidth(Double.MAX_VALUE);
         safetyAlertIcon.getStyleClass().add("safety-alert-icon");
         safetyAlertIcon.setAccessibleText("Safety warning");
         safetyAlertTitle.getStyleClass().add("safety-alert-title");
         safetyAlertMessage.getStyleClass().add("safety-alert-message");
         safetyAlertMessage.setWrapText(true);
-        safetyAlert.getChildren().setAll(safetyAlertIcon,
-                new VBox(4, safetyAlertTitle, safetyAlertMessage));
+        VBox alertText = new VBox(4, safetyAlertTitle, safetyAlertMessage);
+        HBox.setHgrow(alertText, Priority.ALWAYS);
+        messageRow.getChildren().setAll(safetyAlertIcon, alertText);
+        Region actionSpacer = new Region();
+        HBox.setHgrow(actionSpacer, Priority.ALWAYS);
+        HBox alertActions = new HBox(actionSpacer, confirmSafetyResume);
+        alertActions.setAlignment(Pos.CENTER_RIGHT);
+        safetyAlert.getChildren().setAll(messageRow, alertActions);
+        confirmSafetyResume.getStyleClass().add("safety-alert-confirm-button");
+        confirmSafetyResume.setAccessibleText("Clinician confirms resuming the safety-paused session");
+        confirmSafetyResume.managedProperty().bind(confirmSafetyResume.visibleProperty());
+        confirmSafetyResume.setOnAction(event -> onAction.accept(Action.CONFIRM_SAFETY_RESUME));
         safetyAlert.setVisible(false);
         safetyAlert.setManaged(false);
 
         buttons.put(Action.PAUSE, new Button("Pause"));
         buttons.put(Action.RESUME, new Button("Resume"));
-        buttons.put(Action.CONFIRM_SAFETY_RESUME, new Button("Confirm safety resume"));
         buttons.put(Action.END, new Button("End"));
         buttons.put(Action.NEW_SESSION, new Button("New Session"));
         buttons.forEach((action, button) -> {
@@ -65,7 +78,9 @@ final class SessionStatusPane extends BorderPane {
         actions.setAlignment(Pos.CENTER_RIGHT);
         actions.getChildren().addAll(buttons.values());
         actions.managedProperty().bind(actions.visibleProperty());
-        setCenter(new VBox(8, safetyAlert, summary));
+        setTop(safetyAlert);
+        BorderPane.setMargin(safetyAlert, new Insets(0, 0, 12, 0));
+        setCenter(summary);
         setRight(actions);
         BorderPane.setMargin(actions, new Insets(0, 0, 0, 12));
     }
@@ -91,6 +106,8 @@ final class SessionStatusPane extends BorderPane {
         patientProfile.setText(run == null ? "None" : run.profile().toString());
 
         var visible = state.visibleActions();
+        confirmSafetyResume.setVisible(visible.contains(Action.CONFIRM_SAFETY_RESUME));
+        confirmSafetyResume.setDisable(!state.isActionEnabled(Action.CONFIRM_SAFETY_RESUME));
         buttons.forEach((action, button) -> {
             button.setVisible(visible.contains(action));
             button.setDisable(!state.isActionEnabled(action));

@@ -99,7 +99,7 @@
     -fx-border-width: 0 0 0 5;
     -fx-border-radius: 7;
     -fx-background-radius: 7;
-    -fx-padding: 12 14;
+    -fx-padding: 12 14 10 14;
 }
 
 .safety-alert-icon {
@@ -126,6 +126,19 @@
 .safety-alert-message {
     -fx-text-fill: #5D1A16;
     -fx-font-size: 13px;
+}
+
+.button.safety-alert-confirm-button {
+    -fx-background-color: #B42318;
+    -fx-background-radius: 6;
+    -fx-text-fill: white;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 8 16;
+}
+
+.button.safety-alert-confirm-button:hover {
+    -fx-background-color: #912018;
 }
 
 /* tables */
