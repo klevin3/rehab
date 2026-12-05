@@ -4,6 +4,38 @@ Queste regole definiscono quali profili possono essere registrati nel simulatore
 vincoli devono rispettare. In questa task vengono definiti i criteri; la struttura estendibile
 dei profili verrà introdotta nella task successiva.
 
+## E1-37 — Dati e validità di `HYPERTENSIVE`
+
+`HYPERTENSIVE` è un profilo illustrativo del simulatore, identificato dall'enum
+`ClinicalProfileType.HYPERTENSIVE`. I valori descrivono soltanto la telemetria simulata: il
+simulatore non misura la pressione arteriosa e non formula diagnosi.
+
+Il profilo richiede tutti i parametri seguenti. I coefficienti devono essere numeri finiti;
+gli intervalli indicati sono quelli accettati dalla validazione comune di
+`PatientProfileParameters`.
+
+| Parametro | Valore iniziale del profilo | Intervallo/regola valida |
+| --- | ---: | --- |
+| Frequenza cardiaca a riposo | 76 BPM | 40–220 BPM |
+| SpO₂ a riposo | 98,5% | 70–100% |
+| Aumento frequenza cardiaca per intensità | 10 BPM | ≥ 0 |
+| Adattamento cardiaco durante esercizio | 0,10 | > 0 |
+| Adattamento cardiaco durante recupero | 0,045 | > 0 |
+| Calo SpO₂ per intensità | 0,10 punti percentuali | ≥ 0 |
+| Adattamento SpO₂ durante esercizio | 0,08 | > 0 |
+| Adattamento SpO₂ durante recupero | 0,07 | > 0 |
+| Aumento fatica per intensità e secondo | 0,016 | ≥ 0 |
+| Recupero fatica per secondo | −0,025 | ≤ 0 |
+| Ampiezza rumore | 0,7 | ≥ 0 |
+
+- L'identificativo deve essere presente e non deve già appartenere a un altro profilo.
+- Un parametro mancante, non finito o fuori dal proprio intervallo deve far rifiutare l'intera
+  definizione prima di avviare la simulazione; non si devono sostituire valori mancanti con zero.
+- Il messaggio d'errore deve indicare il profilo `HYPERTENSIVE` e il parametro non valido, così
+  l'utente può capire perché la simulazione non è partita.
+- Il profilo valido deve essere registrato, comparire nelle selezioni esistenti ed essere usato
+  dal simulatore tramite il calcolo condiviso.
+
 ## E1-36 — Compatibilità dei quattro profili forniti
 
 La modifica del simulatore deve conservare i profili originali `ATHLETIC`, `CARDIAC_REHAB`,
