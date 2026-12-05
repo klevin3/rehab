@@ -4,6 +4,7 @@ import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
 import Session.PatientTelemetryAdapter;
+import Session.SafetyChecker;
 import Session.TelemetrySource;
 import java.util.List;
 import java.util.Objects;
@@ -49,12 +50,18 @@ final class RunningState extends SessionState {
     // Initializes seeded telemetry and publishes the first exercise and sample.
     RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
                  List<RehabilitationExercise> exercises, long seed) {
+        this(idleState, profile, protocol, exercises, new PatientTelemetryAdapter(profile, seed));
+    }
+
+    // Initializes a run with an explicit telemetry source, including deterministic test sources.
+    RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
+                 List<RehabilitationExercise> exercises, TelemetrySource telemetrySource) {
         this.idleState = idleState;
         this.profile = Objects.requireNonNull(profile, "profileType");
         this.protocol = protocol;
         // A run owns its editable plan; changing it must not mutate the source protocol.
         this.exercises = FXCollections.observableArrayList(exercises);
-        telemetrySource = new PatientTelemetryAdapter(profile, seed);
+        this.telemetrySource = Objects.requireNonNull(telemetrySource, "telemetrySource");
         activateExercise(0);
         exerciseProgress = new ReadOnlyObjectWrapper<>(progress());
         telemetrySample = new ReadOnlyObjectWrapper<>(telemetrySource.getCurrentSample());
@@ -199,7 +206,30 @@ final class RunningState extends SessionState {
     // Advances telemetry and exercise time, moving on when a timed goal is reached.
     @Override
     TelemetrySample tick(Consumer<SessionState> transition) {
-        TelemetrySample sample = telemetrySource.step(1, exercise.getTargetIntensity(), false);
+        int maxSafeHeartRateBpm = exercise.getMaxSafeHeartRateBpm();
+        if (!SafetyChecker.isValidMaxSafeHeartRate(maxSafeHeartRateBpm)) {
+            transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.INVALID_HEART_RATE_LIMIT));
+            return telemetrySample.get();
+        }
+
+        final TelemetrySample sample;
+        try {
+            sample = telemetrySource.step(1, exercise.getTargetIntensity(), false);
+        } catch (RuntimeException exception) {
+            transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.INVALID_TELEMETRY));
+            return telemetrySample.get();
+        }
+        if (!SafetyChecker.isValidSample(sample)) {
+            transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.INVALID_TELEMETRY));
+            return telemetrySample.get();
+        }
+
+        telemetrySample.set(sample);
+        if (SafetyChecker.exceedsMaxSafeHeartRate(sample, maxSafeHeartRateBpm)) {
+            transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.HEART_RATE_LIMIT_EXCEEDED));
+            return sample;
+        }
+
         elapsedSeconds++;
         if (goal.type() == ExerciseGoal.Type.DURATION && elapsedSeconds == goal.target()) {
             SessionState next = advanceExercise();
@@ -209,7 +239,6 @@ final class RunningState extends SessionState {
         } else {
             exerciseProgress.set(progress());
         }
-        telemetrySample.set(sample);
         return sample;
     }
 

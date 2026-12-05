@@ -12,10 +12,12 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import ui.session.SessionState.Action;
 
 final class SessionStatusPane extends BorderPane {
     private final Label status = new Label();
+    private final Label safetyAlert = new Label();
     private final Label protocolName = new Label();
     private final Label currentExercise = new Label();
     private final Label patientProfile = new Label();
@@ -34,6 +36,11 @@ final class SessionStatusPane extends BorderPane {
         summary.addRow(3, new Label("Patient profile"), patientProfile);
         summary.addRow(4, new Label("Telemetry simulation"), telemetryStatus);
 
+        safetyAlert.getStyleClass().add("safety-alert");
+        safetyAlert.setWrapText(true);
+        safetyAlert.setVisible(false);
+        safetyAlert.setManaged(false);
+
         buttons.put(Action.PAUSE, new Button("Pause"));
         buttons.put(Action.RESUME, new Button("Resume"));
         buttons.put(Action.END, new Button("End"));
@@ -46,7 +53,7 @@ final class SessionStatusPane extends BorderPane {
         actions.setAlignment(Pos.CENTER_RIGHT);
         actions.getChildren().addAll(buttons.values());
         actions.managedProperty().bind(actions.visibleProperty());
-        setCenter(summary);
+        setCenter(new VBox(8, safetyAlert, summary));
         setRight(actions);
         BorderPane.setMargin(actions, new Insets(0, 0, 0, 12));
     }
@@ -55,6 +62,12 @@ final class SessionStatusPane extends BorderPane {
     void renderState(SessionState state) {
         status.setText(state.statusText());
         telemetryStatus.setText(state.telemetryStatusText());
+        boolean safetyPaused = state instanceof SafetyPausedState;
+        safetyAlert.setText(safetyPaused
+                ? "SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit."
+                : "");
+        safetyAlert.setVisible(safetyPaused);
+        safetyAlert.setManaged(safetyPaused);
 
         RunningState run = state.run();
         TherapyProtocol protocol = run == null ? null : run.protocol();

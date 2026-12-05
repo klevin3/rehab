@@ -12,6 +12,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import Session.TelemetrySource;
 import java.util.ArrayList;
 import java.util.List;
 import medsim.ClinicalProfileType;
@@ -24,6 +25,38 @@ import ui.session.SessionState.Action;
 class SessionStateTest {
     private static final ClinicalProfileType PROFILE = ClinicalProfileType.PULMONARY_COPD;
     private static final long SEED = 42L;
+
+    @Test
+    void heartRateBelowLimitDoesNotTriggerSafetyPause() {
+        var session = startWithHeartRateSample(99);
+
+        session.tick();
+
+        assertInstanceOf(RunningState.class, state(session));
+        assertEquals(1, progress(session).elapsedSeconds());
+    }
+
+    @Test
+    void heartRateEqualToLimitDoesNotTriggerSafetyPause() {
+        var session = startWithHeartRateSample(100);
+
+        session.tick();
+
+        assertInstanceOf(RunningState.class, state(session));
+        assertEquals(1, progress(session).elapsedSeconds());
+    }
+
+    @Test
+    void heartRateAboveLimitTriggersSafetyPauseBeforeExerciseAdvances() {
+        var session = startWithHeartRateSample(101);
+
+        var sample = session.tick();
+
+        var paused = assertInstanceOf(SafetyPausedState.class, state(session));
+        assertEquals("Safety paused: heart rate exceeded the active exercise limit", paused.statusText());
+        assertEquals(0, progress(session).elapsedSeconds());
+        assertSame(sample, session.telemetrySampleProperty().get());
+    }
 
     @Test
     void exposesTheSimulatorsInitialSample() {
@@ -554,6 +587,31 @@ class SessionStateTest {
         var session = new SessionStateHarness();
         session.startSeededRun(PROFILE, null, List.of(exercise), SEED);
         return session;
+    }
+
+    private static SessionStateHarness startWithHeartRateSample(double heartRateBpm) {
+        var exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 60), 100);
+        TelemetrySample initialSample = telemetrySample(0, 70);
+        TelemetrySource source = new TelemetrySource() {
+            @Override
+            public TelemetrySample getCurrentSample() {
+                return initialSample;
+            }
+
+            @Override
+            public TelemetrySample step(int deltaSeconds, int exerciseIntensity, boolean isResting) {
+                return telemetrySample(deltaSeconds, heartRateBpm);
+            }
+        };
+        var session = new SessionStateHarness();
+        session.startRun(PROFILE, null, List.of(exercise), source);
+        return session;
+    }
+
+    private static TelemetrySample telemetrySample(int elapsedSeconds, double heartRateBpm) {
+        return new TelemetrySample(elapsedSeconds, heartRateBpm, 98.0, 1.0, 0);
     }
 
     private static SessionStateHarness startSeededProtocol(TherapyProtocol protocol) {

@@ -2,6 +2,7 @@ package ui.session;
 
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import Session.TelemetrySource;
 import java.util.List;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -21,6 +22,11 @@ public final class SessionStateHarness {
     void startSeededRun(ClinicalProfileType profile, TherapyProtocol protocol,
                         List<RehabilitationExercise> exercises, long seed) {
         transitionTo(new RunningState(idle, profile, protocol, exercises, seed));
+    }
+
+    void startRun(ClinicalProfileType profile, TherapyProtocol protocol,
+                  List<RehabilitationExercise> exercises, TelemetrySource telemetrySource) {
+        transitionTo(new RunningState(idle, profile, protocol, exercises, telemetrySource));
     }
 
     void startExerciseSession(RehabilitationExercise exercise, ClinicalProfileType profile) {

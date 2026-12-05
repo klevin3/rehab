@@ -92,6 +92,19 @@
     -fx-opacity: 0.45;
 }
 
+/* Prominent notice shown when a session enters a safety pause. */
+.safety-alert {
+    -fx-background-color: #FEE2E2;
+    -fx-border-color: #B91C1C;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-text-fill: #7F1D1D;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-padding: 10 12 10 12;
+}
+
 /* tables */
 .table-view {
     -fx-background-color: white;
