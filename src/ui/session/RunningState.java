@@ -211,6 +211,11 @@ final class RunningState extends SessionState {
             transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.INVALID_HEART_RATE_LIMIT));
             return telemetrySample.get();
         }
+        int criticalPainScoreLimit = SafetyChecker.CRITICAL_PAIN_SCORE_LIMIT;
+        if (!SafetyChecker.isValidCriticalPainScoreLimit(criticalPainScoreLimit)) {
+            transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.INVALID_PAIN_SCORE_LIMIT));
+            return telemetrySample.get();
+        }
 
         final TelemetrySample sample;
         try {
@@ -227,6 +232,10 @@ final class RunningState extends SessionState {
         telemetrySample.set(sample);
         if (SafetyChecker.exceedsMaxSafeHeartRate(sample, maxSafeHeartRateBpm)) {
             transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.HEART_RATE_LIMIT_EXCEEDED));
+            return sample;
+        }
+        if (SafetyChecker.exceedsCriticalPainScore(sample, criticalPainScoreLimit)) {
+            transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.PAIN_SCORE_LIMIT_EXCEEDED));
             return sample;
         }
 
