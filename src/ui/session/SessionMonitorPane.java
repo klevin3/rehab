@@ -64,7 +64,15 @@ public class SessionMonitorPane extends ScrollPane {
     // Applies the result of a button action when it changes the session state.
     private void performAction(Action action) {
         SessionState state = currentState.get();
-        SessionState next = state.perform(action).orElse(state);
+        SessionState next;
+        if (action == Action.CONFIRM_SAFETY_RESUME) {
+            if (!(state instanceof SafetyPausedState)) {
+                return;
+            }
+            next = state.confirmSafetyResume(Boolean.TRUE);
+        } else {
+            next = state.perform(action).orElse(state);
+        }
         if (next != state) {
             transitionTo(next);
         }

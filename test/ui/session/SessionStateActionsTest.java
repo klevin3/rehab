@@ -290,6 +290,7 @@ class SessionStateActionsTest {
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10)
         );
         exercise.setTargetIntensity(intensity);
+        exercise.setMaxSafeHeartRateBpm(220);
         return exercise;
     }
 }

@@ -56,7 +56,8 @@ class SessionStateTest {
         assertEquals("Safety paused: heart rate exceeded the active exercise limit", paused.statusText());
         var alert = SafetyAlertPresentation.forState(paused);
         assertTrue(alert.visible());
-        assertEquals("SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit.",
+        assertEquals("SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit. "
+                        + "Clinician confirmation is required before resuming.",
                 alert.message());
         assertEquals(0, progress(session).elapsedSeconds());
         assertSame(sample, session.telemetrySampleProperty().get());
@@ -92,10 +93,56 @@ class SessionStateTest {
         assertEquals("Safety paused: pain score exceeded the critical limit", paused.statusText());
         var alert = SafetyAlertPresentation.forState(paused);
         assertTrue(alert.visible());
-        assertEquals("SAFETY ALERT — Session paused because the pain score exceeded the critical limit (7/10).",
+        assertEquals("SAFETY ALERT — Session paused because the pain score exceeded the critical limit (7/10). "
+                        + "Clinician confirmation is required before resuming.",
                 alert.message());
         assertEquals(0, progress(session).elapsedSeconds());
         assertSame(sample, session.telemetrySampleProperty().get());
+    }
+
+    @Test
+    void safetyResumeRequiresExplicitClinicianConfirmation() {
+        var session = startWithPainScoreSample(8);
+        session.tick();
+        var paused = assertInstanceOf(SafetyPausedState.class, state(session));
+
+        assertFalse(session.perform(Action.RESUME));
+        assertSame(paused, state(session));
+        assertSame(paused, paused.confirmSafetyResume(null));
+        assertSame(paused, paused.confirmSafetyResume(Boolean.FALSE));
+        assertTrue(paused.alertText().contains("Clinician confirmation is required before resuming."));
+        assertInstanceOf(RunningState.class, paused.confirmSafetyResume(Boolean.TRUE));
+
+        assertTrue(paused.visibleActions().contains(Action.CONFIRM_SAFETY_RESUME));
+        assertTrue(paused.visibleActions().contains(Action.RESUME));
+        assertTrue(paused.isActionEnabled(Action.CONFIRM_SAFETY_RESUME));
+        assertFalse(paused.isActionEnabled(Action.RESUME));
+        assertTrue(session.perform(Action.CONFIRM_SAFETY_RESUME));
+        assertInstanceOf(RunningState.class, state(session));
+    }
+
+    @Test
+    void safetyResumeConfirmationIsRejectedOutsideSafetyPauseAndAfterSessionEnds() {
+        var normalPause = startSeededExercise(exercise("Squat", ExerciseGoal.Type.DURATION, 60, 5));
+        normalPause.perform(Action.PAUSE);
+        SessionState pausedNormally = state(normalPause);
+        assertSame(pausedNormally, pausedNormally.confirmSafetyResume(Boolean.TRUE));
+        assertFalse(normalPause.perform(Action.CONFIRM_SAFETY_RESUME));
+
+        var ended = startWithPainScoreSample(8);
+        ended.tick();
+        ended.end();
+        SessionState endedState = state(ended);
+        assertInstanceOf(FinishedState.class, endedState);
+        assertSame(endedState, endedState.confirmSafetyResume(Boolean.TRUE));
+        assertFalse(ended.perform(Action.CONFIRM_SAFETY_RESUME));
+
+        var completed = startSeededExercise(exercise("Short squat", ExerciseGoal.Type.DURATION, 1, 5));
+        completed.tick();
+        SessionState completedState = state(completed);
+        assertInstanceOf(FinishedState.class, completedState);
+        assertSame(completedState, completedState.confirmSafetyResume(Boolean.TRUE));
+        assertFalse(completed.perform(Action.CONFIRM_SAFETY_RESUME));
     }
 
     @Test

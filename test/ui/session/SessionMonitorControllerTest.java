@@ -141,6 +141,7 @@ class SessionMonitorControllerTest {
     }
 
     private static RehabilitationExercise exercise(String name, ExerciseGoal.Type type, int target) {
-        return new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB, new ExerciseGoal(type, target));
+        return new RehabilitationExercise(
+                name, AnatomicalDistrict.LOWER_LIMB, new ExerciseGoal(type, target), 2, 220);
     }
 }

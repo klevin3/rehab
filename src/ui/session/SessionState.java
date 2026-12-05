@@ -7,7 +7,7 @@ import java.util.function.Consumer;
 import medsim.TelemetrySample;
 
 abstract sealed class SessionState permits IdleState, RunningState, PausedState, SafetyPausedState, FinishedState {
-    enum Action { START, PAUSE, SKIP, RESUME, END, NEW_SESSION, DONE }
+    enum Action { START, PAUSE, SKIP, RESUME, CONFIRM_SAFETY_RESUME, END, NEW_SESSION, DONE }
 
     // Supplies the status text shown in the session summary.
     abstract String statusText();
@@ -45,6 +45,11 @@ abstract sealed class SessionState permits IdleState, RunningState, PausedState,
     // Adds to the run only when the current state permits it.
     boolean addUpcomingExercise(RehabilitationExercise exercise) {
         return false;
+    }
+
+    // Safety resume is denied by default; only a safety-paused state can accept confirmation.
+    SessionState confirmSafetyResume(Boolean clinicianConfirmed) {
+        return this;
     }
 
     // Checks whether the identified exercise is removable without changing the session.

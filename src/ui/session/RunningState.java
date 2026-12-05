@@ -92,6 +92,11 @@ final class RunningState extends SessionState {
         return exercises;
     }
 
+    // Reports whether this run still has an exercise that can be resumed.
+    boolean hasActiveExercise() {
+        return exercise != null && index >= 0;
+    }
+
     // Allows edits only while a protocol still has an active exercise.
     @Override
     boolean canAddUpcomingExercise() {

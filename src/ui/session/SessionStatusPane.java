@@ -43,6 +43,7 @@ final class SessionStatusPane extends BorderPane {
 
         buttons.put(Action.PAUSE, new Button("Pause"));
         buttons.put(Action.RESUME, new Button("Resume"));
+        buttons.put(Action.CONFIRM_SAFETY_RESUME, new Button("Confirm safety resume"));
         buttons.put(Action.END, new Button("End"));
         buttons.put(Action.NEW_SESSION, new Button("New Session"));
         buttons.forEach((action, button) -> {
