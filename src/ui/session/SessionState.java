@@ -47,6 +47,11 @@ abstract sealed class SessionState permits IdleState, RunningState, PausedState,
         return false;
     }
 
+    // Safety resume is denied by default; only a safety-paused state can accept confirmation.
+    SessionState confirmSafetyResume(Boolean clinicianConfirmed) {
+        return this;
+    }
+
     // Returns the run retained by this state, or null if none is present.
     RunningState run() {
         return null;

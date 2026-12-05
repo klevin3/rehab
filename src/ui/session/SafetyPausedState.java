@@ -9,11 +9,13 @@ final class SafetyPausedState extends SessionState {
     enum Reason {
         HEART_RATE_LIMIT_EXCEEDED(
                 "Safety paused: heart rate exceeded the active exercise limit",
-                "SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit."),
+                "SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit. "
+                        + "Clinician confirmation is required before resuming."),
         PAIN_SCORE_LIMIT_EXCEEDED(
                 "Safety paused: pain score exceeded the critical limit",
                 "SAFETY ALERT — Session paused because the pain score exceeded the critical limit ("
-                        + SafetyChecker.CRITICAL_PAIN_SCORE_LIMIT + "/10)."),
+                        + SafetyChecker.CRITICAL_PAIN_SCORE_LIMIT + "/10). "
+                        + "Clinician confirmation is required before resuming."),
         INVALID_HEART_RATE_LIMIT(
                 "Safety paused: the active exercise has no valid heart-rate limit",
                 "SAFETY ALERT — Session paused because the active exercise has no valid heart-rate limit."),
@@ -67,6 +69,15 @@ final class SafetyPausedState extends SessionState {
 
     @Override
     RunningState run() {
+        return run;
+    }
+
+    // Keeps the session paused unless an explicit, valid clinician confirmation is supplied.
+    @Override
+    SessionState confirmSafetyResume(Boolean clinicianConfirmed) {
+        if (!Boolean.TRUE.equals(clinicianConfirmed) || !run.hasActiveExercise()) {
+            return this;
+        }
         return run;
     }
 
