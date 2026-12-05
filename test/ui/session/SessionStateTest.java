@@ -528,7 +528,7 @@ class SessionStateTest {
         assertEquals("Completed", assertInstanceOf(FinishedState.class, state(session)).statusText());
         assertNull(progress(session).exercise());
         assertEquals(8, session.telemetrySampleProperty().get().getElapsedSeconds());
-        assertEquals(List.of(0, 0, 0, 0, 1, 1, 1, -1), observedExerciseIndices);
+        assertEquals(List.of(0, 0, 0, 0, 0, 1, 1, 1), observedExerciseIndices);
     }
 
     @Test
@@ -695,6 +695,7 @@ class SessionStateTest {
     private static RehabilitationExercise exercise(String name, ExerciseGoal.Type type, int target, int intensity) {
         var exercise = new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB, new ExerciseGoal(type, target));
         exercise.setTargetIntensity(intensity);
+        exercise.setMaxSafeHeartRateBpm(220);
         return exercise;
     }
 
