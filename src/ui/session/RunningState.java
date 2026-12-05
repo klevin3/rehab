@@ -40,6 +40,8 @@ final class RunningState extends SessionState {
     private RehabilitationExercise exercise;
     private ExerciseGoal goal;
     private long elapsedSeconds;
+    private boolean heartRateBreachConfirmed;
+    private boolean painBreachConfirmed;
 
     // Creates a run with a generated seed for the telemetry simulation.
     RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
@@ -95,6 +97,15 @@ final class RunningState extends SessionState {
     // Reports whether this run still has an exercise that can be resumed.
     boolean hasActiveExercise() {
         return exercise != null && index >= 0;
+    }
+
+    // A clinician-confirmed breach remains acknowledged until its reading returns within limits.
+    void acknowledgeSafetyBreach(SafetyPausedState.Reason reason) {
+        switch (reason) {
+            case HEART_RATE_LIMIT_EXCEEDED -> heartRateBreachConfirmed = true;
+            case PAIN_SCORE_LIMIT_EXCEEDED -> painBreachConfirmed = true;
+            default -> { }
+        }
     }
 
     // Allows edits only while a protocol still has an active exercise.
@@ -274,12 +285,20 @@ final class RunningState extends SessionState {
 
         telemetrySample.set(sample);
         if (SafetyChecker.exceedsMaxSafeHeartRate(sample, maxSafeHeartRateBpm)) {
-            transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.HEART_RATE_LIMIT_EXCEEDED));
-            return sample;
+            if (!heartRateBreachConfirmed) {
+                transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.HEART_RATE_LIMIT_EXCEEDED));
+                return sample;
+            }
+        } else {
+            heartRateBreachConfirmed = false;
         }
         if (SafetyChecker.exceedsCriticalPainScore(sample, criticalPainScoreLimit)) {
-            transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.PAIN_SCORE_LIMIT_EXCEEDED));
-            return sample;
+            if (!painBreachConfirmed) {
+                transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.PAIN_SCORE_LIMIT_EXCEEDED));
+                return sample;
+            }
+        } else {
+            painBreachConfirmed = false;
         }
 
         elapsedSeconds++;
@@ -315,5 +334,7 @@ final class RunningState extends SessionState {
         exercise = exercises.get(index);
         goal = exercise.getGoal();
         elapsedSeconds = 0;
+        heartRateBreachConfirmed = false;
+        painBreachConfirmed = false;
     }
 }
