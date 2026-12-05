@@ -50,12 +50,18 @@ final class RunningState extends SessionState {
     // Initializes seeded telemetry and publishes the first exercise and sample.
     RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
                  List<RehabilitationExercise> exercises, long seed) {
+        this(idleState, profile, protocol, exercises, new PatientTelemetryAdapter(profile, seed));
+    }
+
+    // Initializes a run with an explicit telemetry source, including deterministic test sources.
+    RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
+                 List<RehabilitationExercise> exercises, TelemetrySource telemetrySource) {
         this.idleState = idleState;
         this.profile = Objects.requireNonNull(profile, "profileType");
         this.protocol = protocol;
         this.exercises = exercises instanceof ObservableList<RehabilitationExercise> observableExercises
                 ? observableExercises : FXCollections.observableList(exercises);
-        telemetrySource = new PatientTelemetryAdapter(profile, seed);
+        this.telemetrySource = Objects.requireNonNull(telemetrySource, "telemetrySource");
         activateExercise(0);
         exerciseProgress = new ReadOnlyObjectWrapper<>(progress());
         telemetrySample = new ReadOnlyObjectWrapper<>(telemetrySource.getCurrentSample());
