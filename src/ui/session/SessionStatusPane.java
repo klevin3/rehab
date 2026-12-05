@@ -117,11 +117,12 @@ final class SessionStatusPane extends BorderPane {
         endSafetySession.setVisible(safetyPaused && visible.contains(Action.END));
         endSafetySession.setDisable(!state.isActionEnabled(Action.END));
         buttons.forEach((action, button) -> {
-            boolean moveEndIntoAlert = safetyPaused && action == Action.END;
-            button.setVisible(visible.contains(action) && !moveEndIntoAlert);
+            boolean moveControlIntoAlert = safetyPaused
+                    && (action == Action.END || action == Action.RESUME);
+            button.setVisible(visible.contains(action) && !moveControlIntoAlert);
             button.setDisable(!state.isActionEnabled(action));
         });
-        actions.setVisible(buttons.keySet().stream().anyMatch(action -> visible.contains(action)));
+        actions.setVisible(buttons.values().stream().anyMatch(Button::isVisible));
     }
 
     // Shows the current exercise name or None when no exercise is active.
