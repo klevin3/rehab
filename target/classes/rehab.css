@@ -1,0 +1,221 @@
+/* Rehab - colours and look of the whole application.
+   Palette: teal on a light background, dark teal navigation bar. */
+
+.root {
+    -fx-base: #E6F1F0;
+    -fx-background: #F3F8F8;
+    -fx-accent: #0F766E;
+    -fx-focus-color: #0F766E;
+    -fx-faint-focus-color: #0F766E33;
+    -fx-font-size: 13px;
+}
+
+/* navigation bar */
+.nav-bar {
+    -fx-background-color: #134E4A;
+    -fx-padding: 10 16 10 16;
+}
+
+.brand {
+    -fx-text-fill: white;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 20 0 0;
+}
+
+.nav-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #CDE7E4;
+    -fx-background-radius: 6;
+    -fx-padding: 7 16 7 16;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.nav-button:hover {
+    -fx-background-color: #1F6F69;
+    -fx-text-fill: white;
+}
+
+.nav-button:selected {
+    -fx-background-color: #2DD4BF;
+    -fx-text-fill: #0B3B37;
+}
+
+.nav-button:focused {
+    -fx-background-insets: 0;
+}
+
+/* page background */
+.workspace {
+    -fx-background-color: #F3F8F8;
+}
+
+/* home page */
+.page-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #134E4A;
+}
+
+.subtitle {
+    -fx-font-size: 15px;
+    -fx-text-fill: #4B6B68;
+}
+
+/* buttons inside the pages */
+.button {
+    -fx-background-color: #0F766E;
+    -fx-text-fill: white;
+    -fx-background-radius: 6;
+    -fx-background-insets: 0;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.button.session-button {
+    -fx-min-width: 112px;
+    -fx-min-height: 44px;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.button.session-add-button {
+    -fx-min-width: 36px;
+    -fx-min-height: 36px;
+    -fx-padding: 2px;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+.button:hover {
+    -fx-background-color: #115E59;
+}
+
+.button:pressed {
+    -fx-background-color: #0B4A45;
+}
+
+.button:disabled {
+    -fx-opacity: 0.45;
+}
+
+/* Safety pause card in the session monitor. */
+.safety-alert-card {
+    -fx-background-color: #FFF4F2;
+    -fx-border-color: #D92D20;
+    -fx-border-width: 0 0 0 5;
+    -fx-border-radius: 7;
+    -fx-background-radius: 7;
+    -fx-padding: 12 14 10 14;
+}
+
+.safety-alert-icon {
+    -fx-background-color: #D92D20;
+    -fx-background-radius: 50%;
+    -fx-text-fill: white;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+    -fx-min-width: 30px;
+    -fx-pref-width: 30px;
+    -fx-max-width: 30px;
+    -fx-min-height: 30px;
+    -fx-pref-height: 30px;
+    -fx-max-height: 30px;
+}
+
+.safety-alert-title {
+    -fx-text-fill: #912018;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.safety-alert-message {
+    -fx-text-fill: #5D1A16;
+    -fx-font-size: 13px;
+}
+
+.button.safety-alert-confirm-button {
+    -fx-background-color: #B42318;
+    -fx-background-radius: 6;
+    -fx-text-fill: white;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 8 16;
+}
+
+.button.safety-alert-confirm-button:hover {
+    -fx-background-color: #912018;
+}
+
+.button.safety-alert-end-button {
+    -fx-background-color: white;
+    -fx-background-radius: 6;
+    -fx-border-color: #B42318;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-text-fill: #912018;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 7 15;
+}
+
+.button.safety-alert-end-button:hover {
+    -fx-background-color: #FEE4E2;
+}
+
+/* tables */
+.table-view {
+    -fx-background-color: white;
+    -fx-border-color: #B7D3D0;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #D5E9E7;
+}
+
+.table-view .column-header,
+.table-view .filler {
+    -fx-background-color: #D5E9E7;
+    -fx-border-color: #B7D3D0;
+    -fx-border-width: 0 0 1 0;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #134E4A;
+    -fx-font-weight: bold;
+}
+
+.table-row-cell:selected {
+    -fx-background-color: #99D5CF;
+}
+
+.table-row-cell:selected .table-cell {
+    -fx-text-fill: #0B3B37;
+}
+
+/* titled boxes (session monitor, mode, telemetry) */
+.titled-pane > .title {
+    -fx-background-color: #D5E9E7;
+    -fx-background-insets: 0;
+    -fx-border-color: #B7D3D0;
+}
+
+.titled-pane > .title > .text {
+    -fx-fill: #134E4A;
+}
+
+.titled-pane > .content {
+    -fx-background-color: white;
+    -fx-border-color: #B7D3D0;
+}
+
+/* input fields */
+.text-field,
+.combo-box-base {
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+}
