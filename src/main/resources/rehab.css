@@ -73,6 +73,13 @@
     -fx-cursor: hand;
 }
 
+.button.session-button {
+    -fx-min-width: 112px;
+    -fx-min-height: 44px;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
 .button:hover {
     -fx-background-color: #115E59;
 }

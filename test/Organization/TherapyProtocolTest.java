@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
+import java.util.concurrent.atomic.AtomicInteger;
+import javafx.collections.ListChangeListener;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +28,21 @@ class TherapyProtocolTest {
         protocol = new TherapyProtocol("Warm-up");
         squat = new RehabilitationExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
         plank = new RehabilitationExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+    }
+
+    @Test
+    void exerciseViewNotifiesListenersAndRejectsDirectEdits() {
+        var view = protocol.getExercises();
+        var changes = new AtomicInteger();
+        view.addListener((ListChangeListener<RehabilitationExercise>) change -> changes.incrementAndGet());
+
+        protocol.addExercise(squat);
+        assertSame(squat, view.get(0));
+        assertThrows(UnsupportedOperationException.class, () -> view.add(plank));
+        protocol.removeExerciseAt(0);
+
+        assertEquals(2, changes.get());
+        assertEquals(0, view.size());
     }
 
     @Test

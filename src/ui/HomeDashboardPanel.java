@@ -1,5 +1,7 @@
 package ui;
 
+import Exercise.AnatomicalDistrict;
+import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import javafx.application.Application;
@@ -28,6 +30,8 @@ import javafx.scene.shape.Path;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.stage.Stage;
+import medsim.ClinicalProfileType;
+import ui.session.SessionMonitorPane;
 
 public class HomeDashboardPanel extends Application {
     private static final String STYLESHEET = "/rehab.css";
@@ -35,9 +39,33 @@ public class HomeDashboardPanel extends Application {
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
-    private final ProtocolEditorController protocolController = new ProtocolEditorController(protocols, catalog);
-    private final SessionMonitorController sessionController = new SessionMonitorController();
-    private SessionMonitorPanel sessionMonitor;
+    private SessionMonitorPane sessionMonitor;
+    private final ProtocolEditorController protocolController =
+            new ProtocolEditorController(protocols, catalog,
+                    () -> sessionMonitor == null ? null : sessionMonitor.getCurrentProtocol());
+
+    @Override
+    public void init() {
+        if (getParameters().getRaw().contains("--demo")) {
+            populateDemoData();
+        }
+    }
+
+    private void populateDemoData() {
+        catalog.createExercise("Seated March", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 15), 2, 160);
+        catalog.createExercise("Sit-to-Stand", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5), 3, 160);
+        catalog.createExercise("Wall Push-Up", AnatomicalDistrict.UPPER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8), 3, 160);
+        catalog.createExercise("Standing Balance", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 2, 160);
+        catalog.createExercise("Seated Torso Rotation", AnatomicalDistrict.CORE,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 6), 2, 160);
+
+        var protocol = protocols.createProtocol("Demo Protocol", ClinicalProfileType.PULMONARY_COPD);
+        catalog.getExercises().forEach(protocol::addExercise);
+    }
 
     @Override
     public void start(Stage stage) {
@@ -56,16 +84,16 @@ public class HomeDashboardPanel extends Application {
     @Override
     public void stop() {
         if (sessionMonitor != null) {
-            sessionMonitor.stopTelemetry();
+            sessionMonitor.stopTimer();
         }
     }
 
     Parent createWorkspace() {
-        sessionMonitor = new SessionMonitorPanel(catalog, exerciseController, sessionController);
+        sessionMonitor = new SessionMonitorPane(catalog);
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
         ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
-                sessionController::isProtocolInUse, () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
+                () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
 
         fitTableColumns(catalogPanel);
         fitTableColumns(protocolPanel);
