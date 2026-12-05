@@ -5,7 +5,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import medsim.TelemetrySample;
 
-abstract sealed class SessionState permits IdleState, RunningState, PausedState, FinishedState {
+abstract sealed class SessionState permits IdleState, RunningState, PausedState, SafetyPausedState, FinishedState {
     enum Action { START, PAUSE, SKIP, RESUME, END, NEW_SESSION, DONE }
 
     // Supplies the status text shown in the session summary.
