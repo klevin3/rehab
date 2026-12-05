@@ -17,12 +17,12 @@ import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.skin.TableViewSkin;
 import javafx.scene.layout.HBox;
@@ -34,22 +34,22 @@ import ui.ExerciseCatalogController;
 import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
 
-final class ExerciseProgressPane extends TitledPane {
+public final class ExerciseProgressPane extends TitledPane {
     private final IntegerProperty activeRow = new SimpleIntegerProperty(-1);
     private final ObjectProperty<TableRow<RehabilitationExercise>> renderedActiveRow = new SimpleObjectProperty<>();
     private final Label countdownHeader = new Label();
     private final Label remainingTime = new Label();
     private final Button doneButton = new Button("Done");
     private final Button skipButton = new Button("Skip");
-    private final ComboBox<RehabilitationExercise> upcomingExerciseChoices = new ComboBox<>();
-    private final Button addUpcomingExercise = new Button("Add exercise");
+    private final Button addUpcomingExercise = new Button("+");
     private final Label upcomingExerciseMessage = new Label();
     private final TableView<RehabilitationExercise> exerciseTable;
 
     // Binds the exercise list and owns its progress and upcoming-exercise controls.
     ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
                          ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip,
-                         ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController) {
+                         ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController,
+                         Runnable openExerciseCatalog) {
         exerciseTable = createExerciseTable(progress, sessionController);
         countdownHeader.setAlignment(Pos.CENTER);
         countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
@@ -85,16 +85,12 @@ final class ExerciseProgressPane extends TitledPane {
         HBox exerciseList = new HBox(3, exerciseTable, countdownLane);
         HBox.setHgrow(exerciseTable, Priority.ALWAYS);
 
-        upcomingExerciseChoices.setPrefWidth(220);
-        upcomingExerciseChoices.setAccessibleText("Upcoming exercise");
-        upcomingExerciseChoices.setPromptText("Select an exercise to add");
-        upcomingExerciseChoices.setPlaceholder(new Label("No exercises in the catalog"));
-        addUpcomingExercise.getStyleClass().add("session-button");
-        addUpcomingExercise.disableProperty().bind(upcomingExerciseChoices.valueProperty().isNull());
-        addUpcomingExercise.setOnAction(event -> addSelectedUpcomingExercise(sessionState));
-        HBox addUpcomingControls = new HBox(
-                8, new Label("Add upcoming exercise"), upcomingExerciseChoices, addUpcomingExercise);
-        addUpcomingControls.setAlignment(Pos.CENTER_LEFT);
+        addUpcomingExercise.getStyleClass().add("session-add-button");
+        addUpcomingExercise.setAccessibleText("Browse exercise catalog and add an upcoming exercise");
+        addUpcomingExercise.setTooltip(new Tooltip("Add an exercise from the catalog"));
+        addUpcomingExercise.setOnAction(event -> openExerciseCatalog.run());
+        HBox addUpcomingControls = new HBox(addUpcomingExercise);
+        addUpcomingControls.setAlignment(Pos.CENTER_RIGHT);
         addUpcomingControls.visibleProperty().bind(Bindings.createBooleanBinding(
                 () -> sessionState.get().canAddUpcomingExercise(), sessionState));
         addUpcomingControls.managedProperty().bind(addUpcomingControls.visibleProperty());
@@ -103,7 +99,7 @@ final class ExerciseProgressPane extends TitledPane {
         upcomingExerciseMessage.managedProperty().bind(upcomingExerciseMessage.visibleProperty());
 
         setText("Exercises to run");
-        setContent(new VBox(8, addUpcomingControls, upcomingExerciseMessage, exerciseList));
+        setContent(new VBox(8, upcomingExerciseMessage, exerciseList, addUpcomingControls));
         setCollapsible(false);
         exerciseTable.itemsProperty().bind(exercises);
         visibleProperty().bind(Bindings.isNotNull(exercises));
@@ -120,26 +116,20 @@ final class ExerciseProgressPane extends TitledPane {
         exerciseTable.refresh();
     }
 
-    // Refreshes exercises that can be selected for insertion from the catalog.
-    void refreshCatalogExercises(List<RehabilitationExercise> exercises) {
-        RehabilitationExercise selected = upcomingExerciseChoices.getValue();
-        upcomingExerciseChoices.getItems().setAll(exercises);
-        upcomingExerciseChoices.setValue(selected != null && exercises.contains(selected) ? selected : null);
+    // Adds a catalog row through the session controller and reports the result in the monitor.
+    String addCatalogExercise(RehabilitationExercise exercise, SessionMonitorController sessionController) {
+        var result = sessionController.addUpcomingExercise(exercise);
+        upcomingExerciseMessage.setText(result.message());
+        return result.message();
     }
 
-    // Adds the selected exercise only when the current session state allows it.
-    private void addSelectedUpcomingExercise(ObjectProperty<SessionState> sessionState) {
-        RehabilitationExercise exercise = upcomingExerciseChoices.getValue();
-        if (exercise == null) {
-            upcomingExerciseMessage.setText("Select an exercise to add to the session.");
-            return;
-        }
-        if (!sessionState.get().addUpcomingExercise(exercise)) {
-            upcomingExerciseMessage.setText(
-                    "An exercise can only be added to a running or normally paused protocol session.");
-            return;
-        }
-        upcomingExerciseMessage.setText("Added " + exercise.name() + " to the upcoming session plan.");
+    // Creates the row action used only while the catalog was opened from the session's plus button.
+    public static Button createCatalogAddButton(Runnable onAdd) {
+        Button button = new Button("Add");
+        button.setStyle("-fx-padding: 2 8; -fx-font-size: 11px;");
+        button.setAccessibleText("Add exercise to the active protocol session");
+        button.setOnAction(event -> onAdd.run());
+        return button;
     }
 
     // Updates the visibility and enabled state of Done and Skip.

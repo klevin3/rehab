@@ -25,6 +25,7 @@ public class SessionMonitorPane extends ScrollPane {
     private final SessionModePane modePane = new SessionModePane(
             idleState.setup(), () -> performAction(Action.START));
     private final ExerciseProgressPane previewPane;
+    private Runnable openExerciseCatalogForAddition = () -> {};
 
     // Builds the monitor and keeps the exercise choices and preview synced with the catalog.
     public SessionMonitorPane(ExerciseCatalog catalog) {
@@ -39,7 +40,8 @@ public class SessionMonitorPane extends ScrollPane {
                 () -> performAction(Action.DONE),
                 () -> performAction(Action.SKIP),
                 currentState,
-                sessionController
+                sessionController,
+                () -> openExerciseCatalogForAddition.run()
         );
 
         currentState.addListener((observable, old, current) -> renderSessionState(current));
@@ -48,7 +50,6 @@ public class SessionMonitorPane extends ScrollPane {
 
         Runnable refreshExercises = () -> {
             modePane.refreshExercises(catalog.getExercises());
-            previewPane.refreshCatalogExercises(catalog.getExercises());
             previewPane.refreshExercises();
         };
         catalog.addChangeListener(refreshExercises);
@@ -113,6 +114,16 @@ public class SessionMonitorPane extends ScrollPane {
     // Updates the protocols available in the mode pane.
     public void refreshProtocols(List<TherapyProtocol> protocols) {
         modePane.refreshProtocols(protocols);
+    }
+
+    /** Opens the catalog in contextual session-add mode when the preview's plus button is pressed. */
+    public void setOpenExerciseCatalogForAddition(Runnable action) {
+        openExerciseCatalogForAddition = action == null ? () -> {} : action;
+    }
+
+    /** Adds an exercise chosen in the catalog to the live run and its saved protocol. */
+    public String addUpcomingExerciseFromCatalog(Exercise.RehabilitationExercise exercise) {
+        return previewPane.addCatalogExercise(exercise, sessionController);
     }
 
     // Returns the protocol associated with the retained run, or null when there is none.

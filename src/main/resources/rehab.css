@@ -80,6 +80,14 @@
     -fx-font-weight: bold;
 }
 
+.button.session-add-button {
+    -fx-min-width: 36px;
+    -fx-min-height: 36px;
+    -fx-padding: 2px;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
 .button:hover {
     -fx-background-color: #115E59;
 }
