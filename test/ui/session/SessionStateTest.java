@@ -302,7 +302,7 @@ class SessionStateTest {
         assertTrue(run.addUpcomingExercise(added));
 
         assertEquals(List.of(completed, active, alreadyUpcoming, added), run.exercises());
-        assertEquals(List.of(completed, active, alreadyUpcoming), protocol.getExercises());
+        assertEquals(List.of(completed, active, alreadyUpcoming, added), protocol.getExercises());
         assertSame(activeProgress, progress(session));
         assertSame(active, progress(session).exercise());
         assertEquals(1, progress(session).index());
@@ -312,6 +312,8 @@ class SessionStateTest {
         assertSame(alreadyUpcoming, progress(session).exercise());
         assertTrue(session.perform(Action.SKIP));
         assertSame(added, progress(session).exercise());
+        assertTrue(session.perform(Action.END));
+        assertEquals(List.of(completed, active, alreadyUpcoming, added), protocol.getExercises());
     }
 
     @Test
@@ -346,6 +348,58 @@ class SessionStateTest {
         var finished = assertInstanceOf(FinishedState.class, state(session));
         assertFalse(finished.canAddUpcomingExercise());
         assertFalse(finished.addUpcomingExercise(added));
+    }
+
+    @Test
+    void definesValidRemovalRequestsByZeroBasedFuturePositionAndExerciseIdentity() {
+        var completed = exercise("Completed squat", ExerciseGoal.Type.DURATION, 1, 5);
+        var active = exercise("Active step-up", ExerciseGoal.Type.DURATION, 60, 6);
+        var upcoming = exercise("Planned lunge", ExerciseGoal.Type.REPETITIONS, 10, 4);
+        var laterUpcoming = exercise("Planned stretch", ExerciseGoal.Type.DURATION, 30, 2);
+        var wrongExercise = exercise("Different item", ExerciseGoal.Type.DURATION, 20, 3);
+        var protocol = new TherapyProtocol("Lower limb", PROFILE);
+        protocol.addExercise(completed);
+        protocol.addExercise(active);
+        protocol.addExercise(upcoming);
+        protocol.addExercise(laterUpcoming);
+        var session = startSeededProtocol(protocol);
+        session.tick();
+        session.advanceSeconds(7);
+        var running = assertInstanceOf(RunningState.class, state(session));
+        var originalPlan = List.copyOf(running.exercises());
+        var originalProgress = progress(session);
+
+        assertTrue(running.canRemoveUpcomingExercise(2, upcoming));
+        assertFalse(running.canRemoveUpcomingExercise(0, completed));
+        assertFalse(running.canRemoveUpcomingExercise(1, active));
+        assertFalse(running.canRemoveUpcomingExercise(-1, upcoming));
+        assertFalse(running.canRemoveUpcomingExercise(4, upcoming));
+        assertFalse(running.canRemoveUpcomingExercise(2, null));
+        assertFalse(running.canRemoveUpcomingExercise(2, wrongExercise));
+        assertEquals(originalPlan, running.exercises());
+        assertSame(originalProgress, progress(session));
+
+        assertTrue(session.perform(Action.PAUSE));
+        var paused = assertInstanceOf(PausedState.class, state(session));
+        assertTrue(paused.canRemoveUpcomingExercise(2, upcoming));
+        assertFalse(paused.canRemoveUpcomingExercise(1, active));
+        assertSame(originalProgress, progress(session));
+        assertTrue(session.perform(Action.END));
+        var ended = assertInstanceOf(FinishedState.class, state(session));
+        assertFalse(ended.canRemoveUpcomingExercise(2, upcoming));
+
+        var idle = new IdleState();
+        assertFalse(idle.canRemoveUpcomingExercise(0, upcoming));
+
+        var single = startSeededExercise(exercise("Single squat", ExerciseGoal.Type.DURATION, 60, 5));
+        var singleRun = assertInstanceOf(RunningState.class, state(single));
+        assertFalse(singleRun.canRemoveUpcomingExercise(1, upcoming));
+
+        var completedSession = startSeededExercise(
+                exercise("Short squat", ExerciseGoal.Type.REPETITIONS, 1, 5));
+        assertTrue(completedSession.perform(Action.SKIP));
+        var completedState = assertInstanceOf(FinishedState.class, state(completedSession));
+        assertFalse(completedState.canRemoveUpcomingExercise(1, upcoming));
     }
 
     @Test
