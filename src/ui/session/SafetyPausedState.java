@@ -1,19 +1,35 @@
 package ui.session;
 
+import Session.SafetyChecker;
 import java.util.Set;
 import java.util.function.Consumer;
 
 /** Retains a run after a heart-rate safety check blocks further progress. */
 final class SafetyPausedState extends SessionState {
     enum Reason {
-        HEART_RATE_LIMIT_EXCEEDED("Safety paused: heart rate exceeded the active exercise limit"),
-        INVALID_HEART_RATE_LIMIT("Safety paused: the active exercise has no valid heart-rate limit"),
-        INVALID_TELEMETRY("Safety paused: the telemetry sample is invalid");
+        HEART_RATE_LIMIT_EXCEEDED(
+                "Safety paused: heart rate exceeded the active exercise limit",
+                "SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit."),
+        PAIN_SCORE_LIMIT_EXCEEDED(
+                "Safety paused: pain score exceeded the critical limit",
+                "SAFETY ALERT — Session paused because the pain score exceeded the critical limit ("
+                        + SafetyChecker.CRITICAL_PAIN_SCORE_LIMIT + "/10)."),
+        INVALID_HEART_RATE_LIMIT(
+                "Safety paused: the active exercise has no valid heart-rate limit",
+                "SAFETY ALERT — Session paused because the active exercise has no valid heart-rate limit."),
+        INVALID_PAIN_SCORE_LIMIT(
+                "Safety paused: the critical pain limit is invalid",
+                "SAFETY ALERT — Session paused because the critical pain limit is invalid."),
+        INVALID_TELEMETRY(
+                "Safety paused: the telemetry sample is invalid",
+                "SAFETY ALERT — Session paused because the telemetry sample is invalid.");
 
         private final String statusText;
+        private final String alertText;
 
-        Reason(String statusText) {
+        Reason(String statusText, String alertText) {
             this.statusText = statusText;
+            this.alertText = alertText;
         }
     }
 
@@ -28,6 +44,10 @@ final class SafetyPausedState extends SessionState {
     @Override
     String statusText() {
         return reason.statusText;
+    }
+
+    String alertText() {
+        return reason.alertText;
     }
 
     @Override

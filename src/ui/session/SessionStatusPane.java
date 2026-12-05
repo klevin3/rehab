@@ -64,7 +64,7 @@ final class SessionStatusPane extends BorderPane {
         telemetryStatus.setText(state.telemetryStatusText());
         boolean safetyPaused = state instanceof SafetyPausedState;
         safetyAlert.setText(safetyPaused
-                ? "SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit."
+                ? ((SafetyPausedState) state).alertText()
                 : "");
         safetyAlert.setVisible(safetyPaused);
         safetyAlert.setManaged(safetyPaused);

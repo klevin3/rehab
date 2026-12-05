@@ -59,6 +59,49 @@ class SessionStateTest {
     }
 
     @Test
+    void painBelowCriticalLimitDoesNotTriggerSafetyPause() {
+        var session = startWithPainScoreSample(6);
+
+        session.tick();
+
+        assertInstanceOf(RunningState.class, state(session));
+        assertEquals(1, progress(session).elapsedSeconds());
+    }
+
+    @Test
+    void painEqualToCriticalLimitDoesNotTriggerSafetyPause() {
+        var session = startWithPainScoreSample(7);
+
+        session.tick();
+
+        assertInstanceOf(RunningState.class, state(session));
+        assertEquals(1, progress(session).elapsedSeconds());
+    }
+
+    @Test
+    void painAboveCriticalLimitTriggersSafetyPauseBeforeExerciseAdvances() {
+        var session = startWithPainScoreSample(8);
+
+        var sample = session.tick();
+
+        var paused = assertInstanceOf(SafetyPausedState.class, state(session));
+        assertEquals("Safety paused: pain score exceeded the critical limit", paused.statusText());
+        assertEquals(0, progress(session).elapsedSeconds());
+        assertSame(sample, session.telemetrySampleProperty().get());
+    }
+
+    @Test
+    void invalidPainSampleTriggersSafetyPauseWithoutAdvancingExercise() {
+        var session = startWithPainScoreSample(11);
+
+        session.tick();
+
+        var paused = assertInstanceOf(SafetyPausedState.class, state(session));
+        assertEquals("Safety paused: the telemetry sample is invalid", paused.statusText());
+        assertEquals(0, progress(session).elapsedSeconds());
+    }
+
+    @Test
     void exposesTheSimulatorsInitialSample() {
         var session = startSeededExercise(exercise("Squat", ExerciseGoal.Type.DURATION, 60, 5));
         var simulator = new PatientTelemetrySimulator(PROFILE, SEED);
@@ -603,6 +646,27 @@ class SessionStateTest {
             @Override
             public TelemetrySample step(int deltaSeconds, int exerciseIntensity, boolean isResting) {
                 return telemetrySample(deltaSeconds, heartRateBpm);
+            }
+        };
+        var session = new SessionStateHarness();
+        session.startRun(PROFILE, null, List.of(exercise), source);
+        return session;
+    }
+
+    private static SessionStateHarness startWithPainScoreSample(int painScore) {
+        var exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 60), 100);
+        TelemetrySample initialSample = telemetrySample(0, 70);
+        TelemetrySource source = new TelemetrySource() {
+            @Override
+            public TelemetrySample getCurrentSample() {
+                return initialSample;
+            }
+
+            @Override
+            public TelemetrySample step(int deltaSeconds, int exerciseIntensity, boolean isResting) {
+                return new TelemetrySample(deltaSeconds, 80, 98.0, 1.0, painScore);
             }
         };
         var session = new SessionStateHarness();
