@@ -2,8 +2,11 @@ package medsim;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -11,6 +14,104 @@ import org.junit.jupiter.api.Test;
  * clinical profile differences, and session-level stochastic perturbation (> 0.85).
  */
 class PatientTelemetrySimulatorTest {
+
+    @Test
+    void preservesAllFourBuiltInProfilesAndTheirOriginalParameters() {
+        var registry = PatientProfileRegistry.withBuiltInProfiles();
+        var expectedParameters = Map.of(
+                ClinicalProfileType.ATHLETIC,
+                new PatientProfileParameters(58.0, 98.5, 8.5, 0.08, 0.10,
+                        0.05, 0.15, 0.15, 0.008, -0.06, 0.4),
+                ClinicalProfileType.CARDIAC_REHAB,
+                new PatientProfileParameters(72.0, 98.5, 11.5, 0.12, 0.035,
+                        0.18, 0.08, 0.08, 0.018, -0.03, 0.7),
+                ClinicalProfileType.FRAGILE_ELDERLY,
+                new PatientProfileParameters(68.0, 98.5, 6.5, 0.05, 0.03,
+                        0.22, 0.06, 0.06, 0.024, -0.025, 0.6),
+                ClinicalProfileType.PULMONARY_COPD,
+                new PatientProfileParameters(78.0, 95.0, 9.5, 0.09, 0.045,
+                        0.75, 0.07, 0.04, 0.020, -0.03, 0.8)
+        );
+        var originalTypes = List.of(
+                ClinicalProfileType.ATHLETIC,
+                ClinicalProfileType.CARDIAC_REHAB,
+                ClinicalProfileType.FRAGILE_ELDERLY,
+                ClinicalProfileType.PULMONARY_COPD
+        );
+        var expectedRegisteredTypes = List.of(
+                ClinicalProfileType.ATHLETIC,
+                ClinicalProfileType.CARDIAC_REHAB,
+                ClinicalProfileType.FRAGILE_ELDERLY,
+                ClinicalProfileType.PULMONARY_COPD,
+                ClinicalProfileType.HYPERTENSIVE
+        );
+
+        assertEquals(expectedRegisteredTypes, registry.registeredTypes());
+        for (ClinicalProfileType type : originalTypes) {
+            PatientProfileStrategy profile = registry.get(type);
+            PatientProfileParameters expected = expectedParameters.get(type);
+            assertSame(type, profile.type());
+            assertEquals(expected, profile.parameters());
+
+            var first = new PatientTelemetrySimulator(type, 73L);
+            var replay = new PatientTelemetrySimulator(type, 73L);
+            assertSame(type, first.getProfileType());
+            assertEquals(expected.baselineHeartRateBpm(), first.getCurrentSample().getHeartRateBpm(), 1e-6);
+            assertEquals(expected.baselineSpo2Percentage(), first.getCurrentSample().getSpo2Percentage(), 1e-6);
+
+            TelemetrySample firstSample = first.step(1, 5, false);
+            TelemetrySample replaySample = replay.step(1, 5, false);
+            assertEquals(firstSample.getHeartRateBpm(), replaySample.getHeartRateBpm(), 1e-6);
+            assertEquals(firstSample.getSpo2Percentage(), replaySample.getSpo2Percentage(), 1e-6);
+            assertEquals(firstSample.getFatigueIndex(), replaySample.getFatigueIndex(), 1e-6);
+            assertEquals(firstSample.getPainScore(), replaySample.getPainScore());
+        }
+    }
+
+    @Test
+    void registersAndSimulatesTheIllustrativeHypertensiveProfile() {
+        var registry = PatientProfileRegistry.withBuiltInProfiles();
+        var expectedTypes = List.of(
+                ClinicalProfileType.ATHLETIC,
+                ClinicalProfileType.CARDIAC_REHAB,
+                ClinicalProfileType.FRAGILE_ELDERLY,
+                ClinicalProfileType.PULMONARY_COPD,
+                ClinicalProfileType.HYPERTENSIVE
+        );
+        var expectedParameters = new PatientProfileParameters(76.0, 98.5, 10.0, 0.10, 0.045,
+                0.10, 0.08, 0.07, 0.016, -0.025, 0.7);
+
+        assertEquals(expectedTypes, registry.registeredTypes());
+        assertEquals(expectedParameters,
+                registry.get(ClinicalProfileType.HYPERTENSIVE).parameters());
+
+        var first = new PatientTelemetrySimulator(ClinicalProfileType.HYPERTENSIVE, 91L);
+        var replay = new PatientTelemetrySimulator(ClinicalProfileType.HYPERTENSIVE, 91L);
+        assertEquals(ClinicalProfileType.HYPERTENSIVE, first.getProfileType());
+        assertEquals(76.0, first.getCurrentSample().getHeartRateBpm(), 1e-6);
+        assertEquals(98.5, first.getCurrentSample().getSpo2Percentage(), 1e-6);
+        assertEquals(first.step(5, 4, false).getHeartRateBpm(),
+                replay.step(5, 4, false).getHeartRateBpm(), 1e-6);
+        assertEquals(first.getCurrentSample().getSpo2Percentage(),
+                replay.getCurrentSample().getSpo2Percentage(), 1e-6);
+    }
+
+    @Test
+    void rejectsUnregisteredDuplicateAndInvalidPatientProfiles() {
+        var emptyRegistry = new PatientProfileRegistry();
+        assertThrows(IllegalArgumentException.class,
+                () -> emptyRegistry.get(ClinicalProfileType.HYPERTENSIVE));
+        assertThrows(NullPointerException.class, () -> emptyRegistry.register(null));
+
+        var registry = PatientProfileRegistry.withBuiltInProfiles();
+        assertThrows(IllegalArgumentException.class,
+                () -> registry.register(registry.get(ClinicalProfileType.HYPERTENSIVE)));
+        assertThrows(NullPointerException.class,
+                () -> new PatientProfileDefinition(null, registry.get(ClinicalProfileType.ATHLETIC).parameters()));
+        assertThrows(IllegalArgumentException.class,
+                () -> new PatientProfileParameters(230.0, 98.5, 10.0, 0.1, 0.04,
+                        0.1, 0.08, 0.07, 0.016, -0.025, 0.7));
+    }
 
     @Test
     void testDeterministicTrajectoryAndCardiacDrift() {

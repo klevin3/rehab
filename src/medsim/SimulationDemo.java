@@ -58,9 +58,12 @@ public class SimulationDemo {
             simulators.put(type, new PatientTelemetrySimulator(type, NOMINAL_SEED));
         }
 
-        System.out.printf("%-6s | %-10s | %-18s | %-18s | %-18s | %-18s%n",
-                "Time", "Phase", "ATHLETIC", "CARDIAC_REHAB", "FRAGILE_ELDERLY", "PULMONARY_COPD");
-        System.out.println("---------------------------------------------------------------------------------------------------------");
+        StringBuilder header = new StringBuilder(String.format("%-6s | %-10s", "Time", "Phase"));
+        for (ClinicalProfileType type : simulators.keySet()) {
+            header.append(String.format(" | %-18s", type));
+        }
+        System.out.println(header);
+        System.out.println("-".repeat(header.length()));
 
         for (int step = 1; step <= 12; step++) {
             String phase;
@@ -87,13 +90,11 @@ public class SimulationDemo {
             }
 
             int currentTime = step * STEP_SECONDS;
-            System.out.printf("%4ds  | %-10s | %s | %s | %s | %s%n",
-                    currentTime,
-                    phase,
-                    formatCompact(samples.get(ClinicalProfileType.ATHLETIC)),
-                    formatCompact(samples.get(ClinicalProfileType.CARDIAC_REHAB)),
-                    formatCompact(samples.get(ClinicalProfileType.FRAGILE_ELDERLY)),
-                    formatCompact(samples.get(ClinicalProfileType.PULMONARY_COPD)));
+            StringBuilder row = new StringBuilder(String.format("%4ds  | %-10s", currentTime, phase));
+            for (ClinicalProfileType type : simulators.keySet()) {
+                row.append(String.format(" | %-18s", formatCompact(samples.get(type))));
+            }
+            System.out.println(row);
         }
     }
 
