@@ -60,6 +60,16 @@ final class PausedState extends SessionState {
         return run.addUpcomingExercise(exercise);
     }
 
+    @Override
+    boolean canRemoveUpcomingExercise(int index, RehabilitationExercise exercise) {
+        return run.canRemoveUpcomingExercise(index, exercise);
+    }
+
+    @Override
+    boolean removeUpcomingExercise(int index, RehabilitationExercise exercise) {
+        return run.removeUpcomingExercise(index, exercise);
+    }
+
     // Pauses the timer so the run keeps its current progress.
     @Override
     void enter(Consumer<SessionState> transition) {
