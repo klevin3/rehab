@@ -4,6 +4,27 @@ Queste regole definiscono quali profili possono essere registrati nel simulatore
 vincoli devono rispettare. In questa task vengono definiti i criteri; la struttura estendibile
 dei profili verrà introdotta nella task successiva.
 
+## E1-36 — Compatibilità dei quattro profili forniti
+
+La modifica del simulatore deve conservare i profili originali `ATHLETIC`, `CARDIAC_REHAB`,
+`FRAGILE_ELDERLY` e `PULMONARY_COPD`, anche quando vengono aggiunti altri profili.
+Questi requisiti definiscono i controlli di compatibilità; l'esecuzione dei controlli e i test
+sono previsti nelle task successive.
+
+- Il registro dei profili integrato deve contenere tutti e quattro gli identificativi originali.
+- Ogni identificativo deve comparire una sola volta; un identificativo nullo o duplicato rende
+  non valida la configurazione e deve essere rifiutato con un errore che indichi il problema.
+- Ogni profilo deve essere reperibile tramite il registro, selezionabile nei menu che accettano
+  un profilo paziente e utilizzabile per creare e avviare una simulazione.
+- Per ogni profilo, il simulatore deve produrre un campione iniziale e campioni dopo uno o più
+  passi validi. I campioni devono avere tempo trascorso non negativo, valori numerici finiti,
+  frequenza cardiaca tra 40 e 220 BPM, SpO₂ tra 70% e 100%, fatica tra 0 e 10 e dolore tra 0 e 10.
+- L'aggiunta di altri profili non deve rimuovere i profili originali né alterarne parametri o
+  comportamento già forniti.
+- Se un controllo di compatibilità fallisce, la verifica deve fallire e indicare chiaramente
+  profilo e condizione non rispettata; non si deve considerare valida una configurazione
+  parziale.
+
 ## Identità e compatibilità
 
 - Ogni profilo deve avere un identificatore non nullo e univoco.
