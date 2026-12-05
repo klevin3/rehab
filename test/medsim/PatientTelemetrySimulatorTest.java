@@ -126,16 +126,55 @@ class PatientTelemetrySimulatorTest {
         assertEquals(expectedTypes, registry.registeredTypes());
         assertEquals(expectedParameters,
                 registry.get(ClinicalProfileType.HYPERTENSIVE).parameters());
+        assertTrue(List.of(ClinicalProfileType.values()).contains(ClinicalProfileType.HYPERTENSIVE),
+                "HYPERTENSIVE must be available to profile selectors");
 
-        var first = new PatientTelemetrySimulator(ClinicalProfileType.HYPERTENSIVE, 91L);
-        var replay = new PatientTelemetrySimulator(ClinicalProfileType.HYPERTENSIVE, 91L);
+        var first = new PatientTelemetrySimulator(ClinicalProfileType.HYPERTENSIVE, 42L);
+        var replay = new PatientTelemetrySimulator(ClinicalProfileType.HYPERTENSIVE, 42L);
         assertEquals(ClinicalProfileType.HYPERTENSIVE, first.getProfileType());
         assertEquals(76.0, first.getCurrentSample().getHeartRateBpm(), 1e-6);
         assertEquals(98.5, first.getCurrentSample().getSpo2Percentage(), 1e-6);
-        assertEquals(first.step(5, 4, false).getHeartRateBpm(),
-                replay.step(5, 4, false).getHeartRateBpm(), 1e-6);
-        assertEquals(first.getCurrentSample().getSpo2Percentage(),
-                replay.getCurrentSample().getSpo2Percentage(), 1e-6);
+        assertValidTelemetrySample(ClinicalProfileType.HYPERTENSIVE, first.getCurrentSample());
+
+        TelemetrySample firstExerciseSample = first.step(5, 4, false);
+        TelemetrySample replayExerciseSample = replay.step(5, 4, false);
+        assertEquals(firstExerciseSample.getHeartRateBpm(), replayExerciseSample.getHeartRateBpm(), 1e-6);
+        assertEquals(firstExerciseSample.getSpo2Percentage(), replayExerciseSample.getSpo2Percentage(), 1e-6);
+        assertValidTelemetrySample(ClinicalProfileType.HYPERTENSIVE, firstExerciseSample);
+        for (int step = 0; step < 3; step++) {
+            firstExerciseSample = first.step(5, 4, false);
+            assertValidTelemetrySample(ClinicalProfileType.HYPERTENSIVE, firstExerciseSample);
+        }
+        assertTrue(firstExerciseSample.getHeartRateBpm() > 76.0);
+        assertTrue(firstExerciseSample.getFatigueIndex() > 0.0);
+
+        TelemetrySample recoveredSample = firstExerciseSample;
+        for (int step = 0; step < 3; step++) {
+            recoveredSample = first.step(5, 0, true);
+            assertValidTelemetrySample(ClinicalProfileType.HYPERTENSIVE, recoveredSample);
+        }
+        assertTrue(recoveredSample.getHeartRateBpm() < firstExerciseSample.getHeartRateBpm());
+        assertTrue(recoveredSample.getFatigueIndex() < firstExerciseSample.getFatigueIndex());
+    }
+
+    @Test
+    void rejectsInvalidHypertensiveParametersBeforeSimulationCanStart() {
+        var invalidBaseline = assertThrows(IllegalArgumentException.class,
+                () -> new PatientProfileParameters(39.0, 98.5, 10.0, 0.10, 0.045,
+                        0.10, 0.08, 0.07, 0.016, -0.025, 0.7));
+        assertTrue(invalidBaseline.getMessage().contains("baselineHeartRateBpm"));
+
+        var missingBaseline = assertThrows(IllegalArgumentException.class,
+                () -> new PatientProfileParameters(Double.NaN, 98.5, 10.0, 0.10, 0.045,
+                        0.10, 0.08, 0.07, 0.016, -0.025, 0.7));
+        assertTrue(missingBaseline.getMessage().contains("baselineHeartRateBpm"));
+
+        assertThrows(NullPointerException.class,
+                () -> new PatientProfileDefinition(ClinicalProfileType.HYPERTENSIVE, null));
+
+        var registry = PatientProfileRegistry.withBuiltInProfiles();
+        assertThrows(IllegalArgumentException.class,
+                () -> registry.register(registry.get(ClinicalProfileType.HYPERTENSIVE)));
     }
 
     @Test
