@@ -4,7 +4,7 @@ import Session.SafetyChecker;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/** Retains a run after a heart-rate safety check blocks further progress. */
+/** Retains a run after a safety check blocks further progress. */
 final class SafetyPausedState extends SessionState {
     enum Reason {
         HEART_RATE_LIMIT_EXCEEDED(

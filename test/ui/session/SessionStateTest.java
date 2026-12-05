@@ -54,6 +54,10 @@ class SessionStateTest {
 
         var paused = assertInstanceOf(SafetyPausedState.class, state(session));
         assertEquals("Safety paused: heart rate exceeded the active exercise limit", paused.statusText());
+        var alert = SafetyAlertPresentation.forState(paused);
+        assertTrue(alert.visible());
+        assertEquals("SAFETY ALERT — Session paused because the heart rate exceeded the active exercise's safe limit.",
+                alert.message());
         assertEquals(0, progress(session).elapsedSeconds());
         assertSame(sample, session.telemetrySampleProperty().get());
     }
@@ -86,8 +90,30 @@ class SessionStateTest {
 
         var paused = assertInstanceOf(SafetyPausedState.class, state(session));
         assertEquals("Safety paused: pain score exceeded the critical limit", paused.statusText());
+        var alert = SafetyAlertPresentation.forState(paused);
+        assertTrue(alert.visible());
+        assertEquals("SAFETY ALERT — Session paused because the pain score exceeded the critical limit (7/10).",
+                alert.message());
         assertEquals(0, progress(session).elapsedSeconds());
         assertSame(sample, session.telemetrySampleProperty().get());
+    }
+
+    @Test
+    void safetyAlertIsHiddenForNormalPauseAndAfterSafetyPauseIsEnded() {
+        var normalPause = startSeededExercise(exercise("Squat", ExerciseGoal.Type.DURATION, 60, 5));
+        normalPause.perform(Action.PAUSE);
+        var normalAlert = SafetyAlertPresentation.forState(state(normalPause));
+        assertFalse(normalAlert.visible());
+        assertEquals("", normalAlert.message());
+
+        var safetyPause = startWithPainScoreSample(8);
+        safetyPause.tick();
+        assertTrue(SafetyAlertPresentation.forState(state(safetyPause)).visible());
+        assertTrue(safetyPause.end());
+
+        var endedAlert = SafetyAlertPresentation.forState(state(safetyPause));
+        assertFalse(endedAlert.visible());
+        assertEquals("", endedAlert.message());
     }
 
     @Test

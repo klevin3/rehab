@@ -62,12 +62,10 @@ final class SessionStatusPane extends BorderPane {
     void renderState(SessionState state) {
         status.setText(state.statusText());
         telemetryStatus.setText(state.telemetryStatusText());
-        boolean safetyPaused = state instanceof SafetyPausedState;
-        safetyAlert.setText(safetyPaused
-                ? ((SafetyPausedState) state).alertText()
-                : "");
-        safetyAlert.setVisible(safetyPaused);
-        safetyAlert.setManaged(safetyPaused);
+        SafetyAlertPresentation alert = SafetyAlertPresentation.forState(state);
+        safetyAlert.setText(alert.message());
+        safetyAlert.setVisible(alert.visible());
+        safetyAlert.setManaged(alert.visible());
 
         RunningState run = state.run();
         TherapyProtocol protocol = run == null ? null : run.protocol();
