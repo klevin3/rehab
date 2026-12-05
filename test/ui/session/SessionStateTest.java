@@ -112,6 +112,10 @@ class SessionStateTest {
         assertSame(paused, paused.confirmSafetyResume(Boolean.FALSE));
         assertTrue(paused.alertText().contains("Clinician confirmation is required before resuming."));
         assertInstanceOf(RunningState.class, paused.confirmSafetyResume(Boolean.TRUE));
+
+        assertTrue(paused.visibleActions().contains(Action.CONFIRM_SAFETY_RESUME));
+        assertTrue(session.perform(Action.CONFIRM_SAFETY_RESUME));
+        assertInstanceOf(RunningState.class, state(session));
     }
 
     @Test

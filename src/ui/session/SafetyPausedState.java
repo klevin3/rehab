@@ -59,7 +59,7 @@ final class SafetyPausedState extends SessionState {
 
     @Override
     Set<Action> visibleActions() {
-        return Set.of(Action.END);
+        return Set.of(Action.CONFIRM_SAFETY_RESUME, Action.END);
     }
 
     @Override
@@ -88,9 +88,10 @@ final class SafetyPausedState extends SessionState {
 
     @Override
     SessionState handleAction(Action action) {
-        if (action == Action.END) {
-            return new FinishedState(run, FinishedState.Outcome.ENDED);
-        }
-        throw new IllegalStateException("Unexpected safety-paused action: " + action);
+        return switch (action) {
+            case CONFIRM_SAFETY_RESUME -> confirmSafetyResume(Boolean.TRUE);
+            case END -> new FinishedState(run, FinishedState.Outcome.ENDED);
+            default -> throw new IllegalStateException("Unexpected safety-paused action: " + action);
+        };
     }
 }
