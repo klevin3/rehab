@@ -1,11 +1,16 @@
 package ui.session;
 
 /** Derives the monitor alert from the current session state. */
-record SafetyAlertPresentation(boolean visible, String message) {
+record SafetyAlertPresentation(boolean visible, String title, String message) {
+    private static final String ALERT_PREFIX = "SAFETY ALERT — ";
+
     static SafetyAlertPresentation forState(SessionState state) {
         if (state instanceof SafetyPausedState safetyPaused) {
-            return new SafetyAlertPresentation(true, safetyPaused.alertText());
+            String alert = safetyPaused.alertText();
+            String message = alert.startsWith(ALERT_PREFIX)
+                    ? alert.substring(ALERT_PREFIX.length()) : alert;
+            return new SafetyAlertPresentation(true, "Safety pause", message);
         }
-        return new SafetyAlertPresentation(false, "");
+        return new SafetyAlertPresentation(false, "", "");
     }
 }

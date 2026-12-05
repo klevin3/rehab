@@ -92,17 +92,69 @@
     -fx-opacity: 0.45;
 }
 
-/* Prominent notice shown when a session enters a safety pause. */
-.safety-alert {
-    -fx-background-color: #FEE2E2;
-    -fx-border-color: #B91C1C;
-    -fx-border-width: 1.5;
-    -fx-border-radius: 5;
-    -fx-background-radius: 5;
-    -fx-text-fill: #7F1D1D;
+/* Safety pause card in the session monitor. */
+.safety-alert-card {
+    -fx-background-color: #FFF4F2;
+    -fx-border-color: #D92D20;
+    -fx-border-width: 0 0 0 5;
+    -fx-border-radius: 7;
+    -fx-background-radius: 7;
+    -fx-padding: 12 14 10 14;
+}
+
+.safety-alert-icon {
+    -fx-background-color: #D92D20;
+    -fx-background-radius: 50%;
+    -fx-text-fill: white;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+    -fx-min-width: 30px;
+    -fx-pref-width: 30px;
+    -fx-max-width: 30px;
+    -fx-min-height: 30px;
+    -fx-pref-height: 30px;
+    -fx-max-height: 30px;
+}
+
+.safety-alert-title {
+    -fx-text-fill: #912018;
     -fx-font-size: 15px;
     -fx-font-weight: bold;
-    -fx-padding: 10 12 10 12;
+}
+
+.safety-alert-message {
+    -fx-text-fill: #5D1A16;
+    -fx-font-size: 13px;
+}
+
+.button.safety-alert-confirm-button {
+    -fx-background-color: #B42318;
+    -fx-background-radius: 6;
+    -fx-text-fill: white;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 8 16;
+}
+
+.button.safety-alert-confirm-button:hover {
+    -fx-background-color: #912018;
+}
+
+.button.safety-alert-end-button {
+    -fx-background-color: white;
+    -fx-background-radius: 6;
+    -fx-border-color: #B42318;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-text-fill: #912018;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 7 15;
+}
+
+.button.safety-alert-end-button:hover {
+    -fx-background-color: #FEE4E2;
 }
 
 /* tables */
