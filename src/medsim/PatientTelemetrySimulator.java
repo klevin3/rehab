@@ -28,6 +28,7 @@ public class PatientTelemetrySimulator {
     private static final double PAIN_FATIGUE_THRESHOLD = 7.5;
     private static final double PAIN_RECOVERY_FATIGUE_THRESHOLD = 5.0;
 
+    private final PatientProfileStrategy profile;
     private final ClinicalProfileType profileType;
     private final double baselineHr;
     private final double baselineSpo2;
@@ -48,8 +49,7 @@ public class PatientTelemetrySimulator {
      * @param seed        random seed for simulation reproducibility
      */
     public PatientTelemetrySimulator(ClinicalProfileType profileType, long seed) {
-        this(profileType, defaultBaselineHr(profileType), defaultBaselineSpo2(profileType), seed);
-        
+        this(defaultProfile(profileType), seed);
     }
 
     /**
@@ -62,7 +62,20 @@ public class PatientTelemetrySimulator {
      */
     public PatientTelemetrySimulator(ClinicalProfileType profileType, double baselineHr,
                                      double baselineSpo2, long seed) {
-        this.profileType = Objects.requireNonNull(profileType, "profileType must not be null");
+        this(defaultProfile(profileType), baselineHr, baselineSpo2, seed);
+    }
+
+    private PatientTelemetrySimulator(PatientProfileStrategy profile, long seed) {
+        this(profile,
+                Objects.requireNonNull(profile, "profile").parameters().baselineHeartRateBpm(),
+                profile.parameters().baselineSpo2Percentage(),
+                seed);
+    }
+
+    private PatientTelemetrySimulator(PatientProfileStrategy profile, double baselineHr,
+                                      double baselineSpo2, long seed) {
+        this.profile = Objects.requireNonNull(profile, "profile must not be null");
+        this.profileType = Objects.requireNonNull(profile.type(), "profile type must not be null");
         if (baselineHr < MIN_HR_BPM || baselineHr > MAX_HR_BPM) {
             throw new IllegalArgumentException("baselineHr out of physiological bounds");
         }
@@ -74,6 +87,17 @@ public class PatientTelemetrySimulator {
         this.seed = seed;
         this.random = new Random(seed);
         reset();
+    }
+
+    /** Creates a simulator directly from an extensible profile strategy. */
+    public static PatientTelemetrySimulator forProfile(PatientProfileStrategy profile, long seed) {
+        Objects.requireNonNull(profile, "profile must not be null");
+        return new PatientTelemetrySimulator(profile, seed);
+    }
+
+    private static PatientProfileStrategy defaultProfile(ClinicalProfileType profileType) {
+        Objects.requireNonNull(profileType, "profileType must not be null");
+        return PatientProfileRegistry.withBuiltInProfiles().get(profileType);
     }
 
     /**
@@ -109,54 +133,14 @@ public class PatientTelemetrySimulator {
 
         int effectiveIntensity = isResting ? 0 : exerciseIntensity;
 
-        double targetHr;
-        double hrAdaptationRate;
-        double targetSpo2;
-        double spo2AdaptationRate;
-        double fatigueRatePerSec;
-        double noiseAmplitude;
-
-        
-        switch (profileType) {
-            case ATHLETIC:
-                targetHr = baselineHr + (effectiveIntensity * 8.5);
-                hrAdaptationRate = isResting ? 0.10 : 0.08;
-                targetSpo2 = baselineSpo2 - (effectiveIntensity * 0.05);
-                spo2AdaptationRate = 0.15;
-                fatigueRatePerSec = isResting ? -0.06 : (0.008 * effectiveIntensity);
-                noiseAmplitude = 0.4;
-                break;
-
-            case CARDIAC_REHAB:
-                targetHr = baselineHr + (effectiveIntensity * 11.5);
-                hrAdaptationRate = isResting ? 0.035 : 0.12;
-                targetSpo2 = baselineSpo2 - (effectiveIntensity * 0.18);
-                spo2AdaptationRate = 0.08;
-                fatigueRatePerSec = isResting ? -0.03 : (0.018 * effectiveIntensity);
-                noiseAmplitude = 0.7;
-                break;
-
-            case FRAGILE_ELDERLY:
-                targetHr = baselineHr + (effectiveIntensity * 6.5);
-                hrAdaptationRate = isResting ? 0.03 : 0.05;
-                targetSpo2 = baselineSpo2 - (effectiveIntensity * 0.22);
-                spo2AdaptationRate = 0.06;
-                fatigueRatePerSec = isResting ? -0.025 : (0.024 * effectiveIntensity);
-                noiseAmplitude = 0.6;
-                break;
-
-            case PULMONARY_COPD:
-                targetHr = baselineHr + (effectiveIntensity * 9.5);
-                hrAdaptationRate = isResting ? 0.045 : 0.09;
-                targetSpo2 = baselineSpo2 - (effectiveIntensity * 0.75);
-                spo2AdaptationRate = isResting ? 0.04 : 0.07;
-                fatigueRatePerSec = isResting ? -0.03 : (0.020 * effectiveIntensity);
-                noiseAmplitude = 0.8;
-                break;
-
-            default:
-                throw new IllegalStateException("Unsupported clinical profile: " + profileType);
-        }
+        PatientProfileStrategy.TelemetryResponse response = profile.responseFor(
+                baselineHr, baselineSpo2, effectiveIntensity, isResting);
+        double targetHr = response.targetHeartRateBpm();
+        double hrAdaptationRate = response.heartRateAdaptationRate();
+        double targetSpo2 = response.targetSpo2Percentage();
+        double spo2AdaptationRate = response.spo2AdaptationRate();
+        double fatigueRatePerSec = response.fatigueRatePerSecond();
+        double noiseAmplitude = response.noiseAmplitude();
 
         // If the session random draw exceeded 0.85, perturb expected targets and Gaussian dispersion
         if (perturbedSession) {
@@ -203,27 +187,6 @@ public class PatientTelemetrySimulator {
 
     public ClinicalProfileType getProfileType() {
         return profileType;
-    }
-
-    private static double defaultBaselineHr(ClinicalProfileType type) {
-        Objects.requireNonNull(type, "profileType must not be null");
-        switch (type) {
-            case ATHLETIC:
-                return 58.0;
-            case CARDIAC_REHAB:
-                return 72.0;
-            case FRAGILE_ELDERLY:
-                return 68.0;
-            case PULMONARY_COPD:
-                return 78.0;
-            default:
-                return 70.0;
-        }
-    }
-
-    private static double defaultBaselineSpo2(ClinicalProfileType type) {
-        Objects.requireNonNull(type, "profileType must not be null");
-        return (type == ClinicalProfileType.PULMONARY_COPD) ? 95.0 : 98.5;
     }
 
     private static double clamp(double value, double min, double max) {

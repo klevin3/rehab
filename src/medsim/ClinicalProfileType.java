@@ -16,5 +16,8 @@ public enum ClinicalProfileType {
     FRAGILE_ELDERLY,
 
     /** Pulmonary patient prone to exertional desaturation (SpO2 drop) and dyspnea. */
-    PULMONARY_COPD
+    PULMONARY_COPD,
+
+    /** Illustrative simulation profile; it does not model blood pressure or diagnose hypertension. */
+    HYPERTENSIVE
 }
