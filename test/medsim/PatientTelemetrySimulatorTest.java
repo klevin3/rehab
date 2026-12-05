@@ -69,6 +69,48 @@ class PatientTelemetrySimulatorTest {
     }
 
     @Test
+    void everySuppliedProfileIsSelectableAndProducesValidTelemetry() {
+        var originalTypes = List.of(
+                ClinicalProfileType.ATHLETIC,
+                ClinicalProfileType.CARDIAC_REHAB,
+                ClinicalProfileType.FRAGILE_ELDERLY,
+                ClinicalProfileType.PULMONARY_COPD
+        );
+        var selectableTypes = List.of(ClinicalProfileType.values());
+        assertTrue(selectableTypes.containsAll(originalTypes),
+                "All four supplied profiles must remain available to the profile selectors");
+
+        for (ClinicalProfileType type : originalTypes) {
+            var simulator = new PatientTelemetrySimulator(type, 73L);
+            assertEquals(type, simulator.getProfileType(), "Simulator must use the selected profile");
+            assertValidTelemetrySample(type, simulator.getCurrentSample());
+
+            for (int step = 0; step < 20; step++) {
+                assertValidTelemetrySample(type, simulator.step(1, 5, false));
+            }
+            for (int step = 0; step < 10; step++) {
+                assertValidTelemetrySample(type, simulator.step(1, 0, true));
+            }
+        }
+    }
+
+    private static void assertValidTelemetrySample(ClinicalProfileType type, TelemetrySample sample) {
+        assertNotNull(sample, type + " must produce a telemetry sample");
+        assertTrue(sample.getElapsedSeconds() >= 0, type + " elapsed time must not be negative");
+        assertTrue(Double.isFinite(sample.getHeartRateBpm()), type + " heart rate must be finite");
+        assertTrue(sample.getHeartRateBpm() >= 40.0 && sample.getHeartRateBpm() <= 220.0,
+                type + " heart rate must remain within simulator bounds");
+        assertTrue(Double.isFinite(sample.getSpo2Percentage()), type + " SpO2 must be finite");
+        assertTrue(sample.getSpo2Percentage() >= 70.0 && sample.getSpo2Percentage() <= 100.0,
+                type + " SpO2 must remain within simulator bounds");
+        assertTrue(Double.isFinite(sample.getFatigueIndex()), type + " fatigue must be finite");
+        assertTrue(sample.getFatigueIndex() >= 0.0 && sample.getFatigueIndex() <= 10.0,
+                type + " fatigue must remain within simulator bounds");
+        assertTrue(sample.getPainScore() >= 0 && sample.getPainScore() <= 10,
+                type + " pain score must remain within simulator bounds");
+    }
+
+    @Test
     void registersAndSimulatesTheIllustrativeHypertensiveProfile() {
         var registry = PatientProfileRegistry.withBuiltInProfiles();
         var expectedTypes = List.of(
