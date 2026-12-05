@@ -16,6 +16,7 @@ import ui.session.SessionState.Action;
 public class SessionMonitorPane extends ScrollPane {
     private final IdleState idleState = new IdleState();
     private final ObjectProperty<SessionState> currentState = new SimpleObjectProperty<>(idleState);
+    private final SessionMonitorController sessionController = new SessionMonitorController(currentState);
     private final ObjectProperty<ExerciseProgress> exerciseProgress = new SimpleObjectProperty<>(ExerciseProgress.EMPTY);
     private final ObjectProperty<TelemetrySample> telemetrySample = new SimpleObjectProperty<>();
 
@@ -37,7 +38,8 @@ public class SessionMonitorPane extends ScrollPane {
                 exerciseProgress,
                 () -> performAction(Action.DONE),
                 () -> performAction(Action.SKIP),
-                currentState
+                currentState,
+                sessionController
         );
 
         currentState.addListener((observable, old, current) -> renderSessionState(current));
@@ -109,6 +111,10 @@ public class SessionMonitorPane extends ScrollPane {
     public TherapyProtocol getCurrentProtocol() {
         RunningState run = currentState.get().run();
         return run == null ? null : run.protocol();
+    }
+
+    SessionMonitorController sessionController() {
+        return sessionController;
     }
 
     // Stops the session timer if the state still has a run.

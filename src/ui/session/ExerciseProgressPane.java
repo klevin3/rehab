@@ -44,12 +44,13 @@ final class ExerciseProgressPane extends TitledPane {
     private final ComboBox<RehabilitationExercise> upcomingExerciseChoices = new ComboBox<>();
     private final Button addUpcomingExercise = new Button("Add exercise");
     private final Label upcomingExerciseMessage = new Label();
-    private final TableView<RehabilitationExercise> exerciseTable = createExerciseTable();
+    private final TableView<RehabilitationExercise> exerciseTable;
 
     // Binds the exercise list and owns its progress and upcoming-exercise controls.
     ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
                          ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip,
-                         ObjectProperty<SessionState> sessionState) {
+                         ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController) {
+        exerciseTable = createExerciseTable(progress, sessionController);
         countdownHeader.setAlignment(Pos.CENTER);
         countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
                 + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
@@ -148,6 +149,7 @@ final class ExerciseProgressPane extends TitledPane {
         doneButton.setDisable(!state.isActionEnabled(Action.DONE));
         skipButton.setVisible(visible.contains(Action.SKIP));
         skipButton.setDisable(!state.isActionEnabled(Action.SKIP));
+        exerciseTable.refresh();
     }
 
     // Updates the countdown and scrolls the active exercise into view when it changes.
@@ -168,8 +170,17 @@ final class ExerciseProgressPane extends TitledPane {
         }
     }
 
+    // Redraws the changed sequence while restoring the exact active exercise progress snapshot.
+    private void refreshAfterRemoval(ExerciseProgress activeProgress) {
+        exerciseTable.refresh();
+        renderProgress(activeProgress);
+    }
+
     // Creates the exercise columns and highlights the active row.
-    private TableView<RehabilitationExercise> createExerciseTable() {
+    private TableView<RehabilitationExercise> createExerciseTable(
+            ObservableValue<ExerciseProgress> progress,
+            SessionMonitorController sessionController
+    ) {
         TableView<RehabilitationExercise> table = new TableView<>();
         table.setFocusTraversable(false);
         var position = detailColumn("#", 35, exercise -> "");
@@ -178,6 +189,44 @@ final class ExerciseProgressPane extends TitledPane {
             cell.textProperty().bind(Bindings.when(cell.emptyProperty()).then("")
                     .otherwise(cell.indexProperty().add(1).asString()));
             return cell;
+        });
+        TableColumn<RehabilitationExercise, Void> removeColumn = new TableColumn<>("Action");
+        removeColumn.setPrefWidth(90);
+        removeColumn.setSortable(false);
+        removeColumn.setCellFactory(column -> new TableCell<>() {
+            private final Button remove = new Button("Remove");
+
+            {
+                remove.setStyle("-fx-padding: 2 6; -fx-font-size: 11px;");
+                remove.setAccessibleText("Remove upcoming exercise");
+                remove.setOnAction(event -> {
+                    int index = getIndex();
+                    if (index < 0 || index >= getTableView().getItems().size()) {
+                        upcomingExerciseMessage.setText("The selected exercise is no longer in the session plan.");
+                        return;
+                    }
+                    RehabilitationExercise selected = getTableView().getItems().get(index);
+                    ExerciseProgress activeProgress = progress.getValue();
+                    var result = sessionController.removeUpcomingExercise(index, selected);
+                    upcomingExerciseMessage.setText(result.message());
+                    if (result.successful()) {
+                        refreshAfterRemoval(activeProgress);
+                    }
+                });
+            }
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                int index = getIndex();
+                if (empty || index < 0 || index >= getTableView().getItems().size()) {
+                    setGraphic(null);
+                    return;
+                }
+                RehabilitationExercise exercise = getTableView().getItems().get(index);
+                boolean removable = sessionController.canRemoveUpcomingExercise(index, exercise);
+                setGraphic(removable ? remove : null);
+            }
         });
         table.getColumns().setAll(List.of(
                 position,
@@ -189,16 +238,21 @@ final class ExerciseProgressPane extends TitledPane {
                 detailColumn("Target", 64, exercise -> ExerciseCatalogController.formatGoal(exercise.getGoal())),
                 detailColumn("Target intensity", 94, exercise -> exercise.getTargetIntensity() + "/10"),
                 detailColumn("Maximum safe heart rate", 148,
-                        exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm()))));
+                        exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm())),
+                removeColumn));
         table.setRowFactory(view -> {
             TableRow<RehabilitationExercise> row = new TableRow<>();
             var active = row.emptyProperty().not()
-                    .and(row.indexProperty().isEqualTo(activeRow))
-                    .and(row.selectedProperty());
+                    .and(row.indexProperty().isEqualTo(activeRow));
             row.styleProperty().bind(Bindings.when(active)
-                    .then("-fx-background: derive(-fx-accent, 70%); -fx-font-weight: bold;")
+                    .then("-fx-background: #99D5CF; -fx-font-weight: bold;")
                     .otherwise(""));
             return row;
+        });
+        table.getSelectionModel().selectedIndexProperty().addListener((observable, previous, selected) -> {
+            if (selected.intValue() >= 0 && selected.intValue() != activeRow.get()) {
+                table.getSelectionModel().clearSelection();
+            }
         });
         table.setSkin(new TableViewSkin<>(table) {
             {

@@ -104,6 +104,42 @@ final class RunningState extends SessionState {
         return true;
     }
 
+    /**
+     * Checks a removal request without changing the plan. The zero-based index identifies the
+     * requested position in this run's current sequence, and the exercise must still be the same
+     * object at that position. Only indexes after the active exercise are eligible.
+     */
+    @Override
+    boolean canRemoveUpcomingExercise(int index, RehabilitationExercise expectedExercise) {
+        return expectedExercise != null
+                && canAddUpcomingExercise()
+                && index > this.index
+                && index < exercises.size()
+                && exercises.get(index) == expectedExercise
+                && index < protocol.getExercises().size()
+                && protocol.getExercises().get(index) == expectedExercise;
+    }
+
+    // Removes only a still-matching future occurrence from both the run and its source protocol.
+    @Override
+    boolean removeUpcomingExercise(int index, RehabilitationExercise expectedExercise) {
+        if (!canRemoveUpcomingExercise(index, expectedExercise)) {
+            return false;
+        }
+
+        // Recheck both positions immediately before changing either list.
+        if (exercises.get(index) != expectedExercise
+                || protocol.getExercises().get(index) != expectedExercise) {
+            return false;
+        }
+        RehabilitationExercise removedFromProtocol = protocol.removeExerciseAt(index);
+        if (removedFromProtocol != expectedExercise) {
+            return false;
+        }
+        RehabilitationExercise removedFromRun = exercises.remove(index);
+        return removedFromRun == expectedExercise;
+    }
+
     // Exposes exercise progress for the monitor to observe or bind to.
     ReadOnlyObjectProperty<ExerciseProgress> exerciseProgressProperty() {
         return exerciseProgress.getReadOnlyProperty();

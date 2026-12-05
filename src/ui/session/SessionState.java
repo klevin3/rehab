@@ -47,6 +47,16 @@ abstract sealed class SessionState permits IdleState, RunningState, PausedState,
         return false;
     }
 
+    // Checks whether the identified exercise is removable without changing the session.
+    boolean canRemoveUpcomingExercise(int index, RehabilitationExercise exercise) {
+        return false;
+    }
+
+    // Removes the identified future exercise when the current state permits it.
+    boolean removeUpcomingExercise(int index, RehabilitationExercise exercise) {
+        return false;
+    }
+
     // Returns the run retained by this state, or null if none is present.
     RunningState run() {
         return null;
