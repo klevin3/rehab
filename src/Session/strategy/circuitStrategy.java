@@ -6,4 +6,9 @@ public class circuitStrategy implements interfaceStrategy {
     public circuitStrategy(int cycleCount) {
         this.cycleCount = cycleCount;
     }
+
+    @Override
+    public String columnLabel() {
+        return "Circuit";
+    }
 }

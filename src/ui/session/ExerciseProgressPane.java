@@ -85,8 +85,8 @@ public final class ExerciseProgressPane extends TitledPane {
         progressCell.prefWidthProperty().bind(countdownLane.widthProperty());
         progressCell.prefHeightProperty().bind(countdownHeader.heightProperty());
         trackProgressPosition(countdownLane, progressCell);
-        Pane restLane = createRestLane(progressCell, progress, sessionState);
-        HBox exerciseList = new HBox(3, exerciseTable, countdownLane, restLane);
+        Pane strategyLane = createStrategyLane(progressCell, sessionState);
+        HBox exerciseList = new HBox(3, exerciseTable, countdownLane, strategyLane);
         HBox.setHgrow(exerciseTable, Priority.ALWAYS);
 
         addUpcomingExercise.getStyleClass().add("session-add-button");
@@ -115,13 +115,16 @@ public final class ExerciseProgressPane extends TitledPane {
         renderProgress(progress.getValue());
     }
 
-    private Pane createRestLane(HBox progressCell, ObservableValue<ExerciseProgress> progress,
-                                ObservableValue<SessionState> sessionState) {
-        Label restHeader = new Label("Rest");
-        restHeader.setAlignment(Pos.CENTER);
-        restHeader.setStyle(PROGRESS_HEADER_STYLE);
-        restHeader.layoutYProperty().bind(countdownHeader.layoutYProperty());
-        restHeader.prefHeightProperty().bind(countdownHeader.heightProperty());
+    private Pane createStrategyLane(HBox progressCell, ObservableValue<SessionState> sessionState) {
+        Label strategyHeader = new Label();
+        strategyHeader.textProperty().bind(Bindings.createStringBinding(() -> {
+            SessionState state = sessionState.getValue();
+            return state.isActive() ? state.run().strategyColumnLabel() : "";
+        }, sessionState));
+        strategyHeader.setAlignment(Pos.CENTER);
+        strategyHeader.setStyle(PROGRESS_HEADER_STYLE);
+        strategyHeader.layoutYProperty().bind(countdownHeader.layoutYProperty());
+        strategyHeader.prefHeightProperty().bind(countdownHeader.heightProperty());
 
         remainingRest.setAlignment(Pos.CENTER);
         remainingRest.setAccessibleText("Rest time left");
@@ -131,16 +134,14 @@ public final class ExerciseProgressPane extends TitledPane {
         remainingRest.visibleProperty().bind(progressCell.visibleProperty()
                 .and(remainingRest.textProperty().isNotEmpty()));
 
-        Pane restLane = new Pane(restHeader, remainingRest);
-        restLane.setMinWidth(64);
-        restLane.setMaxWidth(64);
-        restHeader.prefWidthProperty().bind(restLane.widthProperty());
-        remainingRest.prefWidthProperty().bind(restLane.widthProperty());
-        restLane.visibleProperty().bind(Bindings.createBooleanBinding(
-                () -> sessionState.getValue().isActive() && progress.getValue().restSeconds().isPresent(),
-                sessionState, progress));
-        restLane.managedProperty().bind(restLane.visibleProperty());
-        return restLane;
+        Pane strategyLane = new Pane(strategyHeader, remainingRest);
+        strategyLane.setMinWidth(84);
+        strategyLane.setMaxWidth(84);
+        strategyHeader.prefWidthProperty().bind(strategyLane.widthProperty());
+        remainingRest.prefWidthProperty().bind(strategyLane.widthProperty());
+        strategyLane.visibleProperty().bind(strategyHeader.textProperty().isNotEmpty());
+        strategyLane.managedProperty().bind(strategyLane.visibleProperty());
+        return strategyLane;
     }
 
     // Redraws the cells after catalog edits update exercise details.
@@ -178,7 +179,7 @@ public final class ExerciseProgressPane extends TitledPane {
     private void renderProgress(ExerciseProgress progress) {
         int seconds = progress.remainingSeconds().orElse(-1);
         remainingTime.setText(seconds < 0 ? "" : formatCountdown(seconds));
-        int restSeconds = progress.restSeconds().orElse(0);
+        int restSeconds = progress.restSeconds();
         remainingRest.setText(restSeconds > 0 ? formatCountdown(restSeconds) : "");
         countdownHeader.setText(progress.repetitionGoal() ? "Repetitions" : (seconds >= 0 ? "Time left" : ""));
 

@@ -55,8 +55,8 @@ public class restStrategy implements interfaceStrategy {
     }
 
     @Override
-    public boolean supportsRest() {
-        return true;
+    public String columnLabel() {
+        return "Rest";
     }
 
     @Override

@@ -46,4 +46,9 @@ public class durationStrategy implements interfaceStrategy {
     public void resetTrigger() {
         trigger = false;
     }
+
+    @Override
+    public String columnLabel() {
+        return "Duration";
+    }
 }

@@ -26,9 +26,8 @@ import medsim.TelemetrySample;
 final class RunningState extends SessionState {
     // Captures the current exercise, its position, and its timing for the monitor.
     record ExerciseProgress(RehabilitationExercise exercise, int index, long elapsedSeconds,
-                            OptionalInt remainingSeconds, boolean repetitionGoal, OptionalInt restSeconds) {
-        static final ExerciseProgress EMPTY =
-                new ExerciseProgress(null, -1, 0, OptionalInt.empty(), false, OptionalInt.empty());
+                            OptionalInt remainingSeconds, boolean repetitionGoal, int restSeconds) {
+        static final ExerciseProgress EMPTY = new ExerciseProgress(null, -1, 0, OptionalInt.empty(), false, 0);
     }
 
     private final IdleState idleState;
@@ -104,6 +103,10 @@ final class RunningState extends SessionState {
     // Returns the selected protocol, or null for a single-exercise run.
     TherapyProtocol protocol() {
         return protocol;
+    }
+
+    String strategyColumnLabel() {
+        return strategy.columnLabel();
     }
 
     // Returns the exercise sequence in run order.
@@ -194,14 +197,17 @@ final class RunningState extends SessionState {
     private ExerciseProgress progress() {
         OptionalInt remainingSeconds = goal != null && goal.type() == ExerciseGoal.Type.DURATION
                 ? OptionalInt.of((int) (goal.target() - elapsedSeconds)) : OptionalInt.empty();
-        OptionalInt restSeconds = exercise != null && strategy.supportsRest()
-                ? OptionalInt.of(strategy.restSeconds()) : OptionalInt.empty();
+        int restSeconds = exercise == null ? 0 : strategy.restSeconds();
         return new ExerciseProgress(exercise, index, elapsedSeconds, remainingSeconds, hasRepetitionGoal(), restSeconds);
     }
 
     // Checks whether the current exercise ends by counting repetitions.
     boolean hasRepetitionGoal() {
         return goal != null && goal.type() == ExerciseGoal.Type.REPETITIONS;
+    }
+
+    boolean isResting() {
+        return strategy.restSeconds() > 0;
     }
 
     // Shows whether a single exercise or a protocol is in progress.
@@ -216,9 +222,12 @@ final class RunningState extends SessionState {
         return "Running";
     }
 
-    // Shows Pause, Skip, and End, plus Done for repetition exercises.
+    // Shows Pause and End during recovery, and exercise actions when exercising.
     @Override
     Set<Action> visibleActions() {
+        if (isResting()) {
+            return Set.of(Action.PAUSE, Action.END);
+        }
         return hasRepetitionGoal() ? Set.of(Action.PAUSE, Action.SKIP, Action.END, Action.DONE)
                 : Set.of(Action.PAUSE, Action.SKIP, Action.END);
     }
@@ -290,7 +299,7 @@ final class RunningState extends SessionState {
             return telemetrySample.get();
         }
 
-        boolean resting = strategy.restSeconds() > 0;
+        boolean resting = isResting();
 
         final TelemetrySample sample;
         try {

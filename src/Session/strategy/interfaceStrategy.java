@@ -3,6 +3,8 @@ package Session.strategy;
 import medsim.TelemetrySample;
 
 public interface interfaceStrategy {
+    String columnLabel();
+
     default void setTrigger(TelemetrySample sample, int maxSafeHeartRateBpm) {
     }
 
@@ -11,10 +13,6 @@ public interface interfaceStrategy {
     }
 
     default void resetTrigger() {
-    }
-
-    default boolean supportsRest() {
-        return false;
     }
 
     default int restSeconds() {
