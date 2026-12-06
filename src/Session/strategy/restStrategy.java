@@ -81,7 +81,7 @@ public class restStrategy implements interfaceStrategy {
     }
 
     @Override
-    public int restSeconds() {
+    public int getRestSeconds() {
         return restSeconds;
     }
 

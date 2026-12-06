@@ -24,7 +24,7 @@ public interface interfaceStrategy {
     default void resetTrigger() {
     }
 
-    default int restSeconds() {
+    default int getRestSeconds() {
         return 0;
     }
 

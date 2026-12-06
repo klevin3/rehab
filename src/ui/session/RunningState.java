@@ -197,7 +197,7 @@ final class RunningState extends SessionState {
     private ExerciseProgress progress() {
         OptionalInt remainingSeconds = goal != null && goal.type() == ExerciseGoal.Type.DURATION
                 ? OptionalInt.of((int) (strategy.getDuration() - elapsedSeconds)) : OptionalInt.empty();
-        int restSeconds = exercise == null ? 0 : strategy.restSeconds();
+        int restSeconds = exercise == null ? 0 : strategy.getRestSeconds();
         return new ExerciseProgress(exercise, index, elapsedSeconds, remainingSeconds, hasRepetitionGoal(), restSeconds);
     }
 
@@ -207,7 +207,7 @@ final class RunningState extends SessionState {
     }
 
     boolean isResting() {
-        return strategy.restSeconds() > 0;
+        return strategy.getRestSeconds() > 0;
     }
 
     // Shows whether a single exercise or a protocol is in progress.
