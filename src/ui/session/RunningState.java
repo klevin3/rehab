@@ -382,7 +382,9 @@ final class RunningState extends SessionState {
         painBreachConfirmed = false;
 
         strategy.setIntensity(exercise.getTargetIntensity());
-        strategy.setDuration(goal.type() == ExerciseGoal.Type.DURATION ? goal.target() : 0);
+        if(goal.type() == ExerciseGoal.Type.DURATION){
+            strategy.setDuration(goal.target());
+        }
         strategy.setRecovery();
         strategy.resetTrigger();//resets the trigger
     }
