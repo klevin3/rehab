@@ -3,11 +3,11 @@ package ui.session;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
-import Session.ExecutionStrategy;
 import Session.PatientTelemetryAdapter;
 import Session.SafetyChecker;
-import Session.SequentialStrategy;
 import Session.TelemetrySource;
+import Session.strategy.interfaceStrategy;
+import Session.strategy.sequentialStrategy;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -26,8 +26,9 @@ import medsim.TelemetrySample;
 final class RunningState extends SessionState {
     // Captures the current exercise, its position, and its timing for the monitor.
     record ExerciseProgress(RehabilitationExercise exercise, int index, long elapsedSeconds,
-                            OptionalInt remainingSeconds, boolean repetitionGoal) {
-        static final ExerciseProgress EMPTY = new ExerciseProgress(null, -1, 0, OptionalInt.empty(), false);
+                            OptionalInt remainingSeconds, boolean repetitionGoal, OptionalInt restSeconds) {
+        static final ExerciseProgress EMPTY =
+                new ExerciseProgress(null, -1, 0, OptionalInt.empty(), false, OptionalInt.empty());
     }
 
     private final IdleState idleState;
@@ -35,7 +36,7 @@ final class RunningState extends SessionState {
     private final TherapyProtocol protocol;
     private final ObservableList<RehabilitationExercise> exercises;
     private final TelemetrySource telemetrySource;
-    private final ExecutionStrategy strategy;
+    private final interfaceStrategy strategy;
     private final ReadOnlyObjectWrapper<ExerciseProgress> exerciseProgress;
     private final ReadOnlyObjectWrapper<TelemetrySample> telemetrySample;
     private Timeline fxTimer;
@@ -53,7 +54,7 @@ final class RunningState extends SessionState {
     }
 
     RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
-                 List<RehabilitationExercise> exercises, ExecutionStrategy strategy) {
+                 List<RehabilitationExercise> exercises, interfaceStrategy strategy) {
         this(idleState, profile, protocol, exercises, new PatientTelemetryAdapter(profile, generateSeed()), strategy);
     }
 
@@ -66,12 +67,12 @@ final class RunningState extends SessionState {
     // Initializes a run with an explicit telemetry source, including deterministic test sources.
     RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
                  List<RehabilitationExercise> exercises, TelemetrySource telemetrySource) {
-        this(idleState, profile, protocol, exercises, telemetrySource, new SequentialStrategy());
+        this(idleState, profile, protocol, exercises, telemetrySource, new sequentialStrategy());
     }
 
     private RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
                          List<RehabilitationExercise> exercises, TelemetrySource telemetrySource,
-                         ExecutionStrategy strategy) {
+                         interfaceStrategy strategy) {
         this.idleState = idleState;
         this.profile = Objects.requireNonNull(profile, "profileType");
         this.protocol = protocol;
@@ -79,6 +80,7 @@ final class RunningState extends SessionState {
         this.exercises = FXCollections.observableArrayList(exercises);
         this.telemetrySource = Objects.requireNonNull(telemetrySource, "telemetrySource");
         this.strategy = Objects.requireNonNull(strategy, "strategy");
+        strategy.resetTrigger();
         activateExercise(0);
         exerciseProgress = new ReadOnlyObjectWrapper<>(progress());
         telemetrySample = new ReadOnlyObjectWrapper<>(telemetrySource.getCurrentSample());
@@ -192,7 +194,9 @@ final class RunningState extends SessionState {
     private ExerciseProgress progress() {
         OptionalInt remainingSeconds = goal != null && goal.type() == ExerciseGoal.Type.DURATION
                 ? OptionalInt.of((int) (goal.target() - elapsedSeconds)) : OptionalInt.empty();
-        return new ExerciseProgress(exercise, index, elapsedSeconds, remainingSeconds, hasRepetitionGoal());
+        OptionalInt restSeconds = exercise != null && strategy.supportsRest()
+                ? OptionalInt.of(strategy.restSeconds()) : OptionalInt.empty();
+        return new ExerciseProgress(exercise, index, elapsedSeconds, remainingSeconds, hasRepetitionGoal(), restSeconds);
     }
 
     // Checks whether the current exercise ends by counting repetitions.
@@ -272,7 +276,7 @@ final class RunningState extends SessionState {
         };
     }
 
-    // Advances telemetry and exercise time, moving on when a timed goal is reached.
+    // Advances recovery or exercise time, moving on when a timed goal is reached.
     @Override
     TelemetrySample tick(Consumer<SessionState> transition) {
         int maxSafeHeartRateBpm = exercise.getMaxSafeHeartRateBpm();
@@ -286,9 +290,12 @@ final class RunningState extends SessionState {
             return telemetrySample.get();
         }
 
+        boolean resting = strategy.restSeconds() > 0;
+
         final TelemetrySample sample;
         try {
-            sample = telemetrySource.step(1, exercise.getTargetIntensity(), false);
+            sample = telemetrySource.step(1, resting ? 0 : exercise.getTargetIntensity(), resting);
+
         } catch (RuntimeException exception) {
             transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.INVALID_TELEMETRY));
             return telemetrySample.get();
@@ -316,8 +323,13 @@ final class RunningState extends SessionState {
             painBreachConfirmed = false;
         }
 
-        strategy.checkTreshold(sample, maxSafeHeartRateBpm);//check if threshold has been exceeded
+        if (resting) {
+            strategy.rest();
+            exerciseProgress.set(progress());
+            return sample;
+        }
 
+        strategy.setTrigger(sample, maxSafeHeartRateBpm);//sets a trigger if a threshold has been exceeded
         elapsedSeconds++;
         if (goal.type() == ExerciseGoal.Type.DURATION && elapsedSeconds == goal.target()) {
             SessionState next = advanceExercise();
@@ -334,6 +346,7 @@ final class RunningState extends SessionState {
     private SessionState advanceExercise() {
         int nextIndex = index + 1;
         if (nextIndex < exercises.size()) {
+            strategy.checkTrigger();//sets Strategies and reset trigger
             activateExercise(nextIndex);
             exerciseProgress.set(progress());
             return this;
@@ -353,6 +366,5 @@ final class RunningState extends SessionState {
         elapsedSeconds = 0;
         heartRateBreachConfirmed = false;
         painBreachConfirmed = false;
-        strategy.resetExerciseThreshold();
     }
 }

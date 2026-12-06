@@ -23,6 +23,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import medsim.ClinicalProfileType;
+import ui.session.SessionSetup.AdaptiveResponse;
 import ui.session.SessionSetup.Mode;
 
 final class SessionModePane extends TitledPane {
@@ -41,7 +42,8 @@ final class SessionModePane extends TitledPane {
     private final ComboBox<ClinicalProfileType> profileChoices = new ComboBox<>(
             FXCollections.observableArrayList(ClinicalProfileType.values()));
     private final TextField threshold = new TextField();
-    private final ComboBox<String> response = new ComboBox<>();
+    private final ComboBox<AdaptiveResponse> response = new ComboBox<>(
+            FXCollections.observableArrayList(AdaptiveResponse.values()));
     private final TextField amount = new TextField();
     private final TextField cycles = new TextField();
     private final VBox modeSelection = new VBox(6);
@@ -168,14 +170,12 @@ final class SessionModePane extends TitledPane {
         threshold.setTextFormatter(new TextFormatter<>(change ->
                 change.getControlNewText().matches(PERCENT_INPUT) ? change : null));
 
-        String restInterval = "Rest interval";
-        response.getItems().setAll(restInterval, "Reduce duration", "Reduce intensity");
         response.setPromptText("Select a response");
         response.setAccessibleText("Adaptive response");
 
         amount.setPrefWidth(NUMBER_FIELD_WIDTH);
         amount.setTextFormatter(new TextFormatter<>(change -> {
-            String pattern = restInterval.equals(response.getValue()) ? WHOLE_NUMBER_INPUT : PERCENT_INPUT;
+            String pattern = response.getValue() == AdaptiveResponse.REST_INTERVAL ? WHOLE_NUMBER_INPUT : PERCENT_INPUT;
             return change.getControlNewText().matches(pattern) ? change : null;
         }));
         amount.visibleProperty().bind(response.valueProperty().isNotNull());
@@ -183,7 +183,7 @@ final class SessionModePane extends TitledPane {
         amount.accessibleTextProperty().bind(amount.promptTextProperty());
         response.valueProperty().addListener((observable, old, selected) -> {
             amount.clear();
-            amount.setPromptText(restInterval.equals(selected) ? "Seconds" : "Reduction %");
+            amount.setPromptText(selected == AdaptiveResponse.REST_INTERVAL ? "Seconds" : "Reduction %");
         });
 
         HBox options = new HBox(8, threshold, response, amount);

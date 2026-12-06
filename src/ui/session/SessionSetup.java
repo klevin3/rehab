@@ -17,13 +17,30 @@ import medsim.ClinicalProfileType;
 final class SessionSetup {
     enum Mode { SINGLE, PROTOCOL }
 
+    enum AdaptiveResponse {
+        REST_INTERVAL("Rest interval"),
+        REDUCE_DURATION("Reduce duration"),
+        REDUCE_INTENSITY("Reduce intensity");
+
+        private final String label;
+
+        AdaptiveResponse(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
     private final ObjectProperty<Mode> mode = new SimpleObjectProperty<>();
     private final ObjectProperty<RehabilitationExercise> exercise = new SimpleObjectProperty<>();
     private final ObjectProperty<ClinicalProfileType> profile = new SimpleObjectProperty<>();
     private final ObjectProperty<TherapyProtocol> protocol = new SimpleObjectProperty<>();
     private final StringProperty modality = new SimpleStringProperty("Sequential");
     private final StringProperty adaptiveThreshold = new SimpleStringProperty("");
-    private final StringProperty adaptiveResponse = new SimpleStringProperty();
+    private final ObjectProperty<AdaptiveResponse> adaptiveResponse = new SimpleObjectProperty<>();
     private final StringProperty adaptiveAmount = new SimpleStringProperty("");
     private final StringProperty circuitCycles = new SimpleStringProperty("");
     private final ObjectProperty<ClinicalProfileType> protocolProfile = new SimpleObjectProperty<>();
@@ -76,7 +93,7 @@ final class SessionSetup {
         return adaptiveThreshold;
     }
 
-    StringProperty adaptiveResponseProperty() {
+    ObjectProperty<AdaptiveResponse> adaptiveResponseProperty() {
         return adaptiveResponse;
     }
 

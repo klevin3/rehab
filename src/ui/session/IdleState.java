@@ -1,9 +1,11 @@
 package ui.session;
 
-import Session.AdaptiveStrategy;
-import Session.CircuitStrategy;
-import Session.ExecutionStrategy;
-import Session.SequentialStrategy;
+import Session.strategy.circuitStrategy;
+import Session.strategy.durationStrategy;
+import Session.strategy.interfaceStrategy;
+import Session.strategy.intensityStrategy;
+import Session.strategy.restStrategy;
+import Session.strategy.sequentialStrategy;
 import java.util.Set;
 import ui.session.SessionSetup.Mode;
 
@@ -53,26 +55,33 @@ final class IdleState extends SessionState {
     @Override
     RunningState handleAction(Action action) {
         var protocol = setup.modeProperty().get() == Mode.PROTOCOL ? setup.protocolProperty().get() : null;
-        ExecutionStrategy strategy = protocol == null ? new SequentialStrategy() : createProtocolStrategy();//for single mode receive Sequential
+        interfaceStrategy strategy = protocol == null ? new sequentialStrategy() : createProtocolStrategy();//for single mode receive Sequential
         return new RunningState(this, setup.selectedProfile(), protocol, setup.selectedExercisesProperty().get(),
                 strategy);
     }
 
 
     //Creates a ProcolStrategy to pass to runningState
-    private ExecutionStrategy createProtocolStrategy() {
+    private interfaceStrategy createProtocolStrategy() {
         String modality = setup.modalityProperty().get();
         try {
             if ("Adaptive".equals(modality)) {
-                return new AdaptiveStrategy(
-                        parseDecimal(setup.adaptiveThresholdProperty().get()),
-                        setup.adaptiveResponseProperty().get(),
-                        parseDecimal(setup.adaptiveAmountProperty().get()));
+                var response = setup.adaptiveResponseProperty().get();
+                if (response == null) {
+                    throw new IllegalStateException("Select an Adaptive response.");
+                }
+                double threshold = parseDecimal(setup.adaptiveThresholdProperty().get());
+                double amount = parseDecimal(setup.adaptiveAmountProperty().get());
+                return switch (response) {
+                    case REST_INTERVAL -> new restStrategy(threshold, (int) amount, true, true);
+                    case REDUCE_DURATION -> new durationStrategy(threshold, amount, true, true);
+                    case REDUCE_INTENSITY -> new intensityStrategy(threshold, amount, true, true);
+                };
             }
             if ("Circuit".equals(modality)) {
-                return new CircuitStrategy(Integer.parseInt(setup.circuitCyclesProperty().get()));
+                return new circuitStrategy(Integer.parseInt(setup.circuitCyclesProperty().get()));
             }
-            return new SequentialStrategy();
+            return new sequentialStrategy();
         } catch (NumberFormatException exception) {
             throw new IllegalStateException("Enter valid numbers for the selected protocol modality.", exception);
         }

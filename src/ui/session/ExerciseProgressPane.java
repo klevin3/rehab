@@ -35,10 +35,14 @@ import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
 
 public final class ExerciseProgressPane extends TitledPane {
+    private static final String PROGRESS_HEADER_STYLE = "-fx-background-color: -fx-inner-border, -fx-body-color; "
+            + "-fx-background-insets: 0, 1; -fx-font-weight: bold;";
+
     private final IntegerProperty activeRow = new SimpleIntegerProperty(-1);
     private final ObjectProperty<TableRow<RehabilitationExercise>> renderedActiveRow = new SimpleObjectProperty<>();
     private final Label countdownHeader = new Label();
     private final Label remainingTime = new Label();
+    private final Label remainingRest = new Label();
     private final Button doneButton = new Button("Done");
     private final Button skipButton = new Button("Skip");
     private final Button addUpcomingExercise = new Button("+");
@@ -52,8 +56,7 @@ public final class ExerciseProgressPane extends TitledPane {
                          Runnable openExerciseCatalog) {
         exerciseTable = createExerciseTable(progress, sessionController);
         countdownHeader.setAlignment(Pos.CENTER);
-        countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
-                + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
+        countdownHeader.setStyle(PROGRESS_HEADER_STYLE);
         remainingTime.setAlignment(Pos.CENTER);
         remainingTime.setAccessibleText("Time left");
         remainingTime.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
@@ -82,7 +85,8 @@ public final class ExerciseProgressPane extends TitledPane {
         progressCell.prefWidthProperty().bind(countdownLane.widthProperty());
         progressCell.prefHeightProperty().bind(countdownHeader.heightProperty());
         trackProgressPosition(countdownLane, progressCell);
-        HBox exerciseList = new HBox(3, exerciseTable, countdownLane);
+        Pane restLane = createRestLane(progressCell, progress, sessionState);
+        HBox exerciseList = new HBox(3, exerciseTable, countdownLane, restLane);
         HBox.setHgrow(exerciseTable, Priority.ALWAYS);
 
         addUpcomingExercise.getStyleClass().add("session-add-button");
@@ -109,6 +113,34 @@ public final class ExerciseProgressPane extends TitledPane {
         doneButton.setOnAction(event -> onDone.run());
         progress.addListener((observable, old, current) -> renderProgress(current));
         renderProgress(progress.getValue());
+    }
+
+    private Pane createRestLane(HBox progressCell, ObservableValue<ExerciseProgress> progress,
+                                ObservableValue<SessionState> sessionState) {
+        Label restHeader = new Label("Rest");
+        restHeader.setAlignment(Pos.CENTER);
+        restHeader.setStyle(PROGRESS_HEADER_STYLE);
+        restHeader.layoutYProperty().bind(countdownHeader.layoutYProperty());
+        restHeader.prefHeightProperty().bind(countdownHeader.heightProperty());
+
+        remainingRest.setAlignment(Pos.CENTER);
+        remainingRest.setAccessibleText("Rest time left");
+        remainingRest.setStyle("-fx-font-weight: bold;");
+        remainingRest.translateYProperty().bind(progressCell.translateYProperty());
+        remainingRest.prefHeightProperty().bind(progressCell.heightProperty());
+        remainingRest.visibleProperty().bind(progressCell.visibleProperty()
+                .and(remainingRest.textProperty().isNotEmpty()));
+
+        Pane restLane = new Pane(restHeader, remainingRest);
+        restLane.setMinWidth(64);
+        restLane.setMaxWidth(64);
+        restHeader.prefWidthProperty().bind(restLane.widthProperty());
+        remainingRest.prefWidthProperty().bind(restLane.widthProperty());
+        restLane.visibleProperty().bind(Bindings.createBooleanBinding(
+                () -> sessionState.getValue().isActive() && progress.getValue().restSeconds().isPresent(),
+                sessionState, progress));
+        restLane.managedProperty().bind(restLane.visibleProperty());
+        return restLane;
     }
 
     // Redraws the cells after catalog edits update exercise details.
@@ -145,7 +177,9 @@ public final class ExerciseProgressPane extends TitledPane {
     // Updates the countdown and scrolls the active exercise into view when it changes.
     private void renderProgress(ExerciseProgress progress) {
         int seconds = progress.remainingSeconds().orElse(-1);
-        remainingTime.setText(seconds < 0 ? "" : "%02d:%02d".formatted(seconds / 60, seconds % 60));
+        remainingTime.setText(seconds < 0 ? "" : formatCountdown(seconds));
+        int restSeconds = progress.restSeconds().orElse(0);
+        remainingRest.setText(restSeconds > 0 ? formatCountdown(restSeconds) : "");
         countdownHeader.setText(progress.repetitionGoal() ? "Repetitions" : (seconds >= 0 ? "Time left" : ""));
 
         int index = progress.index();
@@ -158,6 +192,10 @@ public final class ExerciseProgressPane extends TitledPane {
         } else {
             exerciseTable.getSelectionModel().clearSelection();
         }
+    }
+
+    private static String formatCountdown(int seconds) {
+        return "%02d:%02d".formatted(seconds / 60, seconds % 60);
     }
 
     // Redraws the changed sequence while restoring the exact active exercise progress snapshot.
