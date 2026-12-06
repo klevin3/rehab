@@ -23,9 +23,4 @@ public class sequentialStrategy implements interfaceStrategy {
     public final int getDuration() {
         return durationSeconds;
     }
-
-    @Override
-    public String columnLabel() {
-        return "Sequential";
-    }
 }

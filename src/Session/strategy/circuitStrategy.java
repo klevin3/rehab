@@ -1,12 +1,25 @@
 package Session.strategy;
 
 public class circuitStrategy implements interfaceStrategy {
-    private final int cycleCount;
+    private int cycleCount;
     private int durationSeconds;
     private int intensity;
 
     public circuitStrategy(int cycleCount) {
-        this.cycleCount = cycleCount;
+        // The session starts the first cycle immediately.
+        this.cycleCount = Math.max(1, cycleCount) - 1;
+    }
+
+    @Override
+    public int getLoop() {
+        return cycleCount;
+    }
+
+    @Override
+    public void loop() {
+        if (cycleCount > 0) {
+            cycleCount--;
+        }
     }
 
     @Override
@@ -27,10 +40,5 @@ public class circuitStrategy implements interfaceStrategy {
     @Override
     public final int getDuration() {
         return durationSeconds;
-    }
-
-    @Override
-    public String columnLabel() {
-        return "Circuit";
     }
 }

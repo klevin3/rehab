@@ -352,9 +352,13 @@ final class RunningState extends SessionState {
         return sample;
     }
 
-    // Activates the next exercise or completes the run when the sequence is exhausted.
+    // Advances the sequence, starts the next cycle, or completes the run.
     private SessionState advanceExercise() {
         int nextIndex = index + 1;
+        if (nextIndex == exercises.size() && strategy.getLoop() > 0) {//restart if strategy has a loop
+            strategy.loop();
+            nextIndex = 0;
+        }
         if (nextIndex < exercises.size()) {
             activateExercise(nextIndex);
             exerciseProgress.set(progress());

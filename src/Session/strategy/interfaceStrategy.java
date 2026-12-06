@@ -3,7 +3,9 @@ package Session.strategy;
 import medsim.TelemetrySample;
 
 public interface interfaceStrategy {
-    String columnLabel();
+    default String columnLabel() {
+        return "";
+    }
 
     void setIntensity(int intensity);
 
@@ -27,5 +29,12 @@ public interface interfaceStrategy {
     }
 
     default void rest() {
+    }
+
+    default int getLoop() {
+        return 0;
+    }
+
+    default void loop() {
     }
 }
