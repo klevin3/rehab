@@ -9,6 +9,8 @@ public class restStrategy implements interfaceStrategy {
     private final int restIntervalSeconds;
     private final boolean heartRateTrigger;
     private final boolean fatigueTrigger;
+    private int durationSeconds;
+    private int intensity;
     private boolean trigger;
     private int restSeconds;
 
@@ -44,14 +46,33 @@ public class restStrategy implements interfaceStrategy {
     }
 
     @Override
-    public void checkTrigger() {
+    public void setRecovery() {
         restSeconds = trigger ? restIntervalSeconds : 0;
-        resetTrigger();
     }
 
     @Override
     public void resetTrigger() {
         trigger = false;
+    }
+
+    @Override
+    public final void setIntensity(int intensity) {
+        this.intensity = intensity;
+    }
+
+    @Override
+    public final int getIntensity() {
+        return intensity;
+    }
+
+    @Override
+    public final void setDuration(int durationSeconds) {
+        this.durationSeconds = durationSeconds;
+    }
+
+    @Override
+    public final int getDuration() {
+        return durationSeconds;
     }
 
     @Override

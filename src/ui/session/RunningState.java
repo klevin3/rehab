@@ -196,7 +196,7 @@ final class RunningState extends SessionState {
     // Builds a progress snapshot with a countdown for timed exercises.
     private ExerciseProgress progress() {
         OptionalInt remainingSeconds = goal != null && goal.type() == ExerciseGoal.Type.DURATION
-                ? OptionalInt.of((int) (goal.target() - elapsedSeconds)) : OptionalInt.empty();
+                ? OptionalInt.of((int) (strategy.getDuration() - elapsedSeconds)) : OptionalInt.empty();
         int restSeconds = exercise == null ? 0 : strategy.restSeconds();
         return new ExerciseProgress(exercise, index, elapsedSeconds, remainingSeconds, hasRepetitionGoal(), restSeconds);
     }
@@ -303,7 +303,7 @@ final class RunningState extends SessionState {
 
         final TelemetrySample sample;
         try {
-            sample = telemetrySource.step(1, resting ? 0 : exercise.getTargetIntensity(), resting);
+            sample = telemetrySource.step(1, resting ? 0 : strategy.getIntensity(), resting);
 
         } catch (RuntimeException exception) {
             transition.accept(new SafetyPausedState(this, SafetyPausedState.Reason.INVALID_TELEMETRY));
@@ -339,8 +339,9 @@ final class RunningState extends SessionState {
         }
 
         strategy.setTrigger(sample, maxSafeHeartRateBpm);//sets a trigger if a threshold has been exceeded
+
         elapsedSeconds++;
-        if (goal.type() == ExerciseGoal.Type.DURATION && elapsedSeconds == goal.target()) {
+        if (goal.type() == ExerciseGoal.Type.DURATION && elapsedSeconds == strategy.getDuration()) {
             SessionState next = advanceExercise();
             if (next != this) {
                 transition.accept(next);
@@ -355,7 +356,6 @@ final class RunningState extends SessionState {
     private SessionState advanceExercise() {
         int nextIndex = index + 1;
         if (nextIndex < exercises.size()) {
-            strategy.checkTrigger();//sets Strategies and reset trigger
             activateExercise(nextIndex);
             exerciseProgress.set(progress());
             return this;
@@ -372,8 +372,14 @@ final class RunningState extends SessionState {
         this.index = index;
         exercise = exercises.get(index);
         goal = exercise.getGoal();
+
         elapsedSeconds = 0;
         heartRateBreachConfirmed = false;
         painBreachConfirmed = false;
+
+        strategy.setIntensity(exercise.getTargetIntensity());
+        strategy.setDuration(goal.type() == ExerciseGoal.Type.DURATION ? goal.target() : 0);
+        strategy.setRecovery();
+        strategy.resetTrigger();//resets the trigger
     }
 }
