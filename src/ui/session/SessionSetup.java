@@ -8,6 +8,8 @@ import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyListProperty;
 import javafx.beans.property.ReadOnlyListWrapper;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import medsim.ClinicalProfileType;
@@ -19,6 +21,11 @@ final class SessionSetup {
     private final ObjectProperty<RehabilitationExercise> exercise = new SimpleObjectProperty<>();
     private final ObjectProperty<ClinicalProfileType> profile = new SimpleObjectProperty<>();
     private final ObjectProperty<TherapyProtocol> protocol = new SimpleObjectProperty<>();
+    private final StringProperty modality = new SimpleStringProperty("Sequential");
+    private final StringProperty adaptiveThreshold = new SimpleStringProperty("");
+    private final StringProperty adaptiveResponse = new SimpleStringProperty();
+    private final StringProperty adaptiveAmount = new SimpleStringProperty("");
+    private final StringProperty circuitCycles = new SimpleStringProperty("");
     private final ObjectProperty<ClinicalProfileType> protocolProfile = new SimpleObjectProperty<>();
     private final ReadOnlyListWrapper<RehabilitationExercise> selectedExercises = new ReadOnlyListWrapper<>();
     private final BooleanBinding canStart = Bindings.createBooleanBinding(
@@ -59,6 +66,26 @@ final class SessionSetup {
     // Holds the therapy protocol selected in Protocol mode.
     ObjectProperty<TherapyProtocol> protocolProperty() {
         return protocol;
+    }
+
+    StringProperty modalityProperty() {
+        return modality;
+    }
+
+    StringProperty adaptiveThresholdProperty() {
+        return adaptiveThreshold;
+    }
+
+    StringProperty adaptiveResponseProperty() {
+        return adaptiveResponse;
+    }
+
+    StringProperty adaptiveAmountProperty() {
+        return adaptiveAmount;
+    }
+
+    StringProperty circuitCyclesProperty() {
+        return circuitCycles;
     }
 
     // Supplies the list for preview and the run, or null until an exercise or protocol is selected.

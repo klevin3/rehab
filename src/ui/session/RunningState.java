@@ -3,8 +3,10 @@ package ui.session;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import Session.ExecutionStrategy;
 import Session.PatientTelemetryAdapter;
 import Session.SafetyChecker;
+import Session.SequentialStrategy;
 import Session.TelemetrySource;
 import java.util.List;
 import java.util.Objects;
@@ -33,6 +35,7 @@ final class RunningState extends SessionState {
     private final TherapyProtocol protocol;
     private final ObservableList<RehabilitationExercise> exercises;
     private final TelemetrySource telemetrySource;
+    private final ExecutionStrategy strategy;
     private final ReadOnlyObjectWrapper<ExerciseProgress> exerciseProgress;
     private final ReadOnlyObjectWrapper<TelemetrySample> telemetrySample;
     private Timeline fxTimer;
@@ -49,6 +52,11 @@ final class RunningState extends SessionState {
         this(idleState, profile, protocol, exercises, generateSeed());
     }
 
+    RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
+                 List<RehabilitationExercise> exercises, ExecutionStrategy strategy) {
+        this(idleState, profile, protocol, exercises, new PatientTelemetryAdapter(profile, generateSeed()), strategy);
+    }
+
     // Initializes seeded telemetry and publishes the first exercise and sample.
     RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
                  List<RehabilitationExercise> exercises, long seed) {
@@ -58,12 +66,19 @@ final class RunningState extends SessionState {
     // Initializes a run with an explicit telemetry source, including deterministic test sources.
     RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
                  List<RehabilitationExercise> exercises, TelemetrySource telemetrySource) {
+        this(idleState, profile, protocol, exercises, telemetrySource, new SequentialStrategy());
+    }
+
+    private RunningState(IdleState idleState, ClinicalProfileType profile, TherapyProtocol protocol,
+                         List<RehabilitationExercise> exercises, TelemetrySource telemetrySource,
+                         ExecutionStrategy strategy) {
         this.idleState = idleState;
         this.profile = Objects.requireNonNull(profile, "profileType");
         this.protocol = protocol;
         // The run owns its working list; future additions and removals are also persisted to the protocol.
         this.exercises = FXCollections.observableArrayList(exercises);
         this.telemetrySource = Objects.requireNonNull(telemetrySource, "telemetrySource");
+        this.strategy = Objects.requireNonNull(strategy, "strategy");
         activateExercise(0);
         exerciseProgress = new ReadOnlyObjectWrapper<>(progress());
         telemetrySample = new ReadOnlyObjectWrapper<>(telemetrySource.getCurrentSample());
@@ -301,6 +316,8 @@ final class RunningState extends SessionState {
             painBreachConfirmed = false;
         }
 
+        strategy.checkTreshold(sample, maxSafeHeartRateBpm);//check if threshold has been exceeded
+
         elapsedSeconds++;
         if (goal.type() == ExerciseGoal.Type.DURATION && elapsedSeconds == goal.target()) {
             SessionState next = advanceExercise();
@@ -336,5 +353,6 @@ final class RunningState extends SessionState {
         elapsedSeconds = 0;
         heartRateBreachConfirmed = false;
         painBreachConfirmed = false;
+        strategy.resetExerciseThreshold();
     }
 }

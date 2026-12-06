@@ -57,6 +57,11 @@ final class SessionModePane extends TitledPane {
         exerciseChoices.valueProperty().bindBidirectional(setup.exerciseProperty());
         profileChoices.valueProperty().bindBidirectional(setup.profileProperty());
         protocolChoices.valueProperty().bindBidirectional(setup.protocolProperty());
+        modalityChoices.valueProperty().bindBidirectional(setup.modalityProperty());
+        threshold.textProperty().bindBidirectional(setup.adaptiveThresholdProperty());
+        response.valueProperty().bindBidirectional(setup.adaptiveResponseProperty());
+        amount.textProperty().bindBidirectional(setup.adaptiveAmountProperty());
+        cycles.textProperty().bindBidirectional(setup.circuitCyclesProperty());
         start.visibleProperty().bind(modeSelection.disableProperty().not()
                 .and(setup.canStart()).and(hasRequiredModalityInputs()));
         start.disableProperty().bind(start.visibleProperty().not());
@@ -118,7 +123,6 @@ final class SessionModePane extends TitledPane {
         Label profileLabel = new Label("Patient profile");
         profileLabel.setLabelFor(profileChoices);
 
-        modalityChoices.getSelectionModel().selectFirst();
         Label modalityLabel = new Label("Modality");
         modalityLabel.setLabelFor(modalityChoices);
 
