@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import medsim.strategy.PatientProfileStrategy;
 
 /**
  * Characterization tests verifying nominal deterministic trajectories,
@@ -169,8 +170,19 @@ class PatientTelemetrySimulatorTest {
                         0.10, 0.08, 0.07, 0.016, -0.025, 0.7));
         assertTrue(missingBaseline.getMessage().contains("baselineHeartRateBpm"));
 
+        var missingParameters = new PatientProfileStrategy() {
+            @Override
+            public ClinicalProfileType type() {
+                return ClinicalProfileType.HYPERTENSIVE;
+            }
+
+            @Override
+            public PatientProfileParameters parameters() {
+                return null;
+            }
+        };
         assertThrows(NullPointerException.class,
-                () -> new PatientProfileDefinition(ClinicalProfileType.HYPERTENSIVE, null));
+                () -> new PatientProfileRegistry().register(missingParameters));
 
         var registry = PatientProfileRegistry.withBuiltInProfiles();
         assertThrows(IllegalArgumentException.class,
@@ -187,8 +199,17 @@ class PatientTelemetrySimulatorTest {
         var registry = PatientProfileRegistry.withBuiltInProfiles();
         assertThrows(IllegalArgumentException.class,
                 () -> registry.register(registry.get(ClinicalProfileType.HYPERTENSIVE)));
-        assertThrows(NullPointerException.class,
-                () -> new PatientProfileDefinition(null, registry.get(ClinicalProfileType.ATHLETIC).parameters()));
+        assertThrows(NullPointerException.class, () -> registry.register(new PatientProfileStrategy() {
+            @Override
+            public ClinicalProfileType type() {
+                return null;
+            }
+
+            @Override
+            public PatientProfileParameters parameters() {
+                return registry.get(ClinicalProfileType.ATHLETIC).parameters();
+            }
+        }));
         assertThrows(IllegalArgumentException.class,
                 () -> new PatientProfileParameters(230.0, 98.5, 10.0, 0.1, 0.04,
                         0.1, 0.08, 0.07, 0.016, -0.025, 0.7));

@@ -1,12 +1,15 @@
-package medsim;
+package medsim.strategy;
 
-/** Supplies profile-specific response parameters to the shared telemetry calculation. */
+import medsim.ClinicalProfileType;
+import medsim.PatientProfileParameters;
+
+/** Supplies one patient profile's parameters to the shared telemetry simulator. */
 public interface PatientProfileStrategy {
     ClinicalProfileType type();
 
     PatientProfileParameters parameters();
 
-    /** Calculates only the profile-specific targets and rates; the simulator applies the common dynamics. */
+    /** Calculates profile-specific targets while leaving the common dynamics to the simulator. */
     default TelemetryResponse responseFor(double baselineHr, double baselineSpo2,
                                           int effectiveIntensity, boolean isResting) {
         PatientProfileParameters values = parameters();
