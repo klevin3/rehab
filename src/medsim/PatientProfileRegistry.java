@@ -4,6 +4,12 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
+import medsim.strategy.AthleticProfileStrategy;
+import medsim.strategy.CardiacRehabProfileStrategy;
+import medsim.strategy.FragileElderlyProfileStrategy;
+import medsim.strategy.HypertensiveProfileStrategy;
+import medsim.strategy.PatientProfileStrategy;
+import medsim.strategy.PulmonaryCopdProfileStrategy;
 
 /** Registry mapping profile identifiers to their independent response strategies. */
 public final class PatientProfileRegistry {
@@ -17,23 +23,11 @@ public final class PatientProfileRegistry {
     /** Creates a registry containing the supplied profiles and the illustrative hypertensive profile. */
     public static PatientProfileRegistry withBuiltInProfiles() {
         var registry = new PatientProfileRegistry();
-        registry.register(definition(ClinicalProfileType.ATHLETIC,
-                new PatientProfileParameters(58.0, 98.5, 8.5, 0.08, 0.10,
-                        0.05, 0.15, 0.15, 0.008, -0.06, 0.4)));
-        registry.register(definition(ClinicalProfileType.CARDIAC_REHAB,
-                new PatientProfileParameters(72.0, 98.5, 11.5, 0.12, 0.035,
-                        0.18, 0.08, 0.08, 0.018, -0.03, 0.7)));
-        registry.register(definition(ClinicalProfileType.FRAGILE_ELDERLY,
-                new PatientProfileParameters(68.0, 98.5, 6.5, 0.05, 0.03,
-                        0.22, 0.06, 0.06, 0.024, -0.025, 0.6)));
-        registry.register(definition(ClinicalProfileType.PULMONARY_COPD,
-                new PatientProfileParameters(78.0, 95.0, 9.5, 0.09, 0.045,
-                        0.75, 0.07, 0.04, 0.020, -0.03, 0.8)));
-        // Simulation-only values; hypertension is a blood-pressure condition and this
-        // telemetry model does not measure blood pressure.
-        registry.register(definition(ClinicalProfileType.HYPERTENSIVE,
-                new PatientProfileParameters(76.0, 98.5, 10.0, 0.10, 0.045,
-                        0.10, 0.08, 0.07, 0.016, -0.025, 0.7)));
+        registry.register(new AthleticProfileStrategy());
+        registry.register(new CardiacRehabProfileStrategy());
+        registry.register(new FragileElderlyProfileStrategy());
+        registry.register(new PulmonaryCopdProfileStrategy());
+        registry.register(new HypertensiveProfileStrategy());
         return registry;
     }
 
@@ -64,9 +58,4 @@ public final class PatientProfileRegistry {
         return List.copyOf(types);
     }
 
-    private static PatientProfileDefinition definition(
-            ClinicalProfileType type, PatientProfileParameters parameters
-    ) {
-        return new PatientProfileDefinition(type, parameters);
-    }
 }
