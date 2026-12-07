@@ -5,6 +5,8 @@ import Organization.TherapyProtocol;
 import java.util.List;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TitledPane;
@@ -16,6 +18,8 @@ import ui.session.SessionState.Action;
 public class SessionMonitorPane extends ScrollPane {
     private final IdleState idleState = new IdleState();
     private final ObjectProperty<SessionState> currentState = new SimpleObjectProperty<>(idleState);
+    private final ReadOnlyObjectWrapper<SafetyAlertPresentation> safetyAlertPresentation =
+            new ReadOnlyObjectWrapper<>(SafetyAlertPresentation.forState(idleState));
     private final SessionMonitorController sessionController = new SessionMonitorController(currentState);
     private final ObjectProperty<ExerciseProgress> exerciseProgress = new SimpleObjectProperty<>(ExerciseProgress.EMPTY);
     private final ObjectProperty<TelemetrySample> telemetrySample = new SimpleObjectProperty<>();
@@ -100,8 +104,28 @@ public class SessionMonitorPane extends ScrollPane {
     // Updates setup availability, the status summary, and the exercise controls for the new state.
     private void renderSessionState(SessionState state) {
         modePane.setSetupAllowed(state.allowsSetup());
+        safetyAlertPresentation.set(SafetyAlertPresentation.forState(state));
         statusPane.renderState(state);
         renderExerciseProgress(exerciseProgress.get());
+    }
+
+    /** Exposes the current safety alert so the application can display it above every page. */
+    public ReadOnlyObjectProperty<SafetyAlertPresentation> safetyAlertPresentationProperty() {
+        return safetyAlertPresentation.getReadOnlyProperty();
+    }
+
+    /** Confirms resumption from the application-wide safety alert. */
+    public void confirmSafetyResume() {
+        if (currentState.get() instanceof SafetyPausedState) {
+            performAction(Action.CONFIRM_SAFETY_RESUME);
+        }
+    }
+
+    /** Ends the safety-paused session from the application-wide safety alert. */
+    public void endSafetyPausedSession() {
+        if (currentState.get() instanceof SafetyPausedState) {
+            performAction(Action.END);
+        }
     }
 
     // Updates the current exercise in the summary and refreshes the Done and Skip controls.
