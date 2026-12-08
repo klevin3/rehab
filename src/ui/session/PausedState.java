@@ -24,10 +24,10 @@ final class PausedState extends SessionState {
         return "Paused";
     }
 
-    // Shows Resume and End, and keeps Done visible for repetition exercises.
+    // Shows Resume and End, and keeps Done visible for repetition exercises outside recovery.
     @Override
     Set<Action> visibleActions() {
-        return run.hasRepetitionGoal() ? Set.of(Action.RESUME, Action.END, Action.DONE)
+        return run.hasRepetitionGoal() && !run.isResting() ? Set.of(Action.RESUME, Action.END, Action.DONE)
                 : Set.of(Action.RESUME, Action.END);
     }
 

@@ -20,6 +20,7 @@ import medsim.ClinicalProfileType;
 import medsim.TelemetrySample;
 import org.junit.jupiter.api.Test;
 import ui.session.RunningState.ExerciseProgress;
+import ui.session.SessionSetup.AdaptiveResponse;
 import ui.session.SessionSetup.Mode;
 import ui.session.SessionState.Action;
 
@@ -209,6 +210,141 @@ class SessionStateActionsTest {
     }
 
     @Test
+    void sequentialModeRunsThePrescribedOrderOnce() {
+        var session = new SessionStateHarness();
+        var idle = assertInstanceOf(IdleState.class, session.sessionStateProperty().get());
+        assertEquals("Sequential", idle.setup().modalityProperty().get());
+
+        var expectedOrder = List.of(
+                new RehabilitationExercise("Step-up", AnatomicalDistrict.LOWER_LIMB,
+                        new ExerciseGoal(ExerciseGoal.Type.DURATION, 2)),
+                new RehabilitationExercise("Squat", AnatomicalDistrict.LOWER_LIMB,
+                        new ExerciseGoal(ExerciseGoal.Type.DURATION, 3)),
+                new RehabilitationExercise("Heel raise", AnatomicalDistrict.LOWER_LIMB,
+                        new ExerciseGoal(ExerciseGoal.Type.DURATION, 4)));
+        var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.ATHLETIC);
+        for (var exercise : expectedOrder) {
+            exercise.setTargetIntensity(0);
+            exercise.setMaxSafeHeartRateBpm(220);
+            protocol.addExercise(exercise);
+        }
+
+        session.startProtocolSession(protocol);
+
+        for (var exercise : expectedOrder) {
+            for (int remaining = exercise.getGoal().target(); remaining > 0; remaining--) {
+                assertSame(exercise, progress(session).exercise());
+                assertEquals(remaining, progress(session).remainingSeconds().orElseThrow());
+                assertEquals(0, progress(session).restSeconds());
+                session.tick();
+            }
+        }
+        var finished = assertInstanceOf(FinishedState.class, session.sessionStateProperty().get());
+        assertEquals("Completed", finished.statusText());
+        assertNull(progress(session).exercise());
+        assertEquals(9, session.telemetrySampleProperty().get().getElapsedSeconds());
+    }
+
+    @Test
+    void circuitModeRunsThePrescribedOrderForThreeCycles() {
+        var session = new SessionStateHarness();
+        var setup = assertInstanceOf(IdleState.class, session.sessionStateProperty().get()).setup();
+        setup.modalityProperty().set("Circuit");
+        setup.circuitCyclesProperty().set("3");
+        var first = timedExercise("Step-up", 2, 0);
+        var second = timedExercise("Squat", 3, 0);
+
+        session.startProtocolSession(protocolWith(first, second));
+
+        assertEquals(3, progress(session).totalCycles());
+        for (int cycle = 0; cycle < 3; cycle++) {
+            assertSame(first, progress(session).exercise());
+            assertEquals(0, progress(session).elapsedSeconds());
+            assertEquals(cycle, progress(session).completedCycles());
+            session.advanceSeconds(2);
+            assertSame(second, progress(session).exercise());
+            assertEquals(0, progress(session).elapsedSeconds());
+            assertEquals(cycle, progress(session).completedCycles());
+            session.advanceSeconds(3);
+        }
+        assertCompleted(session);
+        assertEquals(3, progress(session).completedCycles());
+        assertEquals(15, session.telemetrySampleProperty().get().getElapsedSeconds());
+    }
+
+    @Test
+    void adaptiveDurationReducesTheNextExerciseAndItsCountdown() {
+        var first = timedExercise("Step-up", 2, 0);
+        var second = timedExercise("Squat", 8, 0);
+        var session = startAdaptiveSession(AdaptiveResponse.REDUCE_DURATION, "50", first, second);
+
+        session.tick();
+        assertSame(first, progress(session).exercise());
+        assertEquals(1, progress(session).remainingSeconds().orElseThrow());
+        assertTrue(progress(session).adjustedDuration().isEmpty());
+
+        session.tick();
+        assertSame(second, progress(session).exercise());
+        assertEquals(4, progress(session).adjustedDuration().orElseThrow());
+        assertEquals(4, progress(session).remainingSeconds().orElseThrow());
+        assertEquals(8, second.getGoal().target());
+        session.advanceSeconds(3);
+        assertSame(second, progress(session).exercise());
+        assertEquals(1, progress(session).remainingSeconds().orElseThrow());
+        session.tick();
+        assertCompleted(session);
+    }
+
+    @Test
+    void adaptiveIntensityReducesTheNextExerciseIntensity() {
+        var first = timedExercise("Step-up", 2, 0);
+        var second = timedExercise("Squat", 8, 8);
+        var session = startAdaptiveSession(AdaptiveResponse.REDUCE_INTENSITY, "50", first, second);
+
+        session.tick();
+        assertSame(first, progress(session).exercise());
+        assertTrue(progress(session).adjustedIntensity().isEmpty());
+
+        session.tick();
+        assertSame(second, progress(session).exercise());
+        assertEquals(4, progress(session).adjustedIntensity().orElseThrow());
+        assertEquals(8, progress(session).remainingSeconds().orElseThrow());
+        assertEquals(8, second.getTargetIntensity());
+        session.advanceSeconds(8);
+        assertCompleted(session);
+    }
+
+    @Test
+    void adaptiveRestCountsDownBetweenExercises() {
+        var first = timedExercise("Step-up", 2, 0);
+        var second = timedExercise("Squat", 4, 0);
+        var session = startAdaptiveSession(AdaptiveResponse.REST_INTERVAL, "3", first, second);
+
+        session.tick();
+        assertSame(first, progress(session).exercise());
+        assertEquals(0, progress(session).restSeconds());
+
+        session.tick();
+        for (int rest = 3; rest > 0; rest--) {
+            assertSame(second, progress(session).exercise());
+            assertEquals(rest, progress(session).restSeconds());
+            assertEquals(0, progress(session).elapsedSeconds());
+            assertEquals(4, progress(session).remainingSeconds().orElseThrow());
+            assertFalse(session.perform(Action.SKIP));
+            session.tick();
+        }
+        assertEquals(0, progress(session).restSeconds());
+        assertEquals(0, progress(session).elapsedSeconds());
+        assertEquals(5, session.telemetrySampleProperty().get().getElapsedSeconds());
+
+        session.tick();
+        assertEquals(1, progress(session).elapsedSeconds());
+        assertTrue(session.sessionStateProperty().get().isActionEnabled(Action.SKIP));
+        session.advanceSeconds(3);
+        assertCompleted(session);
+    }
+
+    @Test
     void rejectsProtocolsWithoutExercisesOrAssignedProfile() {
         var session = new SessionStateHarness();
         var noProfile = new TherapyProtocol("Missing profile");
@@ -281,6 +417,41 @@ class SessionStateActionsTest {
 
     private static ExerciseProgress progress(SessionStateHarness session) {
         return session.exerciseProgressProperty().get();
+    }
+
+    private static SessionStateHarness startAdaptiveSession(AdaptiveResponse response, String amount,
+                                                            RehabilitationExercise... exercises) {
+        var session = new SessionStateHarness();
+        var setup = assertInstanceOf(IdleState.class, session.sessionStateProperty().get()).setup();
+        setup.modalityProperty().set("Adaptive");
+        // A 100% margin triggers on any valid exercise sample, regardless of simulator noise.
+        setup.adaptiveThresholdProperty().set("100");
+        setup.adaptiveResponseProperty().set(response);
+        setup.adaptiveAmountProperty().set(amount);
+        session.startProtocolSession(protocolWith(exercises));
+        return session;
+    }
+
+    private static TherapyProtocol protocolWith(RehabilitationExercise... exercises) {
+        var protocol = new TherapyProtocol("Lower limb", ClinicalProfileType.ATHLETIC);
+        for (var exercise : exercises) {
+            protocol.addExercise(exercise);
+        }
+        return protocol;
+    }
+
+    private static RehabilitationExercise timedExercise(String name, int seconds, int intensity) {
+        var exercise = new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, seconds));
+        exercise.setTargetIntensity(intensity);
+        exercise.setMaxSafeHeartRateBpm(220);
+        return exercise;
+    }
+
+    private static void assertCompleted(SessionStateHarness session) {
+        var finished = assertInstanceOf(FinishedState.class, session.sessionStateProperty().get());
+        assertEquals("Completed", finished.statusText());
+        assertNull(progress(session).exercise());
     }
 
     private static RehabilitationExercise exercise(String name, int intensity) {

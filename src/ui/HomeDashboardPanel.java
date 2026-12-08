@@ -227,10 +227,6 @@ public class HomeDashboardPanel extends Application {
         return home;
     }
 
-    private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page) {
-        return pageButton(title, group, workspace, page, () -> {});
-    }
-
     private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page,
                                    Runnable beforeNavigate) {
         ToggleButton button = new ToggleButton(title);

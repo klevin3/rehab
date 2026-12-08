@@ -1,6 +1,7 @@
 package ui.session;
 
 import Exercise.ExerciseGoal;
+import Exercise.ExerciseIntensityLimits;
 import Exercise.RehabilitationExercise;
 import java.util.List;
 import java.util.function.Function;
@@ -35,10 +36,14 @@ import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
 
 public final class ExerciseProgressPane extends TitledPane {
+    private static final String PROGRESS_HEADER_STYLE = "-fx-background-color: -fx-inner-border, -fx-body-color; "
+            + "-fx-background-insets: 0, 1; -fx-font-weight: bold;";
+
     private final IntegerProperty activeRow = new SimpleIntegerProperty(-1);
     private final ObjectProperty<TableRow<RehabilitationExercise>> renderedActiveRow = new SimpleObjectProperty<>();
     private final Label countdownHeader = new Label();
     private final Label remainingTime = new Label();
+    private final Label strategyValue = new Label();
     private final Button doneButton = new Button("Done");
     private final Button skipButton = new Button("Skip");
     private final Button addUpcomingExercise = new Button("+");
@@ -52,8 +57,7 @@ public final class ExerciseProgressPane extends TitledPane {
                          Runnable openExerciseCatalog) {
         exerciseTable = createExerciseTable(progress, sessionController);
         countdownHeader.setAlignment(Pos.CENTER);
-        countdownHeader.setStyle("-fx-background-color: -fx-inner-border, -fx-body-color; "
-                + "-fx-background-insets: 0, 1; -fx-font-weight: bold;");
+        countdownHeader.setStyle(PROGRESS_HEADER_STYLE);
         remainingTime.setAlignment(Pos.CENTER);
         remainingTime.setAccessibleText("Time left");
         remainingTime.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
@@ -82,7 +86,8 @@ public final class ExerciseProgressPane extends TitledPane {
         progressCell.prefWidthProperty().bind(countdownLane.widthProperty());
         progressCell.prefHeightProperty().bind(countdownHeader.heightProperty());
         trackProgressPosition(countdownLane, progressCell);
-        HBox exerciseList = new HBox(3, exerciseTable, countdownLane);
+        Pane strategyLane = createStrategyLane(progressCell, progress, sessionState);
+        HBox exerciseList = new HBox(3, exerciseTable, countdownLane, strategyLane);
         HBox.setHgrow(exerciseTable, Priority.ALWAYS);
 
         addUpcomingExercise.getStyleClass().add("session-add-button");
@@ -109,6 +114,40 @@ public final class ExerciseProgressPane extends TitledPane {
         doneButton.setOnAction(event -> onDone.run());
         progress.addListener((observable, old, current) -> renderProgress(current));
         renderProgress(progress.getValue());
+    }
+
+    private Pane createStrategyLane(HBox progressCell, ObservableValue<ExerciseProgress> progress,
+                                    ObservableValue<SessionState> sessionState) {
+        var finishedCircuit = Bindings.createBooleanBinding(
+                () -> sessionState.getValue() instanceof FinishedState && progress.getValue().totalCycles() > 0,
+                sessionState, progress);
+        Label strategyHeader = new Label();
+        strategyHeader.textProperty().bind(Bindings.createStringBinding(() -> {
+            SessionState state = sessionState.getValue();
+            return state.isActive() || finishedCircuit.get() ? state.run().strategyColumnLabel() : "";
+        }, sessionState, finishedCircuit));
+        strategyHeader.setAlignment(Pos.CENTER);
+        strategyHeader.setStyle(PROGRESS_HEADER_STYLE);
+        strategyHeader.layoutYProperty().bind(countdownHeader.layoutYProperty());
+        strategyHeader.prefHeightProperty().bind(countdownHeader.heightProperty());
+
+        strategyValue.setAlignment(Pos.CENTER);
+        strategyValue.setStyle("-fx-font-weight: bold;");
+        strategyValue.translateYProperty().bind(Bindings.when(finishedCircuit)
+                .then(strategyHeader.layoutYProperty().add(strategyHeader.heightProperty()))
+                .otherwise(progressCell.translateYProperty()));
+        strategyValue.prefHeightProperty().bind(progressCell.heightProperty());
+        strategyValue.visibleProperty().bind(progressCell.visibleProperty().or(finishedCircuit)
+                .and(strategyValue.textProperty().isNotEmpty()));
+
+        Pane strategyLane = new Pane(strategyHeader, strategyValue);
+        strategyLane.setMinWidth(84);
+        strategyLane.setMaxWidth(84);
+        strategyHeader.prefWidthProperty().bind(strategyLane.widthProperty());
+        strategyValue.prefWidthProperty().bind(strategyLane.widthProperty());
+        strategyLane.visibleProperty().bind(strategyHeader.textProperty().isNotEmpty());
+        strategyLane.managedProperty().bind(strategyLane.visibleProperty());
+        return strategyLane;
     }
 
     // Redraws the cells after catalog edits update exercise details.
@@ -145,7 +184,8 @@ public final class ExerciseProgressPane extends TitledPane {
     // Updates the countdown and scrolls the active exercise into view when it changes.
     private void renderProgress(ExerciseProgress progress) {
         int seconds = progress.remainingSeconds().orElse(-1);
-        remainingTime.setText(seconds < 0 ? "" : "%02d:%02d".formatted(seconds / 60, seconds % 60));
+        remainingTime.setText(seconds < 0 || progress.adjustedDuration().isPresent() ? "" : formatCountdown(seconds));
+        renderStrategyValue(progress);
         countdownHeader.setText(progress.repetitionGoal() ? "Repetitions" : (seconds >= 0 ? "Time left" : ""));
 
         int index = progress.index();
@@ -158,6 +198,28 @@ public final class ExerciseProgressPane extends TitledPane {
         } else {
             exerciseTable.getSelectionModel().clearSelection();
         }
+    }
+
+    private void renderStrategyValue(ExerciseProgress progress) {
+        if (progress.totalCycles() > 0) {
+            strategyValue.setAccessibleText("Completed cycles");
+            strategyValue.setText("%d/%d".formatted(progress.completedCycles(), progress.totalCycles()));
+        } else if (progress.restSeconds() > 0) {
+            strategyValue.setAccessibleText("Rest time left");
+            strategyValue.setText(formatCountdown(progress.restSeconds()));
+        } else if (progress.adjustedDuration().isPresent()) {
+            strategyValue.setAccessibleText("Adjusted duration remaining");
+            strategyValue.setText(formatCountdown(progress.remainingSeconds().getAsInt()));
+        } else if (progress.adjustedIntensity().isPresent()) {
+            strategyValue.setAccessibleText("Adjusted intensity");
+            strategyValue.setText(progress.adjustedIntensity().getAsInt() + "/" + ExerciseIntensityLimits.MAX_INTENSITY);
+        } else {
+            strategyValue.setText("");
+        }
+    }
+
+    private static String formatCountdown(int seconds) {
+        return "%02d:%02d".formatted(seconds / 60, seconds % 60);
     }
 
     // Redraws the changed sequence while restoring the exact active exercise progress snapshot.

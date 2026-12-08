@@ -4,6 +4,8 @@ import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
 import java.util.List;
 import javafx.beans.InvalidationListener;
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -12,21 +14,38 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.RadioButton;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import medsim.ClinicalProfileType;
+import ui.session.SessionSetup.AdaptiveResponse;
 import ui.session.SessionSetup.Mode;
 
 final class SessionModePane extends TitledPane {
+    private static final String ADAPTIVE = "Adaptive";
+    private static final String CIRCUIT = "Circuit";
+    private static final String WHOLE_NUMBER_INPUT = "[0-9]*";
+    private static final String PERCENT_INPUT = "[0-9]*(?:[.,][0-9]*)?";
+    private static final double NUMBER_FIELD_WIDTH = 120;
+
     private final RadioButton singleMode = new RadioButton("Single");
     private final RadioButton protocolMode = new RadioButton("Protocol");
     private final ComboBox<RehabilitationExercise> exerciseChoices = new ComboBox<>();
     private final ComboBox<TherapyProtocol> protocolChoices = new ComboBox<>();
+    private final ComboBox<String> modalityChoices = new ComboBox<>(
+            FXCollections.observableArrayList("Sequential", ADAPTIVE, CIRCUIT));
     private final ComboBox<ClinicalProfileType> profileChoices = new ComboBox<>(
             FXCollections.observableArrayList(ClinicalProfileType.values()));
+    private final TextField threshold = new TextField();
+    private final ComboBox<AdaptiveResponse> response = new ComboBox<>(
+            FXCollections.observableArrayList(AdaptiveResponse.values()));
+    private final TextField amount = new TextField();
+    private final TextField cycles = new TextField();
     private final VBox modeSelection = new VBox(6);
     private final Button start = new Button("Start");
     private final Label startError = new Label();
@@ -40,7 +59,13 @@ final class SessionModePane extends TitledPane {
         exerciseChoices.valueProperty().bindBidirectional(setup.exerciseProperty());
         profileChoices.valueProperty().bindBidirectional(setup.profileProperty());
         protocolChoices.valueProperty().bindBidirectional(setup.protocolProperty());
-        start.visibleProperty().bind(modeSelection.disableProperty().not().and(setup.canStart()));
+        modalityChoices.valueProperty().bindBidirectional(setup.modalityProperty());
+        threshold.textProperty().bindBidirectional(setup.adaptiveThresholdProperty());
+        response.valueProperty().bindBidirectional(setup.adaptiveResponseProperty());
+        amount.textProperty().bindBidirectional(setup.adaptiveAmountProperty());
+        cycles.textProperty().bindBidirectional(setup.circuitCyclesProperty());
+        start.visibleProperty().bind(modeSelection.disableProperty().not()
+                .and(setup.canStart()).and(hasRequiredModalityInputs()));
         start.disableProperty().bind(start.visibleProperty().not());
 
         InvalidationListener clearStartError = observable -> startError.setText("");
@@ -100,6 +125,9 @@ final class SessionModePane extends TitledPane {
         Label profileLabel = new Label("Patient profile");
         profileLabel.setLabelFor(profileChoices);
 
+        Label modalityLabel = new Label("Modality");
+        modalityLabel.setLabelFor(modalityChoices);
+
         exerciseChoices.visibleProperty().bind(singleMode.selectedProperty());
         protocolChoices.visibleProperty().bind(protocolMode.selectedProperty());
         profileChoices.visibleProperty().bind(singleMode.selectedProperty());
@@ -116,9 +144,15 @@ final class SessionModePane extends TitledPane {
         protocolRow.setAlignment(Pos.CENTER_LEFT);
         protocolRow.setMinHeight(28);
 
+        StackPane modalityDetails = new StackPane(createAdaptiveOptions(), createCircuitOptions());
+        HBox modalityRow = new HBox(8, modalityLabel, modalityChoices, modalityDetails);
+        modalityRow.setAlignment(Pos.CENTER_LEFT);
+        modalityRow.setMinHeight(28);
+        modalityRow.visibleProperty().bind(protocolMode.selectedProperty());
+
         start.getStyleClass().add("session-button");
         start.managedProperty().bind(start.visibleProperty());
-        modeSelection.getChildren().setAll(singleRow, protocolRow);
+        modeSelection.getChildren().setAll(singleRow, protocolRow, modalityRow);
         BorderPane modeContent = new BorderPane(modeSelection);
         modeContent.setRight(start);
         BorderPane.setAlignment(start, Pos.CENTER_RIGHT);
@@ -127,6 +161,64 @@ final class SessionModePane extends TitledPane {
         startError.visibleProperty().bind(startError.textProperty().isNotEmpty());
         startError.managedProperty().bind(startError.visibleProperty());
         return new VBox(6, modeContent, startError);
+    }
+
+    private HBox createAdaptiveOptions() {
+        threshold.setPrefWidth(NUMBER_FIELD_WIDTH);
+        threshold.setPromptText("Threshold %");
+        threshold.setAccessibleText(threshold.getPromptText());
+        threshold.setTextFormatter(new TextFormatter<>(change ->
+                change.getControlNewText().matches(PERCENT_INPUT) ? change : null));
+
+        response.setPromptText("Select a response");
+        response.setAccessibleText("Adaptive response");
+
+        amount.setPrefWidth(NUMBER_FIELD_WIDTH);
+        amount.setTextFormatter(new TextFormatter<>(change -> {
+            String pattern = response.getValue() == AdaptiveResponse.REST_INTERVAL ? WHOLE_NUMBER_INPUT : PERCENT_INPUT;
+            return change.getControlNewText().matches(pattern) ? change : null;
+        }));
+        amount.visibleProperty().bind(response.valueProperty().isNotNull());
+        amount.managedProperty().bind(amount.visibleProperty());
+        amount.accessibleTextProperty().bind(amount.promptTextProperty());
+        response.valueProperty().addListener((observable, old, selected) -> {
+            amount.clear();
+            amount.setPromptText(selected == AdaptiveResponse.REST_INTERVAL ? "Seconds" : "Reduction %");
+        });
+
+        HBox options = new HBox(8, threshold, response, amount);
+        options.setAlignment(Pos.CENTER_LEFT);
+        options.visibleProperty().bind(protocolMode.selectedProperty()
+                .and(modalityChoices.valueProperty().isEqualTo(ADAPTIVE)));
+        return options;
+    }
+
+    private HBox createCircuitOptions() {
+        cycles.setPrefWidth(NUMBER_FIELD_WIDTH);
+        cycles.setPromptText("Number of cycles");
+        cycles.setAccessibleText(cycles.getPromptText());
+        cycles.setTextFormatter(new TextFormatter<>(change ->
+                change.getControlNewText().matches(WHOLE_NUMBER_INPUT) ? change : null));
+
+        HBox options = new HBox(8, cycles);
+        options.setAlignment(Pos.CENTER_LEFT);
+        options.visibleProperty().bind(protocolMode.selectedProperty()
+                .and(modalityChoices.valueProperty().isEqualTo(CIRCUIT)));
+        return options;
+    }
+
+    private BooleanBinding hasRequiredModalityInputs() {
+        BooleanBinding adaptiveReady = response.valueProperty().isNotNull()
+                .and(hasNumber(threshold)).and(hasNumber(amount));
+        BooleanBinding circuitReady = cycles.textProperty().isNotEmpty();
+        return protocolMode.selectedProperty().not().or(
+                modalityChoices.valueProperty().isNotEqualTo(ADAPTIVE).or(adaptiveReady)
+                        .and(modalityChoices.valueProperty().isNotEqualTo(CIRCUIT).or(circuitReady)));
+    }
+
+    private static BooleanBinding hasNumber(TextField field) {
+        return Bindings.createBooleanBinding(
+                () -> field.getText().chars().anyMatch(Character::isDigit), field.textProperty());
     }
 
     private ListCell<TherapyProtocol> protocolCell(String emptyText) {
