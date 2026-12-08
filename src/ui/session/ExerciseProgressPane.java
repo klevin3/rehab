@@ -86,7 +86,7 @@ public final class ExerciseProgressPane extends TitledPane {
         progressCell.prefWidthProperty().bind(countdownLane.widthProperty());
         progressCell.prefHeightProperty().bind(countdownHeader.heightProperty());
         trackProgressPosition(countdownLane, progressCell);
-        Pane strategyLane = createStrategyLane(progressCell, sessionState);
+        Pane strategyLane = createStrategyLane(progressCell, progress, sessionState);
         HBox exerciseList = new HBox(3, exerciseTable, countdownLane, strategyLane);
         HBox.setHgrow(exerciseTable, Priority.ALWAYS);
 
@@ -116,12 +116,16 @@ public final class ExerciseProgressPane extends TitledPane {
         renderProgress(progress.getValue());
     }
 
-    private Pane createStrategyLane(HBox progressCell, ObservableValue<SessionState> sessionState) {
+    private Pane createStrategyLane(HBox progressCell, ObservableValue<ExerciseProgress> progress,
+                                    ObservableValue<SessionState> sessionState) {
+        var finishedCircuit = Bindings.createBooleanBinding(
+                () -> sessionState.getValue() instanceof FinishedState && progress.getValue().totalCycles() > 0,
+                sessionState, progress);
         Label strategyHeader = new Label();
         strategyHeader.textProperty().bind(Bindings.createStringBinding(() -> {
             SessionState state = sessionState.getValue();
-            return state.isActive() ? state.run().strategyColumnLabel() : "";
-        }, sessionState));
+            return state.isActive() || finishedCircuit.get() ? state.run().strategyColumnLabel() : "";
+        }, sessionState, finishedCircuit));
         strategyHeader.setAlignment(Pos.CENTER);
         strategyHeader.setStyle(PROGRESS_HEADER_STYLE);
         strategyHeader.layoutYProperty().bind(countdownHeader.layoutYProperty());
@@ -129,9 +133,11 @@ public final class ExerciseProgressPane extends TitledPane {
 
         strategyValue.setAlignment(Pos.CENTER);
         strategyValue.setStyle("-fx-font-weight: bold;");
-        strategyValue.translateYProperty().bind(progressCell.translateYProperty());
+        strategyValue.translateYProperty().bind(Bindings.when(finishedCircuit)
+                .then(strategyHeader.layoutYProperty().add(strategyHeader.heightProperty()))
+                .otherwise(progressCell.translateYProperty()));
         strategyValue.prefHeightProperty().bind(progressCell.heightProperty());
-        strategyValue.visibleProperty().bind(progressCell.visibleProperty()
+        strategyValue.visibleProperty().bind(progressCell.visibleProperty().or(finishedCircuit)
                 .and(strategyValue.textProperty().isNotEmpty()));
 
         Pane strategyLane = new Pane(strategyHeader, strategyValue);
@@ -195,7 +201,10 @@ public final class ExerciseProgressPane extends TitledPane {
     }
 
     private void renderStrategyValue(ExerciseProgress progress) {
-        if (progress.restSeconds() > 0) {
+        if (progress.totalCycles() > 0) {
+            strategyValue.setAccessibleText("Completed cycles");
+            strategyValue.setText("%d/%d".formatted(progress.completedCycles(), progress.totalCycles()));
+        } else if (progress.restSeconds() > 0) {
             strategyValue.setAccessibleText("Rest time left");
             strategyValue.setText(formatCountdown(progress.restSeconds()));
         } else if (progress.adjustedDuration().isPresent()) {

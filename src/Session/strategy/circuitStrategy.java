@@ -11,6 +11,11 @@ public class circuitStrategy implements interfaceStrategy {
     }
 
     @Override
+    public String columnLabel() {
+        return "Circuit";
+    }
+
+    @Override
     public int getLoop() {
         return cycleCount;
     }

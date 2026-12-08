@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Set;
 import medsim.ClinicalProfileType;
 import medsim.TelemetrySample;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionSetup.AdaptiveResponse;
@@ -211,7 +210,6 @@ class SessionStateActionsTest {
     }
 
     @Test
-    @DisplayName("E2-11-T03 Test the Sequential mode")
     void sequentialModeRunsThePrescribedOrderOnce() {
         var session = new SessionStateHarness();
         var idle = assertInstanceOf(IdleState.class, session.sessionStateProperty().get());
@@ -258,15 +256,19 @@ class SessionStateActionsTest {
 
         session.startProtocolSession(protocolWith(first, second));
 
+        assertEquals(3, progress(session).totalCycles());
         for (int cycle = 0; cycle < 3; cycle++) {
             assertSame(first, progress(session).exercise());
             assertEquals(0, progress(session).elapsedSeconds());
+            assertEquals(cycle, progress(session).completedCycles());
             session.advanceSeconds(2);
             assertSame(second, progress(session).exercise());
             assertEquals(0, progress(session).elapsedSeconds());
+            assertEquals(cycle, progress(session).completedCycles());
             session.advanceSeconds(3);
         }
         assertCompleted(session);
+        assertEquals(3, progress(session).completedCycles());
         assertEquals(15, session.telemetrySampleProperty().get().getElapsedSeconds());
     }
 

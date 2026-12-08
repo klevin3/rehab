@@ -6,6 +6,7 @@ import Organization.TherapyProtocol;
 import Session.PatientTelemetryAdapter;
 import Session.SafetyChecker;
 import Session.TelemetrySource;
+import Session.strategy.circuitStrategy;
 import Session.strategy.interfaceStrategy;
 import Session.strategy.sequentialStrategy;
 import java.util.List;
@@ -27,9 +28,10 @@ final class RunningState extends SessionState {
     // Captures the current exercise, its position, and its timing for the monitor.
     record ExerciseProgress(RehabilitationExercise exercise, int index, long elapsedSeconds,
                             OptionalInt remainingSeconds, boolean repetitionGoal, int restSeconds,
-                            OptionalInt adjustedDuration, OptionalInt adjustedIntensity) {
+                            OptionalInt adjustedDuration, OptionalInt adjustedIntensity,
+                            int completedCycles, int totalCycles) {
         static final ExerciseProgress EMPTY = new ExerciseProgress(null, -1, 0, OptionalInt.empty(),
-                false, 0, OptionalInt.empty(), OptionalInt.empty());
+                false, 0, OptionalInt.empty(), OptionalInt.empty(), 0, 0);
     }
 
     private final IdleState idleState;
@@ -38,6 +40,7 @@ final class RunningState extends SessionState {
     private final ObservableList<RehabilitationExercise> exercises;
     private final TelemetrySource telemetrySource;
     private final interfaceStrategy strategy;
+    private final int totalCycles;
     private final ReadOnlyObjectWrapper<ExerciseProgress> exerciseProgress;
     private final ReadOnlyObjectWrapper<TelemetrySample> telemetrySample;
     private Timeline fxTimer;
@@ -82,6 +85,7 @@ final class RunningState extends SessionState {
         this.exercises = FXCollections.observableArrayList(exercises);
         this.telemetrySource = Objects.requireNonNull(telemetrySource, "telemetrySource");
         this.strategy = Objects.requireNonNull(strategy, "strategy");
+        totalCycles = strategy instanceof circuitStrategy ? strategy.getLoop() + 1 : 0;
         strategy.resetTrigger();
         activateExercise(0);
         exerciseProgress = new ReadOnlyObjectWrapper<>(progress());
@@ -208,8 +212,12 @@ final class RunningState extends SessionState {
         OptionalInt adjustedIntensity = exercise != null && intensity < prescribedIntensity
                 ? OptionalInt.of(intensity) : OptionalInt.empty();
         int restSeconds = exercise == null ? 0 : strategy.getRestSeconds();
+        int completedCycles = totalCycles;
+        if (totalCycles > 0 && exercise != null) {
+            completedCycles -= strategy.getLoop() + 1;
+        }
         return new ExerciseProgress(exercise, index, elapsedSeconds, remainingSeconds, hasRepetitionGoal(),
-                restSeconds, adjustedDuration, adjustedIntensity);
+                restSeconds, adjustedDuration, adjustedIntensity, completedCycles, totalCycles);
     }
 
     // Checks whether the current exercise ends by counting repetitions.
