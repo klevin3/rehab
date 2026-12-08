@@ -2,6 +2,7 @@ package medsim;
 
 import java.util.Objects;
 import java.util.Random;
+import medsim.strategy.PatientProfileStrategy;
 
 /**
  * Discrete-time physiological telemetry simulator for telerehabilitation sessions.

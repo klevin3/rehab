@@ -34,6 +34,7 @@ import javafx.scene.shape.StrokeLineJoin;
 import javafx.stage.Stage;
 import medsim.ClinicalProfileType;
 import ui.session.SessionMonitorPane;
+import ui.session.SafetyAlertPopup;
 
 public class HomeDashboardPanel extends Application {
     private static final String STYLESHEET = "/rehab.css";
@@ -142,7 +143,13 @@ public class HomeDashboardPanel extends Application {
         BorderPane.setMargin(sessionMonitor, new Insets(16));
         BorderPane.setMargin(catalogPanel, new Insets(16));
         BorderPane.setMargin(protocolPanel, new Insets(16));
-        return workspace;
+        SafetyAlertPopup safetyAlertPopup = new SafetyAlertPopup(
+                sessionMonitor::endSafetyPausedSession,
+                sessionMonitor::confirmSafetyResume);
+        safetyAlertPopup.render(sessionMonitor.safetyAlertPresentationProperty().get());
+        sessionMonitor.safetyAlertPresentationProperty().addListener(
+                (observable, previous, current) -> safetyAlertPopup.render(current));
+        return new StackPane(workspace, safetyAlertPopup);
     }
 
     // an app-style icon: a person doing a side stretch (one arm raised over the head, the other hanging)

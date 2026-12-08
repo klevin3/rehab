@@ -41,6 +41,7 @@ ui/session/SafetyPausedState$1.class
 ui/ProtocolsPanel.class
 Funcions/GroupExercisesCommand.class
 medsim/PatientProfileRegistry.class
+ui/session/SafetyAlertPopup.class
 ui/ProtocolEditorController.class
 Funcions/ClinicalModuleLibrary.class
 ui/session/ExerciseProgressPane$2.class
