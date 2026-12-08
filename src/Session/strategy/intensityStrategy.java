@@ -77,6 +77,6 @@ public class intensityStrategy implements interfaceStrategy {
 
     @Override
     public String columnLabel() {
-        return "Intensity";
+        return "Reduction";
     }
 }

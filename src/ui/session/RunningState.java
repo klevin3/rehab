@@ -26,8 +26,10 @@ import medsim.TelemetrySample;
 final class RunningState extends SessionState {
     // Captures the current exercise, its position, and its timing for the monitor.
     record ExerciseProgress(RehabilitationExercise exercise, int index, long elapsedSeconds,
-                            OptionalInt remainingSeconds, boolean repetitionGoal, int restSeconds) {
-        static final ExerciseProgress EMPTY = new ExerciseProgress(null, -1, 0, OptionalInt.empty(), false, 0);
+                            OptionalInt remainingSeconds, boolean repetitionGoal, int restSeconds,
+                            OptionalInt adjustedDuration, OptionalInt adjustedIntensity) {
+        static final ExerciseProgress EMPTY = new ExerciseProgress(null, -1, 0, OptionalInt.empty(),
+                false, 0, OptionalInt.empty(), OptionalInt.empty());
     }
 
     private final IdleState idleState;
@@ -42,6 +44,7 @@ final class RunningState extends SessionState {
     private int index;
     private RehabilitationExercise exercise;
     private ExerciseGoal goal;
+    private int prescribedIntensity;
     private long elapsedSeconds;
     private boolean heartRateBreachConfirmed;
     private boolean painBreachConfirmed;
@@ -195,10 +198,18 @@ final class RunningState extends SessionState {
 
     // Builds a progress snapshot with a countdown for timed exercises.
     private ExerciseProgress progress() {
-        OptionalInt remainingSeconds = goal != null && goal.type() == ExerciseGoal.Type.DURATION
-                ? OptionalInt.of((int) (strategy.getDuration() - elapsedSeconds)) : OptionalInt.empty();
+        boolean timed = goal != null && goal.type() == ExerciseGoal.Type.DURATION;
+        int duration = timed ? strategy.getDuration() : 0;
+        OptionalInt remainingSeconds = timed
+                ? OptionalInt.of((int) (duration - elapsedSeconds)) : OptionalInt.empty();
+        OptionalInt adjustedDuration = timed && duration < goal.target()
+                ? OptionalInt.of(duration) : OptionalInt.empty();
+        int intensity = strategy.getIntensity();
+        OptionalInt adjustedIntensity = exercise != null && intensity < prescribedIntensity
+                ? OptionalInt.of(intensity) : OptionalInt.empty();
         int restSeconds = exercise == null ? 0 : strategy.getRestSeconds();
-        return new ExerciseProgress(exercise, index, elapsedSeconds, remainingSeconds, hasRepetitionGoal(), restSeconds);
+        return new ExerciseProgress(exercise, index, elapsedSeconds, remainingSeconds, hasRepetitionGoal(),
+                restSeconds, adjustedDuration, adjustedIntensity);
     }
 
     // Checks whether the current exercise ends by counting repetitions.
@@ -381,7 +392,8 @@ final class RunningState extends SessionState {
         heartRateBreachConfirmed = false;
         painBreachConfirmed = false;
 
-        strategy.setIntensity(exercise.getTargetIntensity());
+        prescribedIntensity = exercise.getTargetIntensity();
+        strategy.setIntensity(prescribedIntensity);
         if(goal.type() == ExerciseGoal.Type.DURATION){
             strategy.setDuration(goal.target());
         }

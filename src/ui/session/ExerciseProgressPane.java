@@ -1,6 +1,7 @@
 package ui.session;
 
 import Exercise.ExerciseGoal;
+import Exercise.ExerciseIntensityLimits;
 import Exercise.RehabilitationExercise;
 import java.util.List;
 import java.util.function.Function;
@@ -42,7 +43,7 @@ public final class ExerciseProgressPane extends TitledPane {
     private final ObjectProperty<TableRow<RehabilitationExercise>> renderedActiveRow = new SimpleObjectProperty<>();
     private final Label countdownHeader = new Label();
     private final Label remainingTime = new Label();
-    private final Label remainingRest = new Label();
+    private final Label strategyValue = new Label();
     private final Button doneButton = new Button("Done");
     private final Button skipButton = new Button("Skip");
     private final Button addUpcomingExercise = new Button("+");
@@ -126,19 +127,18 @@ public final class ExerciseProgressPane extends TitledPane {
         strategyHeader.layoutYProperty().bind(countdownHeader.layoutYProperty());
         strategyHeader.prefHeightProperty().bind(countdownHeader.heightProperty());
 
-        remainingRest.setAlignment(Pos.CENTER);
-        remainingRest.setAccessibleText("Rest time left");
-        remainingRest.setStyle("-fx-font-weight: bold;");
-        remainingRest.translateYProperty().bind(progressCell.translateYProperty());
-        remainingRest.prefHeightProperty().bind(progressCell.heightProperty());
-        remainingRest.visibleProperty().bind(progressCell.visibleProperty()
-                .and(remainingRest.textProperty().isNotEmpty()));
+        strategyValue.setAlignment(Pos.CENTER);
+        strategyValue.setStyle("-fx-font-weight: bold;");
+        strategyValue.translateYProperty().bind(progressCell.translateYProperty());
+        strategyValue.prefHeightProperty().bind(progressCell.heightProperty());
+        strategyValue.visibleProperty().bind(progressCell.visibleProperty()
+                .and(strategyValue.textProperty().isNotEmpty()));
 
-        Pane strategyLane = new Pane(strategyHeader, remainingRest);
+        Pane strategyLane = new Pane(strategyHeader, strategyValue);
         strategyLane.setMinWidth(84);
         strategyLane.setMaxWidth(84);
         strategyHeader.prefWidthProperty().bind(strategyLane.widthProperty());
-        remainingRest.prefWidthProperty().bind(strategyLane.widthProperty());
+        strategyValue.prefWidthProperty().bind(strategyLane.widthProperty());
         strategyLane.visibleProperty().bind(strategyHeader.textProperty().isNotEmpty());
         strategyLane.managedProperty().bind(strategyLane.visibleProperty());
         return strategyLane;
@@ -178,9 +178,8 @@ public final class ExerciseProgressPane extends TitledPane {
     // Updates the countdown and scrolls the active exercise into view when it changes.
     private void renderProgress(ExerciseProgress progress) {
         int seconds = progress.remainingSeconds().orElse(-1);
-        remainingTime.setText(seconds < 0 ? "" : formatCountdown(seconds));
-        int restSeconds = progress.restSeconds();
-        remainingRest.setText(restSeconds > 0 ? formatCountdown(restSeconds) : "");
+        remainingTime.setText(seconds < 0 || progress.adjustedDuration().isPresent() ? "" : formatCountdown(seconds));
+        renderStrategyValue(progress);
         countdownHeader.setText(progress.repetitionGoal() ? "Repetitions" : (seconds >= 0 ? "Time left" : ""));
 
         int index = progress.index();
@@ -192,6 +191,21 @@ public final class ExerciseProgressPane extends TitledPane {
             exerciseTable.getSelectionModel().clearAndSelect(index);
         } else {
             exerciseTable.getSelectionModel().clearSelection();
+        }
+    }
+
+    private void renderStrategyValue(ExerciseProgress progress) {
+        if (progress.restSeconds() > 0) {
+            strategyValue.setAccessibleText("Rest time left");
+            strategyValue.setText(formatCountdown(progress.restSeconds()));
+        } else if (progress.adjustedDuration().isPresent()) {
+            strategyValue.setAccessibleText("Adjusted duration remaining");
+            strategyValue.setText(formatCountdown(progress.remainingSeconds().getAsInt()));
+        } else if (progress.adjustedIntensity().isPresent()) {
+            strategyValue.setAccessibleText("Adjusted intensity");
+            strategyValue.setText(progress.adjustedIntensity().getAsInt() + "/" + ExerciseIntensityLimits.MAX_INTENSITY);
+        } else {
+            strategyValue.setText("");
         }
     }
 

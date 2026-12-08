@@ -77,6 +77,6 @@ public class durationStrategy implements interfaceStrategy {
 
     @Override
     public String columnLabel() {
-        return "Duration";
+        return "Reduction";
     }
 }
