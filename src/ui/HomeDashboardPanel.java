@@ -55,19 +55,23 @@ public class HomeDashboardPanel extends Application {
     }
 
     private void populateDemoData() {
-        catalog.createExercise("Seated March", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.DURATION, 15), 2, 160);
-        catalog.createExercise("Sit-to-Stand", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5), 3, 160);
-        catalog.createExercise("Wall Push-Up", AnatomicalDistrict.UPPER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8), 3, 160);
-        catalog.createExercise("Standing Balance", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 2, 160);
-        catalog.createExercise("Seated Torso Rotation", AnatomicalDistrict.CORE,
-                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 6), 2, 160);
+        var safety = protocols.createProtocol("Safety Alert Demo", ClinicalProfileType.PULMONARY_COPD);
+        // The simulator clamps heart rate to at least 40 BPM, so the first tick exceeds this demo limit.
+        safety.addExercise(catalog.createExercise("Seated March (Safety Demo)", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 8, 39));
 
-        var protocol = protocols.createProtocol("Demo Protocol", ClinicalProfileType.PULMONARY_COPD);
-        catalog.getExercises().forEach(protocol::addExercise);
+        var modalities = protocols.createProtocol("Modalities Demo", ClinicalProfileType.ATHLETIC);
+        modalities.addExercise(catalog.createExercise("Seated March", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10), 1, 220));
+        modalities.addExercise(catalog.createExercise("Sit-to-Stand", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 8, 150));
+        modalities.addExercise(catalog.createExercise("Standing Balance", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 4, 150));
+
+        catalog.createExercise("Seated Heel Raises", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 10), 1, 220);
+        catalog.createExercise("Shoulder Rolls", AnatomicalDistrict.UPPER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 10), 1, 220);
     }
 
     @Override
