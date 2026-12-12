@@ -14,6 +14,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.VBox;
 import javafx.stage.Popup;
@@ -122,8 +123,9 @@ final class SessionExercisePicker extends VBox {
             search.setText(selection.get().name());
         }
 
-        Label clinicalDetails = new Label();
+        Tooltip clinicalDetails = new Tooltip();
         clinicalDetails.setWrapText(true);
+        clinicalDetails.setMaxWidth(320);
         clinicalDetails.textProperty().bind(Bindings.createStringBinding(() -> {
             var exercise = selection.get();
             if (exercise == null) {
@@ -135,9 +137,9 @@ final class SessionExercisePicker extends VBox {
                     : "\nContraindications: " + String.join(", ", contraindications.stream()
                             .map(ExerciseContraindication::displayName).toList()));
         }, selection));
-        clinicalDetails.visibleProperty().bind(selection.isNotNull());
-        clinicalDetails.managedProperty().bind(clinicalDetails.visibleProperty());
-        getChildren().addAll(search, clinicalDetails);
+        search.tooltipProperty().bind(Bindings.createObjectBinding(
+                () -> selection.get() == null ? null : clinicalDetails, selection));
+        getChildren().add(search);
     }
 
     private void showSuggestions() {

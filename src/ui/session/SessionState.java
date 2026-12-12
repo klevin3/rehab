@@ -42,11 +42,6 @@ abstract sealed class SessionState permits IdleState, RunningState, PausedState,
         return false;
     }
 
-    // Adds to the run only when the current state permits it.
-    boolean addUpcomingExercise(RehabilitationExercise exercise) {
-        return false;
-    }
-
     // Safety resume is denied by default; only a safety-paused state can accept confirmation.
     SessionState confirmSafetyResume(Boolean clinicianConfirmed) {
         return this;

@@ -160,17 +160,6 @@ final class RunningState extends SessionState {
         return protocol != null && exercise != null && index >= 0;
     }
 
-    // Appends after the already planned future exercises, preserving the active index and order.
-    @Override
-    boolean addUpcomingExercise(RehabilitationExercise upcomingExercise) {
-        Objects.requireNonNull(upcomingExercise, "upcomingExercise");
-        if (!canAddUpcomingExercise()) {
-            return false;
-        }
-        protocol.addExercise(upcomingExercise);
-        return true;
-    }
-
     /**
      * Checks a removal request without changing the plan. The zero-based index identifies the
      * requested position in this run's current sequence, and the exercise must still be the same

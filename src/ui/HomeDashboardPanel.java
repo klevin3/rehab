@@ -110,7 +110,7 @@ public class HomeDashboardPanel extends Application {
     }
 
     Parent createWorkspace() {
-        sessionMonitor = new SessionMonitorPane(catalog);
+        sessionMonitor = new SessionMonitorPane(catalog, protocolUndoManager);
         sessionMonitor.setOnProtocolCompleted(protocol -> {
             dashboardStatistics.recordCompletedProtocol(protocol);
             refreshRecentlyCompletedProtocols();

@@ -3,6 +3,7 @@ package ui.session;
 import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.RehabilitationExercise;
+import Organization.TherapyProtocol;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -59,24 +60,24 @@ public final class ExerciseProgressPane extends TitledPane {
     private final Label upcomingExerciseMessage = new Label();
     private final ObservableList<RehabilitationExercise> catalogExercises = FXCollections.observableArrayList();
     private final ObjectProperty<RehabilitationExercise> selectedExercise = new SimpleObjectProperty<>();
+    private final SimpleListProperty<RehabilitationExercise> exerciseListSource = new SimpleListProperty<>();
     private final TableView<ExerciseRow> exerciseTable;
 
     // Binds the exercise list and owns its progress and upcoming-exercise controls.
     ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
                          ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip,
                          Runnable onSkipModule,
-                         ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController) {
+                         ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController,
+                         ObservableObjectValue<TherapyProtocol> additionProtocol) {
         exerciseTable = createExerciseTable(progress, sessionController);
-        var exerciseListSource = new SimpleListProperty<RehabilitationExercise>();
         exerciseListSource.bind(exercises);
         var canAddUpcoming = Bindings.createBooleanBinding(
                 () -> sessionState.get().canAddUpcomingExercise(), sessionState);
-        Runnable refreshTableRows = () -> refreshTableRows(exerciseListSource.get(), canAddUpcoming.get());
+        Runnable refreshTableRows = () -> refreshTableRows(
+                exerciseListSource.get(), additionProtocol.getValue() != null);
         exerciseListSource.addListener((ListChangeListener<RehabilitationExercise>) change -> refreshTableRows.run());
-        canAddUpcoming.addListener((observable, old, current) -> {
-            if (!current) {
-                selectedExercise.set(null);
-            }
+        additionProtocol.addListener((observable, old, current) -> {
+            selectedExercise.set(null);
             refreshTableRows.run();
         });
         sessionState.addListener((observable, old, current) -> exerciseTable.refresh());
@@ -245,14 +246,14 @@ public final class ExerciseProgressPane extends TitledPane {
         return "%02d:%02d".formatted(seconds / 60, seconds % 60);
     }
 
-    private void refreshTableRows(List<RehabilitationExercise> exercises, boolean canAddUpcoming) {
+    private void refreshTableRows(List<RehabilitationExercise> exercises, boolean showAddRow) {
         var rows = new ArrayList<ExerciseRow>();
         if (exercises != null) {
             for (var exercise : exercises) {
                 rows.add(new ExerciseRow(exercise));
             }
         }
-        if (canAddUpcoming) {
+        if (showAddRow) {
             rows.add(ADD_ROW);
         }
         exerciseTable.getItems().setAll(rows);
@@ -296,7 +297,7 @@ public final class ExerciseProgressPane extends TitledPane {
 
             {
                 add.getStyleClass().add("session-add-button");
-                add.setAccessibleText("Add the selected exercise to the session");
+                add.setAccessibleText("Add the selected exercise to the protocol");
                 add.setTooltip(new Tooltip("Add selected exercise"));
                 add.disableProperty().bind(selectedExercise.isNull());
                 add.setOnAction(event -> {

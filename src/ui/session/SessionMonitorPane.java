@@ -1,5 +1,6 @@
 package ui.session;
 
+import Funcions.commands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import java.util.List;
@@ -24,7 +25,7 @@ public class SessionMonitorPane extends ScrollPane {
     private final ObjectProperty<SessionState> currentState = new SimpleObjectProperty<>(idleState);
     private final ReadOnlyObjectWrapper<SafetyAlertPresentation> safetyAlertPresentation =
             new ReadOnlyObjectWrapper<>(SafetyAlertPresentation.forState(idleState));
-    private final SessionMonitorController sessionController = new SessionMonitorController(currentState);
+    private final SessionMonitorController sessionController;
     private final ObjectProperty<ExerciseProgress> exerciseProgress = new SimpleObjectProperty<>(ExerciseProgress.EMPTY);
     private final ObjectProperty<TelemetrySample> telemetrySample = new SimpleObjectProperty<>();
 
@@ -37,6 +38,19 @@ public class SessionMonitorPane extends ScrollPane {
 
     // Builds the monitor and keeps the exercise choices and preview synced with the catalog.
     public SessionMonitorPane(ExerciseCatalog catalog) {
+        this(catalog, new protocolUndoManager());
+    }
+
+    public SessionMonitorPane(ExerciseCatalog catalog, protocolUndoManager undoManager) {
+        sessionController = new SessionMonitorController(currentState, undoManager);
+        var setup = idleState.setup();
+        var additionProtocol = Bindings.createObjectBinding(sessionController::protocolForAddition,
+                currentState, setup.modeProperty(), setup.protocolProperty());
+        additionProtocol.addListener((observable, previous, protocol) -> {
+            if (protocol != null) {
+                undoManager.getExecutor(protocol);
+            }
+        });
         var selectedExercises = idleState.setup().selectedExercisesProperty();
         var displayedExercises = Bindings.createObjectBinding(() -> {
             RunningState run = currentState.get().run();
@@ -49,7 +63,8 @@ public class SessionMonitorPane extends ScrollPane {
                 () -> performAction(Action.SKIP),
                 () -> performAction(Action.SKIP_MODULE),
                 currentState,
-                sessionController
+                sessionController,
+                additionProtocol
         );
 
         currentState.addListener((observable, old, current) -> renderSessionState(current));

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
+import Funcions.commands.protocolUndoManager;
 import Organization.TherapyProtocol;
 import java.util.List;
 import medsim.ClinicalProfileType;
@@ -17,6 +18,26 @@ import ui.session.SessionState.Action;
 
 class SessionMonitorControllerTest {
     private static final ClinicalProfileType PROFILE = ClinicalProfileType.ATHLETIC;
+
+    @Test
+    void addsToAnEmptySelectedProtocolBeforeStartAndRecordsTheEdit() {
+        var session = new SessionStateHarness();
+        var idle = (IdleState) session.sessionStateProperty().get();
+        var protocol = protocolWith();
+        idle.setup().modeProperty().set(SessionSetup.Mode.PROTOCOL);
+        idle.setup().protocolProperty().set(protocol);
+        var history = new protocolUndoManager();
+        var controller = new SessionMonitorController(session.sessionStateProperty(), history);
+        var exercise = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10);
+
+        assertFalse(idle.setup().canStart().get());
+        assertTrue(controller.addUpcomingExercise(exercise).successful());
+
+        assertEquals(List.of(exercise), protocol.getExercises());
+        assertTrue(idle.setup().canStart().get());
+        assertTrue(history.getExecutor(protocol).canUndoProperty().get());
+        assertSame(idle, session.sessionStateProperty().get());
+    }
 
     @Test
     void removesOnlyTheSelectedFutureOccurrenceAndPreservesCurrentProgressAndOrder() {
