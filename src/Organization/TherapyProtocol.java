@@ -165,6 +165,34 @@ public class TherapyProtocol {
         return duplicate;
     }
 
+    /** Replaces a top-level module with its recursively flattened exercises in the same position. */
+    public void ungroupModule(TherapyModule module) {
+        if (module == null) {
+            throw new IllegalArgumentException("Select a module to ungroup");
+        }
+        int moduleIndex = -1;
+        for (int index = 0; index < components.size(); index++) {
+            if (components.get(index) == module) {
+                moduleIndex = index;
+                break;
+            }
+        }
+        if (moduleIndex < 0) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+
+        List<ProtocolComponent> ungrouped = new ArrayList<>(components.size() - 1 + module.getExercises().size());
+        for (int index = 0; index < components.size(); index++) {
+            if (index == moduleIndex) {
+                ungrouped.addAll(module.getExercises());
+            } else {
+                ungrouped.add(components.get(index));
+            }
+        }
+        components.setAll(ungrouped);
+        refreshExerciseView();
+    }
+
     private boolean containsModuleName(String candidate, TherapyModule ignored) {
         return components.stream().filter(TherapyModule.class::isInstance)
                 .map(TherapyModule.class::cast)

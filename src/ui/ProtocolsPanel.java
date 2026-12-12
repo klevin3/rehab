@@ -335,7 +335,7 @@ public class ProtocolsPanel extends BorderPane {
             }
         });
 
-        Button duplicate = new Button("Duplicate module");
+        Button duplicate = new Button("Duplicate");
         duplicate.setOnAction(event -> {
             TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
             if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
@@ -351,7 +351,7 @@ public class ProtocolsPanel extends BorderPane {
             refreshProtocolTree(protocolRoot, protocol);
         });
 
-        Button deleteModule = new Button("Delete module");
+        Button deleteModule = new Button("Delete");
         deleteModule.setOnAction(event -> {
             TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
             if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
@@ -368,7 +368,24 @@ public class ProtocolsPanel extends BorderPane {
             status.setText("Deleted module: " + module.getName());
         });
 
-        Button addToModule = new Button("Add to module");
+        Button ungroupModule = new Button("Ungroup");
+        ungroupModule.setOnAction(event -> {
+            TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
+            if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
+                status.setText("Select a module to ungroup");
+                return;
+            }
+            var result = controller.tryUngroupModule(protocol, module);
+            if (!result.isSuccess()) {
+                status.setText(result.errorMessage());
+                return;
+            }
+            protocolExercises.getSelectionModel().clearSelection();
+            refreshProtocolTree(protocolRoot, protocol);
+            status.setText("Ungrouped module: " + module.getName());
+        });
+
+        Button addToModule = new Button("Add to group");
         addToModule.setOnAction(event -> {
             TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
             if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
@@ -437,14 +454,14 @@ public class ProtocolsPanel extends BorderPane {
             });
         });
 
-        Button[] moduleActions = {duplicate, addToModule, deleteModule};
+        Button[] moduleActions = {duplicate, addToModule, deleteModule, ungroupModule};
         Button[] exerciseActions = {group, remove};
-        for (Button button : new Button[] {group, remove, duplicate, addToModule, deleteModule}) {
+        for (Button button : new Button[] {group, remove, duplicate, addToModule, deleteModule, ungroupModule}) {
             button.getStyleClass().add("protocol-action-button");
             button.setVisible(false);
             button.setManaged(false);
         }
-        HBox protocolActions = new HBox(8, group, remove, duplicate, addToModule, deleteModule);
+        HBox protocolActions = new HBox(8, group, remove, duplicate, addToModule, deleteModule, ungroupModule);
         protocolActions.setAlignment(Pos.CENTER_LEFT);
         protocolActions.getStyleClass().add("protocol-actions-bar");
         VBox protocolActionArea = new VBox(6, protocolActions);
