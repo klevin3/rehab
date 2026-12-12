@@ -333,6 +333,69 @@ class TherapyModuleTest {
         assertEquals(secondCount - 1, second.getPrescriptionCount());
     }
 
+    @Test
+    void ungroupingModuleFlattensNestedExercisesInPlaceWithoutChangingCounts() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise before = exercise("Before");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise nestedFirst = exercise("Nested first");
+        RehabilitationExercise nestedSecond = exercise("Nested second");
+        RehabilitationExercise last = exercise("Last");
+        protocol.addExercise(before);
+        protocol.addExercise(first);
+        protocol.addExercise(nestedFirst);
+        protocol.addExercise(last);
+
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, nestedFirst));
+        TherapyModule nested = new TherapyModule("Nested module");
+        nested.addComponent(nestedSecond);
+        module.addComponent(nested);
+        nestedSecond.recordPrescription();
+        List<Integer> prescriptionCounts = List.of(before, first, nestedFirst, nestedSecond, last).stream()
+                .map(RehabilitationExercise::getPrescriptionCount)
+                .toList();
+
+        protocol.ungroupModule(module);
+
+        assertEquals(List.of(before, first, nestedFirst, nestedSecond, last), protocol.getComponents());
+        assertEquals(List.of(before, first, nestedFirst, nestedSecond, last), protocol.getExercises());
+        assertEquals(prescriptionCounts, List.of(before, first, nestedFirst, nestedSecond, last).stream()
+                .map(RehabilitationExercise::getPrescriptionCount)
+                .toList());
+    }
+
+    @Test
+    void ungroupingNullStaleOrNestedModuleLeavesProtocolUnchanged() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
+        TherapyModule nested = new TherapyModule("Nested module");
+        nested.addComponent(exercise("Nested first"));
+        nested.addComponent(exercise("Nested second"));
+        module.addComponent(nested);
+        TherapyModule outsider = new TherapyModule("Outsider");
+        outsider.addComponent(exercise("Outsider first"));
+        outsider.addComponent(exercise("Outsider second"));
+        List<ProtocolComponent> originalComponents = List.copyOf(protocol.getComponents());
+        List<RehabilitationExercise> originalExercises = List.copyOf(protocol.getExercises());
+        List<Integer> prescriptionCounts = List.of(first, second).stream()
+                .map(RehabilitationExercise::getPrescriptionCount)
+                .toList();
+
+        assertThrows(IllegalArgumentException.class, () -> protocol.ungroupModule(null));
+        assertThrows(IllegalArgumentException.class, () -> protocol.ungroupModule(outsider));
+        assertThrows(IllegalArgumentException.class, () -> protocol.ungroupModule(nested));
+
+        assertEquals(originalComponents, protocol.getComponents());
+        assertEquals(originalExercises, protocol.getExercises());
+        assertEquals(prescriptionCounts, List.of(first, second).stream()
+                .map(RehabilitationExercise::getPrescriptionCount)
+                .toList());
+    }
+
     private static RehabilitationExercise exercise(String name) {
         return new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5));

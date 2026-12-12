@@ -14,6 +14,7 @@ import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
 import Organization.TherapyModule;
+import Protocol.ProtocolComponent;
 import java.util.List;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
@@ -436,6 +437,36 @@ class ProtocolEditorControllerTest {
 
         assertTrue(session.newSession());
         assertTrue(editor.tryDeleteModule(protocol, module).isSuccess());
+    }
+
+    @Test
+    void blocksUngroupingModuleInCurrentSessionProtocolUntilNewSession() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionStateHarness();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var first = catalog.createExercise("First", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = catalog.createExercise("Second", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var after = catalog.createExercise("After", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.addExercise(after);
+        TherapyModule module = protocol.groupExercises("Warm-up module", List.of(first, second));
+        List<ProtocolComponent> originalComponents = List.copyOf(protocol.getComponents());
+        session.startProtocolSession(protocol);
+
+        var blocked = editor.tryUngroupModule(protocol, module);
+
+        assertFalse(blocked.isSuccess());
+        assertTrue(blocked.errorMessage().contains("New Session"));
+        assertEquals(originalComponents, protocol.getComponents());
+        assertEquals(List.of(first, second, after), protocol.getExercises());
+
+        assertTrue(session.end());
+        assertTrue(session.newSession());
+        assertTrue(editor.tryUngroupModule(protocol, module).isSuccess());
+        assertEquals(List.of(first, second, after), protocol.getComponents());
     }
 
     @Test
