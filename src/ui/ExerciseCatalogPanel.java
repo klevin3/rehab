@@ -14,11 +14,12 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -155,12 +156,14 @@ public class ExerciseCatalogPanel extends BorderPane {
         TextField target = new TextField();
         TextField heartRate = new TextField();
         TextField intensity = new TextField();
-        Map<ClinicalTag, CheckBox> clinicalTagInputs = new EnumMap<>(ClinicalTag.class);
-        VBox clinicalTagChoices = new VBox(4);
+        Map<ClinicalTag, CheckMenuItem> clinicalTagInputs = new EnumMap<>(ClinicalTag.class);
+        MenuButton clinicalTagChoices = new MenuButton("Select clinical tags");
         for (ClinicalTag tag : ClinicalTag.values()) {
-            CheckBox choice = new CheckBox(tag.displayName());
+            CheckMenuItem choice = new CheckMenuItem(tag.displayName());
             clinicalTagInputs.put(tag, choice);
-            clinicalTagChoices.getChildren().add(choice);
+            choice.selectedProperty().addListener((observable, wasSelected, isSelected) ->
+                    updateClinicalTagMenuText(clinicalTagChoices, clinicalTagInputs));
+            clinicalTagChoices.getItems().add(choice);
         }
 
         if (exercise != null) {
@@ -174,6 +177,7 @@ public class ExerciseCatalogPanel extends BorderPane {
             intensity.setText(Integer.toString(exercise.getTargetIntensity()));
             exercise.getClinicalTags().forEach(tag -> clinicalTagInputs.get(tag).setSelected(true));
         }
+        updateClinicalTagMenuText(clinicalTagChoices, clinicalTagInputs);
 
         GridPane fields = new GridPane();
         fields.setHgap(12);
@@ -187,6 +191,7 @@ public class ExerciseCatalogPanel extends BorderPane {
         fields.addRow(6, new Label("Clinical tags / contraindications"), clinicalTagChoices);
         district.setMaxWidth(Double.MAX_VALUE);
         goalType.setMaxWidth(Double.MAX_VALUE);
+        clinicalTagChoices.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(name, Priority.ALWAYS);
 
         Label error = new Label();
@@ -218,5 +223,14 @@ public class ExerciseCatalogPanel extends BorderPane {
             }
         });
         dialog.showAndWait();
+    }
+
+    private static void updateClinicalTagMenuText(
+            MenuButton menu, Map<ClinicalTag, CheckMenuItem> tagInputs) {
+        String selectedTags = tagInputs.entrySet().stream()
+                .filter(entry -> entry.getValue().isSelected())
+                .map(entry -> entry.getKey().displayName())
+                .collect(java.util.stream.Collectors.joining(", "));
+        menu.setText(selectedTags.isEmpty() ? "Select clinical tags" : selectedTags);
     }
 }
