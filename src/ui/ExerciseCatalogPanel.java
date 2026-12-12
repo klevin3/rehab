@@ -96,14 +96,12 @@ public class ExerciseCatalogPanel extends BorderPane {
         undo.setAccessibleText("Undo");
         undo.setTooltip(new Tooltip("Undo"));
         undo.visibleProperty().bind(controller.canUndoProperty());
-        undo.managedProperty().bind(undo.visibleProperty());
         undo.setOnAction(event -> applyHistoryAction(controller::undoEdit, "Exercise edit undone"));
         Button redo = new Button("↷");
         redo.getStyleClass().add("history-arrow-button");
         redo.setAccessibleText("Redo");
         redo.setTooltip(new Tooltip("Redo"));
         redo.visibleProperty().bind(controller.canRedoProperty());
-        redo.managedProperty().bind(redo.visibleProperty());
         redo.setOnAction(event -> applyHistoryAction(controller::redoEdit, "Exercise edit redone"));
 
         HBox toolbar = new HBox(8, create, edit, delete, message, undo, redo);
