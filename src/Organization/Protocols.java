@@ -48,7 +48,11 @@ public class Protocols {
     }
 
     public boolean removeProtocol(TherapyProtocol protocol) {
-        return protocols.remove(protocol);
+        if (!protocols.remove(protocol)) {
+            return false;
+        }
+        protocol.getExercises().forEach(RehabilitationExercise::removePrescriptionRecord);
+        return true;
     }
 
     // E1-11: the protocols that contain this exact exercise, in creation order
