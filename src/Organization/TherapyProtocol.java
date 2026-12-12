@@ -75,6 +75,23 @@ public class TherapyProtocol {
         prescribedExercise.recordPrescription();
     }
 
+    /** Inserts a top-level exercise at a boundary in the flattened exercise list. */
+    public void insertExerciseAt(int index, RehabilitationExercise exercise) {
+        Objects.checkIndex(index, exercises.size() + 1);
+        RehabilitationExercise prescribedExercise = Objects.requireNonNull(exercise, "exercise");
+        int componentIndex = 0;
+        int offset = 0;
+        while (offset < index) {
+            offset += components.get(componentIndex++).getExercises().size();
+        }
+        if (offset != index) {
+            throw new IllegalArgumentException("Cannot insert a top-level exercise inside a module");
+        }
+        components.add(componentIndex, prescribedExercise);
+        refreshExerciseView();
+        prescribedExercise.recordPrescription();
+    }
+
     /** Read-only observable view of top-level exercises and modules in protocol order. */
     public ObservableList<ProtocolComponent> getComponents() {
         return componentView;

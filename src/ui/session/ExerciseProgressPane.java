@@ -101,7 +101,17 @@ public final class ExerciseProgressPane extends TitledPane {
         addUpcomingExercise.setAccessibleText("Browse exercise catalog and add an upcoming exercise");
         addUpcomingExercise.setTooltip(new Tooltip("Add an exercise from the catalog"));
         addUpcomingExercise.setOnAction(event -> openExerciseCatalog.run());
-        HBox addUpcomingControls = new HBox(addUpcomingExercise);
+        Button undo = new Button("↶");
+        undo.getStyleClass().add("history-arrow-button");
+        undo.setAccessibleText("Undo");
+        undo.setTooltip(new Tooltip("Undo"));
+        undo.setDisable(true);
+        Button redo = new Button("↷");
+        redo.getStyleClass().add("history-arrow-button");
+        redo.setAccessibleText("Redo");
+        redo.setTooltip(new Tooltip("Redo"));
+        redo.setDisable(true);
+        HBox addUpcomingControls = new HBox(8, addUpcomingExercise, undo, redo);
         addUpcomingControls.setAlignment(Pos.CENTER_LEFT);
         addUpcomingControls.visibleProperty().bind(Bindings.createBooleanBinding(
                 () -> sessionState.get().canAddUpcomingExercise(), sessionState));

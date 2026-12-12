@@ -2,6 +2,7 @@ package ui;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
+import Funcions.commands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
@@ -47,6 +48,7 @@ public class HomeDashboardPanel extends Application {
 
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
+    private final protocolUndoManager protocolUndoManager = new protocolUndoManager();
     private final DashboardStatistics dashboardStatistics = new DashboardStatistics();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
     private VBox frequentlyPrescribedList;

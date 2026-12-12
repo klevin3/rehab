@@ -9,17 +9,11 @@ import java.util.Objects;
 public class removeCommand implements commandInterface {
     private final TherapyProtocol protocol;
     private final RehabilitationExercise exercise;
-    private final int componentIndex;
     private int exerciseIndex;
 
     public removeCommand(TherapyProtocol protocol, RehabilitationExercise exercise) {
-        this(protocol, exercise, protocol.getComponents().size() - 1);
-    }
-
-    public removeCommand(TherapyProtocol protocol, RehabilitationExercise exercise, int componentIndex) {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.exercise = Objects.requireNonNull(exercise, "exercise");
-        this.componentIndex = componentIndex;
     }
 
     @Override
@@ -30,7 +24,7 @@ public class removeCommand implements commandInterface {
 
     @Override
     public void undo() {
-        protocol.insertExerciseAtComponent(componentIndex, exercise);
+        protocol.insertExerciseAt(exerciseIndex, exercise);
     }
 
     @Override

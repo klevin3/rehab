@@ -29,6 +29,7 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.TitledPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -562,7 +563,23 @@ public class ProtocolsPanel extends BorderPane {
         fields.addRow(1, profileLabel, profile, save);
         GridPane.setHgrow(name, Priority.ALWAYS);
 
-        dialog.getDialogPane().setContent(new VBox(8, fields, lists, status));
+        Button undo = new Button("↶");
+        undo.getStyleClass().add("history-arrow-button");
+        undo.setAccessibleText("Undo");
+        undo.setTooltip(new Tooltip("Undo"));
+        undo.setDisable(true);
+        Button redo = new Button("↷");
+        redo.getStyleClass().add("history-arrow-button");
+        redo.setAccessibleText("Redo");
+        redo.setTooltip(new Tooltip("Redo"));
+        redo.setDisable(true);
+        HBox historyControls = new HBox(8, undo, redo);
+        historyControls.setAlignment(Pos.TOP_RIGHT);
+        historyControls.getStylesheets().setAll(getScene().getStylesheets());
+        HBox editorHeader = new HBox(12, fields, historyControls);
+        HBox.setHgrow(fields, Priority.ALWAYS);
+
+        dialog.getDialogPane().setContent(new VBox(8, editorHeader, lists, status));
         dialog.getDialogPane().setPrefWidth(800);
         dialog.getDialogPane().getButtonTypes().add(new ButtonType("Close", ButtonType.CLOSE.getButtonData()));
         dialog.showAndWait();
