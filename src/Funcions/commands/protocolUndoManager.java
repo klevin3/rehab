@@ -10,7 +10,6 @@ public class protocolUndoManager {//initialized in HomeDashboard
     private final Map<TherapyProtocol, commandExecutor> histories = new IdentityHashMap<>();
 
     public commandExecutor getExecutor(TherapyProtocol protocol) {
-        return histories.computeIfAbsent(Objects.requireNonNull(protocol, "protocol"),
-                ignored -> new commandExecutor());
+        return histories.computeIfAbsent(Objects.requireNonNull(protocol, "protocol"), ignored -> new commandExecutor());
     }
 }

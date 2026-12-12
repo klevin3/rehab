@@ -117,7 +117,7 @@ public class HomeDashboardPanel extends Application {
         });
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
-        ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
+        ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog, protocolUndoManager,
                 () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
 
         fitTableColumns(catalogPanel);

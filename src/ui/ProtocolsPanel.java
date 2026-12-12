@@ -4,10 +4,12 @@ import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseContraindication;
+import Funcions.commands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
@@ -45,6 +47,7 @@ import medsim.ClinicalProfileType;
 public class ProtocolsPanel extends BorderPane {
     private final ProtocolEditorController controller;
     private final ExerciseCatalog catalog;
+    private final protocolUndoManager protocolUndoManager;
     private final Runnable onProtocolsChanged;
     private final TableView<TherapyProtocol> table = new TableView<>();
     private final Label message = new Label();
@@ -52,10 +55,12 @@ public class ProtocolsPanel extends BorderPane {
     public ProtocolsPanel(
             ProtocolEditorController controller,
             ExerciseCatalog catalog,
+            protocolUndoManager protocolUndoManager,
             Runnable onProtocolsChanged
     ) {
         this.controller = controller;
         this.catalog = catalog;
+        this.protocolUndoManager = protocolUndoManager;
         this.onProtocolsChanged = onProtocolsChanged;
 
         TableColumn<TherapyProtocol, String> name = new TableColumn<>("Name");
@@ -252,6 +257,7 @@ public class ProtocolsPanel extends BorderPane {
         if (protocol == null) {
             return;
         }
+        var executor = protocolUndoManager.getExecutor(protocol);
         ListView<RehabilitationExercise> catalogExercises =
                 new ListView<>(FXCollections.observableArrayList(catalog.getExercises()));
         catalogExercises.setCellFactory(list -> new javafx.scene.control.ListCell<>() {
@@ -328,14 +334,33 @@ public class ProtocolsPanel extends BorderPane {
         Label status = new Label();
         status.setWrapText(true);
 
+        Button undo = new Button("↶");
+        undo.getStyleClass().add("history-arrow-button");
+        undo.setAccessibleText("Undo");
+        undo.setTooltip(new Tooltip("Undo"));
+        undo.visibleProperty().bind(executor.canUndoProperty());
+        Button redo = new Button("↷");
+        redo.getStyleClass().add("history-arrow-button");
+        redo.setAccessibleText("Redo");
+        redo.setTooltip(new Tooltip("Redo"));
+        redo.visibleProperty().bind(executor.canRedoProperty());
+        Runnable refreshAfterHistory = () -> {
+            protocolExercises.getSelectionModel().clearSelection();
+            refreshProtocolTree(protocolRoot, protocol);
+        };
+        undo.setOnAction(event -> applyHistoryAction(
+                protocol, executor::undo, refreshAfterHistory, status, "Exercise change undone"));
+        redo.setOnAction(event -> applyHistoryAction(
+                protocol, executor::redo, refreshAfterHistory, status, "Exercise change redone"));
+
         Button add = new Button("Add");
         add.getStyleClass().addAll("protocol-action-button", "protocol-catalog-add-button");
         add.setOnAction(event -> {
             for (RehabilitationExercise exercise : List.copyOf(catalogExercises.getSelectionModel().getSelectedItems())) {
-                var result = controller.tryAddExerciseToProtocol(protocol, exercise);
+                var result = controller.tryAddExerciseToProtocol(protocol, exercise, executor);
                 if (!result.isSuccess()) {
                     status.setText(result.errorMessage());
-                    return;
+                    break;
                 }
                 status.setText("Added exercises to " + protocol.name());
             }
@@ -563,16 +588,6 @@ public class ProtocolsPanel extends BorderPane {
         fields.addRow(1, profileLabel, profile, save);
         GridPane.setHgrow(name, Priority.ALWAYS);
 
-        Button undo = new Button("↶");
-        undo.getStyleClass().add("history-arrow-button");
-        undo.setAccessibleText("Undo");
-        undo.setTooltip(new Tooltip("Undo"));
-        undo.setDisable(true);
-        Button redo = new Button("↷");
-        redo.getStyleClass().add("history-arrow-button");
-        redo.setAccessibleText("Redo");
-        redo.setTooltip(new Tooltip("Redo"));
-        redo.setDisable(true);
         HBox historyControls = new HBox(8, undo, redo);
         historyControls.setAlignment(Pos.TOP_RIGHT);
         historyControls.getStylesheets().setAll(getScene().getStylesheets());
@@ -624,6 +639,22 @@ public class ProtocolsPanel extends BorderPane {
             item.setExpanded(false);
         }
         return item;
+    }
+
+    private void applyHistoryAction(TherapyProtocol protocol, BooleanSupplier action, Runnable refresh,
+                                    Label status, String successMessage) {
+        if (controller.isCurrentSessionProtocol(protocol)) {
+            status.setText("Choose New Session before undoing or redoing edits to this protocol.");
+            return;
+        }
+        try {
+            if (action.getAsBoolean()) {
+                refresh.run();
+                status.setText(successMessage);
+            }
+        } catch (IllegalArgumentException exception) {
+            status.setText(exception.getMessage());
+        }
     }
 
     private void refreshProtocolTree(
