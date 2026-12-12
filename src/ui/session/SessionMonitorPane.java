@@ -3,6 +3,8 @@ package ui.session;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -30,6 +32,7 @@ public class SessionMonitorPane extends ScrollPane {
             idleState.setup(), () -> performAction(Action.START));
     private final ExerciseProgressPane previewPane;
     private Runnable openExerciseCatalogForAddition = () -> {};
+    private Consumer<TherapyProtocol> onProtocolCompleted = protocol -> {};
 
     // Builds the monitor and keeps the exercise choices and preview synced with the catalog.
     public SessionMonitorPane(ExerciseCatalog catalog) {
@@ -99,6 +102,9 @@ public class SessionMonitorPane extends ScrollPane {
         }
         next.enter(nextState -> transitionTo(nextState));
         currentState.set(next);
+        if (next instanceof FinishedState finished) {
+            finished.completedProtocol().ifPresent(onProtocolCompleted);
+        }
     }
 
     // Updates setup availability, the status summary, and the exercise controls for the new state.
@@ -138,6 +144,11 @@ public class SessionMonitorPane extends ScrollPane {
     // Updates the protocols available in the mode pane.
     public void refreshProtocols(List<TherapyProtocol> protocols) {
         modePane.refreshProtocols(protocols);
+    }
+
+    /** Registers a callback for protocols that complete naturally. */
+    public void setOnProtocolCompleted(Consumer<TherapyProtocol> handler) {
+        onProtocolCompleted = Objects.requireNonNull(handler, "handler");
     }
 
     /** Opens the catalog in contextual session-add mode when the preview's plus button is pressed. */

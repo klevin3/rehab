@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
+import Organization.TherapyProtocol;
 import Session.DashboardStatistics;
 import javafx.application.Application;
 import javafx.beans.Observable;
@@ -48,6 +49,9 @@ public class HomeDashboardPanel extends Application {
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
     private VBox frequentlyPrescribedList;
     private Label frequentlyPrescribedEmpty;
+    private VBox recentlyCompletedProtocolsList;
+    private VBox recentlyCompletedProtocolsCard;
+    private Label recentlyCompletedProtocolsEmpty;
     private SessionMonitorPane sessionMonitor;
     private final ProtocolEditorController protocolController =
             new ProtocolEditorController(protocols, catalog,
@@ -103,6 +107,10 @@ public class HomeDashboardPanel extends Application {
 
     Parent createWorkspace() {
         sessionMonitor = new SessionMonitorPane(catalog);
+        sessionMonitor.setOnProtocolCompleted(protocol -> {
+            dashboardStatistics.recordCompletedProtocol(protocol);
+            refreshRecentlyCompletedProtocols();
+        });
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
         ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
@@ -244,12 +252,47 @@ public class HomeDashboardPanel extends Application {
         VBox statisticsCard = new VBox(12, statisticsTitle, frequentlyPrescribedList, frequentlyPrescribedEmpty);
         statisticsCard.getStyleClass().add("dashboard-statistics-card");
         statisticsCard.setMaxWidth(620);
-        VBox home = new VBox(12, title, subtitle, statisticsCard);
+        Label completedProtocolsTitle = new Label("Recently completed protocols");
+        completedProtocolsTitle.getStyleClass().add("dashboard-section-title");
+        recentlyCompletedProtocolsList = new VBox(8);
+        recentlyCompletedProtocolsEmpty = new Label("No completed protocols yet");
+        recentlyCompletedProtocolsEmpty.getStyleClass().add("dashboard-empty-state");
+        recentlyCompletedProtocolsCard = new VBox(12, completedProtocolsTitle,
+                recentlyCompletedProtocolsList, recentlyCompletedProtocolsEmpty);
+        recentlyCompletedProtocolsCard.getStyleClass().add("dashboard-statistics-card");
+        recentlyCompletedProtocolsCard.setMaxWidth(620);
+        VBox home = new VBox(12, title, subtitle, statisticsCard, recentlyCompletedProtocolsCard);
         home.setAlignment(Pos.TOP_CENTER);
         home.setPadding(new Insets(36, 24, 24, 24));
         home.getStyleClass().add("home-page");
         refreshFrequentlyPrescribedExercises();
+        refreshRecentlyCompletedProtocols();
         return home;
+    }
+
+    /** Shows protocol runs recorded as completed in the dashboard statistics model. */
+    private void refreshRecentlyCompletedProtocols() {
+        if (recentlyCompletedProtocolsList == null || recentlyCompletedProtocolsCard == null
+                || recentlyCompletedProtocolsEmpty == null) {
+            return;
+        }
+        recentlyCompletedProtocolsList.getChildren().clear();
+        for (TherapyProtocol protocol : dashboardStatistics.getRecentlyCompletedProtocols()) {
+            Label name = new Label(protocol.name());
+            name.getStyleClass().add("dashboard-exercise-name");
+            Label profile = new Label(protocol.getTargetProfile().toString());
+            profile.getStyleClass().add("dashboard-exercise-count");
+            HBox row = new HBox(12, name, profile);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("dashboard-exercise-row");
+            HBox.setHgrow(name, Priority.ALWAYS);
+            recentlyCompletedProtocolsList.getChildren().add(row);
+        }
+        boolean hasCompletedProtocols = !recentlyCompletedProtocolsList.getChildren().isEmpty();
+        recentlyCompletedProtocolsList.setVisible(hasCompletedProtocols);
+        recentlyCompletedProtocolsList.setManaged(hasCompletedProtocols);
+        recentlyCompletedProtocolsEmpty.setVisible(!hasCompletedProtocols);
+        recentlyCompletedProtocolsEmpty.setManaged(!hasCompletedProtocols);
     }
 
     /** Refreshes the home dashboard ranking from the current prescription counts. */

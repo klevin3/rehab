@@ -86,6 +86,46 @@ class DashboardStatisticsTest {
         assertFalse(statistics.rankFrequentlyPrescribedExercises(List.of()).iterator().hasNext());
     }
 
+    @Test
+    void recordsCompletedProtocolsAndReturnsAnImmutableHistorySnapshot() {
+        TherapyProtocol first = new TherapyProtocol("First");
+        TherapyProtocol second = new TherapyProtocol("Second");
+
+        statistics.recordCompletedProtocol(first);
+        statistics.recordCompletedProtocol(second);
+        List<TherapyProtocol> completed = statistics.getCompletedProtocols();
+
+        assertEquals(List.of(first, second), completed);
+        assertThrows(UnsupportedOperationException.class, () -> completed.add(new TherapyProtocol("Extra")));
+        assertThrows(NullPointerException.class, () -> statistics.recordCompletedProtocol(null));
+        assertEquals(List.of(first, second), statistics.getCompletedProtocols());
+    }
+
+    @Test
+    void returnsAtMostFiveCompletedProtocolsNewestFirst() {
+        List<TherapyProtocol> completed = java.util.stream.IntStream.rangeClosed(1, 7)
+                .mapToObj(index -> {
+                    TherapyProtocol protocol = new TherapyProtocol("Protocol " + index);
+                    statistics.recordCompletedProtocol(protocol);
+                    return protocol;
+                })
+                .toList();
+
+        List<TherapyProtocol> recent = statistics.getRecentlyCompletedProtocols();
+
+        assertEquals(List.of(completed.get(6), completed.get(5), completed.get(4),
+                completed.get(3), completed.get(2)), recent);
+        assertEquals(5, recent.size());
+        assertThrows(UnsupportedOperationException.class,
+                () -> recent.add(new TherapyProtocol("Extra")));
+    }
+
+    @Test
+    void noCompletedProtocolsProducesAnEmptyRecentList() {
+        assertTrue(statistics.getCompletedProtocols().isEmpty());
+        assertTrue(statistics.getRecentlyCompletedProtocols().isEmpty());
+    }
+
     private static RehabilitationExercise exercise(String name) {
         return new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5));
