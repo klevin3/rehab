@@ -202,6 +202,11 @@
     -fx-opacity: 0.45;
 }
 
+.history-arrow-button > .text {
+    -fx-scale-x: 1.5;
+    -fx-scale-y: 1.5;
+}
+
 .protocol-action-area {
     -fx-padding: 6 0 0 0;
 }
