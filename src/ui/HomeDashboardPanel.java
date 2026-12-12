@@ -325,12 +325,17 @@ public class HomeDashboardPanel extends Application {
             rank.getStyleClass().add("dashboard-exercise-rank");
             Label name = new Label(exercise.name());
             name.getStyleClass().add("dashboard-exercise-name");
+            VBox exerciseDetails = new VBox(2, name);
+            Label tags = new Label(exercise.getClinicalTagsDescription());
+            tags.getStyleClass().add("dashboard-exercise-tags");
+            tags.setWrapText(true);
+            exerciseDetails.getChildren().add(tags);
             Label count = new Label(exercise.getPrescriptionCount() + " prescriptions");
             count.getStyleClass().add("dashboard-exercise-count");
-            HBox row = new HBox(12, rank, name, count);
+            HBox row = new HBox(12, rank, exerciseDetails, count);
             row.setAlignment(Pos.CENTER_LEFT);
             row.getStyleClass().add("dashboard-exercise-row");
-            HBox.setHgrow(name, Priority.ALWAYS);
+            HBox.setHgrow(exerciseDetails, Priority.ALWAYS);
             frequentlyPrescribedList.getChildren().add(row);
         }
         boolean hasExercises = displayed > 0;

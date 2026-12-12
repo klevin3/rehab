@@ -43,7 +43,8 @@ class ExerciseCatalogControllerTest {
 
         assertEquals(5, exercise.getTargetIntensity());
         assertEquals(130, exercise.getMaxSafeHeartRateBpm());
-        assertEquals("Squat — maximum safe heart rate: 130 BPM", controller.getExerciseDisplayText(exercise));
+        assertEquals("Squat — maximum safe heart rate: 130 BPM · Clinical tags / contraindications: None",
+                controller.getExerciseDisplayText(exercise));
         assertSame(exercise, catalog.getExercises().get(0));
     }
 
@@ -445,8 +446,18 @@ class ExerciseCatalogControllerTest {
                 "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 7, 130);
 
         assertArrayEquals(
-                new String[] {"Squat", "Lower limb", "60 s", "7", "130 BPM"},
+                new String[] {"Squat · Clinical tags / contraindications: None", "Lower limb", "60 s", "7", "130 BPM"},
                 controller.getExerciseRow(exercise));
+    }
+
+    @Test
+    void rowClearlyShowsAssignedClinicalTags() {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 7, 130);
+        exercise.setClinicalTags(EnumSet.of(ClinicalTag.POST_OP, ClinicalTag.LOW_IMPACT));
+
+        assertEquals("Squat · Clinical tags / contraindications: Post-Op, Low-Impact",
+                controller.getExerciseRow(exercise)[0]);
     }
 
     @Test

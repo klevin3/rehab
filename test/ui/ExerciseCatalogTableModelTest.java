@@ -48,8 +48,8 @@ class ExerciseCatalogTableModelTest {
         catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL, 120);
 
         assertEquals(2, model.getRowCount());
-        assertEquals("Squat", model.getValueAt(0, 0));
-        assertEquals("Plank", model.getValueAt(1, 0));
+        assertEquals("Squat · Clinical tags / contraindications: None", model.getValueAt(0, 0));
+        assertEquals("Plank · Clinical tags / contraindications: None", model.getValueAt(1, 0));
     }
 
     @Test
@@ -57,7 +57,7 @@ class ExerciseCatalogTableModelTest {
         catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12), 130);
 
-        assertEquals("Squat", model.getValueAt(0, 0));
+        assertEquals("Squat · Clinical tags / contraindications: None", model.getValueAt(0, 0));
         assertEquals("Lower limb", model.getValueAt(0, 1));
         assertEquals("12 reps", model.getValueAt(0, 2));
         assertEquals("0", model.getValueAt(0, 3));
@@ -103,8 +103,8 @@ class ExerciseCatalogTableModelTest {
         model.refresh();
 
         assertEquals(2, model.getRowCount());
-        assertEquals("Squat", model.getValueAt(0, 0));
-        assertEquals("Curl", model.getValueAt(1, 0));
+        assertEquals("Squat · Clinical tags / contraindications: None", model.getValueAt(0, 0));
+        assertEquals("Curl · Clinical tags / contraindications: None", model.getValueAt(1, 0));
     }
 
     @Test
@@ -128,7 +128,7 @@ class ExerciseCatalogTableModelTest {
 
         catalog.updateExercise(squat, "Deep squat", AnatomicalDistrict.CORE, GOAL, 6, 130);
         assertEquals(2, redraws[0]);
-        assertEquals("Deep squat", model.getValueAt(0, 0));
+        assertEquals("Deep squat · Clinical tags / contraindications: None", model.getValueAt(0, 0));
 
         catalog.deleteExercise(squat);
         assertEquals(3, redraws[0]);

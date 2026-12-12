@@ -185,7 +185,7 @@ public class ExerciseCatalogController {
     // E1-08: cell values of one catalog row: name, district, goal, intensity, max heart rate
     public String[] getExerciseRow(RehabilitationExercise exercise) {
         return new String[] {
-                exercise.name(),
+                exercise.getNameWithClinicalTags(),
                 formatDistrict(exercise.getAnatomicalDistrict()),
                 formatGoal(exercise.getGoal()),
                 Integer.toString(exercise.getTargetIntensity()),

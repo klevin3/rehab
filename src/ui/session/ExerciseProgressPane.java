@@ -291,7 +291,7 @@ public final class ExerciseProgressPane extends TitledPane {
         });
         table.getColumns().setAll(List.of(
                 position,
-                detailColumn("Name", 118, exercise -> exercise.name()),
+                detailColumn("Name", 190, exercise -> exercise.getNameWithClinicalTags()),
                 detailColumn("District", 90,
                         exercise -> ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict())),
                 detailColumn("Goal type", 79,
