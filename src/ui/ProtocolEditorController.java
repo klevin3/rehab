@@ -222,6 +222,54 @@ public class ProtocolEditorController {
         }
     }
 
+    /** Duplicates a module only when its protocol can still be edited. */
+    public ModuleCreationResult tryDuplicateModule(TherapyProtocol protocol, TherapyModule module) {
+        if (protocol == null) {
+            return new ModuleCreationResult(null, "Select a protocol");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return new ModuleCreationResult(null, "The protocol does not exist");
+        }
+        if (module == null) {
+            return new ModuleCreationResult(null, "Select a module to duplicate");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return new ModuleCreationResult(null,
+                    "Cannot duplicate a module in the current session's protocol. Choose New Session to release it.");
+        }
+        try {
+            return new ModuleCreationResult(protocol.duplicateModule(module), null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return new ModuleCreationResult(null, exception.getMessage());
+        }
+    }
+
+    /** Adds selected current catalog exercises to a module, rejecting stale or invalid selections. */
+    public ModuleCreationResult tryAddExercisesToModule(
+            TherapyProtocol protocol,
+            TherapyModule module,
+            List<RehabilitationExercise> exercises) {
+        if (protocol == null) {
+            return new ModuleCreationResult(null, "Select a protocol");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return new ModuleCreationResult(null, "The protocol does not exist");
+        }
+        if (module == null || protocol.getComponents().stream().noneMatch(component -> component == module)) {
+            return new ModuleCreationResult(null, "Select a module that belongs to this protocol");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return new ModuleCreationResult(null,
+                    "Cannot edit a module in the current session's protocol. Choose New Session to release it.");
+        }
+        try {
+            protocol.addExercisesToModule(module, exercises, catalog.getExercises());
+            return new ModuleCreationResult(module, null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return new ModuleCreationResult(null, exception.getMessage());
+        }
+    }
+
     private CreationResult failure(String message) {
         return new CreationResult(null, message);
     }

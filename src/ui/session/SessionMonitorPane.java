@@ -43,6 +43,7 @@ public class SessionMonitorPane extends ScrollPane {
                 exerciseProgress,
                 () -> performAction(Action.DONE),
                 () -> performAction(Action.SKIP),
+                () -> performAction(Action.SKIP_MODULE),
                 currentState,
                 sessionController,
                 () -> openExerciseCatalogForAddition.run()

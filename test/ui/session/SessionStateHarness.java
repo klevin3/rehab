@@ -63,6 +63,10 @@ public final class SessionStateHarness {
         return perform(Action.SKIP);
     }
 
+    public boolean skipModule() {
+        return perform(Action.SKIP_MODULE);
+    }
+
     public boolean newSession() {
         return perform(Action.NEW_SESSION);
     }

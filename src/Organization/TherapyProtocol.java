@@ -127,6 +127,71 @@ public class TherapyProtocol {
         return module;
     }
 
+    /** Duplicates a top-level module and inserts the independent copy immediately after it. */
+    public TherapyModule duplicateModule(TherapyModule module) {
+        Objects.requireNonNull(module, "module");
+        int sourceIndex = -1;
+        for (int index = 0; index < components.size(); index++) {
+            if (components.get(index) == module) {
+                sourceIndex = index;
+                break;
+            }
+        }
+        if (sourceIndex < 0) {
+            throw new IllegalArgumentException("The module is no longer in this protocol");
+        }
+        List<RehabilitationExercise> sourceExercises = module.getExercises();
+        if (sourceExercises.size() < 2) {
+            throw new IllegalArgumentException("Only modules with at least two exercises can be duplicated");
+        }
+        String baseName = module.getName() + " (copy)";
+        String duplicateName = baseName;
+        int copyNumber = 2;
+        while (containsModuleName(duplicateName, null)) {
+            duplicateName = module.getName() + " (copy " + copyNumber++ + ")";
+        }
+        TherapyModule duplicate = module.duplicate(duplicateName);
+        List<ProtocolComponent> updated = new ArrayList<>(components);
+        int insertionIndex = sourceIndex + 1;
+        while (insertionIndex < updated.size()
+                && updated.get(insertionIndex) instanceof TherapyModule adjacent
+                && isCopyOf(adjacent, module.getName())) {
+            insertionIndex++;
+        }
+        updated.add(insertionIndex, duplicate);
+        components.setAll(updated);
+        duplicate.getExercises().forEach(RehabilitationExercise::recordPrescription);
+        refreshExerciseView();
+        return duplicate;
+    }
+
+    private boolean containsModuleName(String candidate, TherapyModule ignored) {
+        return components.stream().filter(TherapyModule.class::isInstance)
+                .map(TherapyModule.class::cast)
+                .anyMatch(existing -> existing != ignored && existing.getName().equalsIgnoreCase(candidate));
+    }
+
+    private boolean isCopyOf(TherapyModule candidate, String originalName) {
+        String prefix = originalName + " (copy";
+        String candidateName = candidate.getName();
+        return candidateName.equalsIgnoreCase(originalName + " (copy)")
+                || (candidateName.regionMatches(true, 0, prefix + " ", 0, prefix.length() + 1)
+                && candidateName.endsWith(")"));
+    }
+
+    /** Adds exercises from the catalog to a top-level module and updates prescription counts. */
+    public void addExercisesToModule(
+            TherapyModule module,
+            Collection<RehabilitationExercise> selectedExercises,
+            Collection<RehabilitationExercise> availableCatalogExercises) {
+        if (module == null || components.stream().noneMatch(component -> component == module)) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+        module.addExercises(selectedExercises, availableCatalogExercises);
+        selectedExercises.forEach(RehabilitationExercise::recordPrescription);
+        refreshExerciseView();
+    }
+
     // E1-12: remove the exercise at this position; the same exercise may appear several times,
     // so it is identified by position. The catalog is not touched.
     public RehabilitationExercise removeExerciseAt(int index) {

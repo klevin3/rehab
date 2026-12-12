@@ -111,6 +111,147 @@ class TherapyModuleTest {
         assertTrue(child.getComponents().isEmpty());
     }
 
+    @Test
+    void duplicatePreservesNestedOrderAndExerciseSettings() {
+        RehabilitationExercise warmup = new RehabilitationExercise("Warm-up", AnatomicalDistrict.CARDIO,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 30), 4, 145);
+        RehabilitationExercise mobility = new RehabilitationExercise("Knee mobility", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12), 6, 135);
+        TherapyModule nested = new TherapyModule("Mobility block");
+        nested.addComponent(mobility);
+        TherapyModule original = new TherapyModule("Warm-up routine");
+        original.addComponent(warmup);
+        original.addComponent(nested);
+
+        TherapyModule duplicate = original.duplicate("Warm-up routine (copy)");
+
+        assertEquals(List.of(warmup, mobility), duplicate.getExercises());
+        assertSame(warmup, duplicate.getExercises().get(0));
+        assertSame(mobility, duplicate.getExercises().get(1));
+        assertEquals(List.of(warmup, nested), original.getComponents());
+        assertEquals(List.of("Warm-up", "Mobility block"), duplicate.getComponents().stream()
+                .map(ProtocolComponent::getName).toList());
+        TherapyModule copiedNested = (TherapyModule) duplicate.getComponents().get(1);
+        assertEquals(List.of(mobility), copiedNested.getExercises());
+        assertFalse(copiedNested == nested);
+        assertEquals(warmup.getGoal(), duplicate.getExercises().get(0).getGoal());
+        assertEquals(warmup.getTargetIntensity(), duplicate.getExercises().get(0).getTargetIntensity());
+        assertEquals(warmup.getMaxSafeHeartRateBpm(), duplicate.getExercises().get(0).getMaxSafeHeartRateBpm());
+        assertEquals(mobility.getGoal(), duplicate.getExercises().get(1).getGoal());
+        assertEquals(mobility.getTargetIntensity(), duplicate.getExercises().get(1).getTargetIntensity());
+        assertEquals(mobility.getMaxSafeHeartRateBpm(), duplicate.getExercises().get(1).getMaxSafeHeartRateBpm());
+    }
+
+    @Test
+    void changingDuplicateMembershipDoesNotChangeOriginalModule() {
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        RehabilitationExercise third = exercise("Third");
+        TherapyModule original = new TherapyModule("Original");
+        original.addComponent(first);
+        original.addComponent(second);
+        TherapyModule duplicate = original.duplicate("Original (copy)");
+
+        assertTrue(duplicate.removeComponent(first));
+        duplicate.addComponent(third);
+
+        assertEquals(List.of(first, second), original.getExercises());
+        assertEquals(List.of(second, third), duplicate.getExercises());
+        assertEquals(List.of(first, second), original.getComponents());
+    }
+
+    @Test
+    void protocolDuplicatesModuleAfterSourceWithUniqueNameAndUpdatedPrescriptionCounts() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        RehabilitationExercise last = exercise("Last");
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.addExercise(last);
+        TherapyModule original = protocol.groupExercises("Warm-up", List.of(first, second));
+        int firstCountBeforeDuplicate = first.getPrescriptionCount();
+        int secondCountBeforeDuplicate = second.getPrescriptionCount();
+
+        TherapyModule copy = protocol.duplicateModule(original);
+        TherapyModule secondCopy = protocol.duplicateModule(original);
+
+        assertEquals("Warm-up (copy)", copy.getName());
+        assertEquals("Warm-up (copy 2)", secondCopy.getName());
+        assertEquals(List.of(original, copy, secondCopy, last), protocol.getComponents());
+        assertEquals(firstCountBeforeDuplicate + 2, first.getPrescriptionCount());
+        assertEquals(secondCountBeforeDuplicate + 2, second.getPrescriptionCount());
+        assertEquals(List.of(first, second, first, second, first, second, last), protocol.getExercises());
+    }
+
+    @Test
+    void protocolRejectsMissingAndTooSmallModulesWithoutChangingSequenceOrCounts() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        TherapyModule valid = protocol.groupExercises("Valid", List.of(first, second));
+        TherapyModule outsider = new TherapyModule("Outsider");
+        TherapyModule tooSmall = new TherapyModule("Too small");
+        tooSmall.addComponent(first);
+        List<ProtocolComponent> before = List.copyOf(protocol.getComponents());
+        int firstCount = first.getPrescriptionCount();
+        int secondCount = second.getPrescriptionCount();
+
+        assertThrows(IllegalArgumentException.class, () -> protocol.duplicateModule(outsider));
+        assertThrows(IllegalArgumentException.class, () -> protocol.duplicateModule(tooSmall));
+
+        assertEquals(before, protocol.getComponents());
+        assertEquals(firstCount, first.getPrescriptionCount());
+        assertEquals(secondCount, second.getPrescriptionCount());
+        assertSame(valid, protocol.getComponents().get(0));
+    }
+
+    @Test
+    void addsCatalogExercisesToModuleAtEndAndUpdatesPrescriptionCounts() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        RehabilitationExercise added = exercise("Added");
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
+        int countBefore = added.getPrescriptionCount();
+
+        protocol.addExercisesToModule(module, List.of(added), List.of(first, second, added));
+
+        assertEquals(List.of(first, second, added), module.getExercises());
+        assertEquals(List.of(first, second, added), protocol.getExercises());
+        assertEquals(countBefore + 1, added.getPrescriptionCount());
+    }
+
+    @Test
+    void rejectsInvalidModuleExerciseRequestsWithoutPartialChanges() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        RehabilitationExercise available = exercise("Available");
+        RehabilitationExercise stale = exercise("Stale");
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
+        List<RehabilitationExercise> before = List.copyOf(module.getExercises());
+        int availableCount = available.getPrescriptionCount();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> protocol.addExercisesToModule(module, List.of(), List.of(available)));
+        assertThrows(IllegalArgumentException.class,
+                () -> protocol.addExercisesToModule(module, List.of(available, stale), List.of(available)));
+        assertThrows(IllegalArgumentException.class,
+                () -> protocol.addExercisesToModule(module, List.of(available, available), List.of(available)));
+        assertThrows(IllegalArgumentException.class,
+                () -> protocol.addExercisesToModule(new TherapyModule("Missing"), List.of(available), List.of(available)));
+
+        assertEquals(before, module.getExercises());
+        assertEquals(availableCount, available.getPrescriptionCount());
+    }
+
     private static RehabilitationExercise exercise(String name) {
         return new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5));
