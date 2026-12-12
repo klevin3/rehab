@@ -83,8 +83,9 @@ final class RunningState extends SessionState {
         this.idleState = idleState;
         this.profile = Objects.requireNonNull(profile, "profileType");
         this.protocol = protocol;
-        // The run owns its working list; future additions and removals are also persisted to the protocol.
-        this.exercises = FXCollections.observableArrayList(exercises);
+        this.exercises = protocol == null
+                ? FXCollections.observableArrayList(exercises)
+                : protocol.getExercises();
         this.telemetrySource = Objects.requireNonNull(telemetrySource, "telemetrySource");
         this.strategy = Objects.requireNonNull(strategy, "strategy");
         totalCycles = strategy instanceof circuitStrategy ? strategy.getLoop() + 1 : 0;
@@ -166,9 +167,7 @@ final class RunningState extends SessionState {
         if (!canAddUpcomingExercise()) {
             return false;
         }
-        // Persist the in-session change so the protocol editor shows it after the run ends.
         protocol.addExercise(upcomingExercise);
-        exercises.add(upcomingExercise);
         return true;
     }
 
@@ -183,29 +182,18 @@ final class RunningState extends SessionState {
                 && canAddUpcomingExercise()
                 && index > this.index
                 && index < exercises.size()
-                && exercises.get(index) == expectedExercise
-                && index < protocol.getExercises().size()
-                && protocol.getExercises().get(index) == expectedExercise;
+                && exercises.get(index) == expectedExercise;
     }
 
-    // Removes only a still-matching future occurrence from both the run and its source protocol.
+    // Removes only a still-matching future occurrence from the shared protocol sequence.
     @Override
     boolean removeUpcomingExercise(int index, RehabilitationExercise expectedExercise) {
         if (!canRemoveUpcomingExercise(index, expectedExercise)) {
             return false;
         }
 
-        // Recheck both positions immediately before changing either list.
-        if (exercises.get(index) != expectedExercise
-                || protocol.getExercises().get(index) != expectedExercise) {
-            return false;
-        }
-        RehabilitationExercise removedFromProtocol = protocol.removeExerciseAt(index);
-        if (removedFromProtocol != expectedExercise) {
-            return false;
-        }
-        RehabilitationExercise removedFromRun = exercises.remove(index);
-        return removedFromRun == expectedExercise;
+        protocol.removeExerciseAt(index);
+        return true;
     }
 
     // Exposes exercise progress for the monitor to observe or bind to.
