@@ -13,6 +13,7 @@ import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
+import Organization.TherapyModule;
 import java.util.List;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
@@ -404,6 +405,37 @@ class ProtocolEditorControllerTest {
         assertTrue(session.newSession());
         assertTrue(editor.tryRemoveExerciseFromProtocol(current, 0).isSuccess());
         assertEquals(List.of(plank), current.getExercises());
+    }
+
+    @Test
+    void blocksDeletingActiveOrCompletedModuleUntilNewSession() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionStateHarness();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var first = catalog.createExercise("First", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = catalog.createExercise("Second", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        TherapyModule module = protocol.groupExercises("Warm-up module", List.of(first, second));
+        int firstCount = first.getPrescriptionCount();
+        session.startProtocolSession(protocol);
+
+        var activeDeletion = editor.tryDeleteModule(protocol, module);
+        assertFalse(activeDeletion.isSuccess());
+        assertTrue(activeDeletion.errorMessage().contains("New Session"));
+        assertEquals(List.of(first, second), module.getExercises());
+        assertEquals(firstCount, first.getPrescriptionCount());
+
+        assertTrue(session.skipModule());
+        var completedDeletion = editor.tryDeleteModule(protocol, module);
+        assertFalse(completedDeletion.isSuccess());
+        assertTrue(protocol.getComponents().contains(module));
+        assertEquals(firstCount, first.getPrescriptionCount());
+
+        assertTrue(session.newSession());
+        assertTrue(editor.tryDeleteModule(protocol, module).isSuccess());
     }
 
     @Test
