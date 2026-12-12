@@ -252,6 +252,87 @@ class TherapyModuleTest {
         assertEquals(availableCount, available.getPrescriptionCount());
     }
 
+    @Test
+    void deletingModuleRemovesNestedExercisesAndUpdatesPrescriptionCounts() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise before = exercise("Before");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise nestedExercise = exercise("Nested");
+        RehabilitationExercise after = exercise("After");
+        protocol.addExercise(before);
+        protocol.addExercise(first);
+        protocol.addExercise(nestedExercise);
+        protocol.addExercise(after);
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, nestedExercise));
+        TherapyModule nested = new TherapyModule("Nested module");
+        nested.addComponent(exercise("Nested extra"));
+        module.addComponent(nested);
+        RehabilitationExercise nestedExtra = nested.getExercises().get(0);
+        nestedExtra.recordPrescription();
+        int firstCount = first.getPrescriptionCount();
+        int nestedCount = nestedExercise.getPrescriptionCount();
+        int nestedExtraCount = nestedExtra.getPrescriptionCount();
+
+        protocol.deleteModule(module);
+
+        assertEquals(List.of(before, after), protocol.getComponents());
+        assertEquals(List.of(before, after), protocol.getExercises());
+        assertEquals(firstCount - 1, first.getPrescriptionCount());
+        assertEquals(nestedCount - 1, nestedExercise.getPrescriptionCount());
+        assertEquals(nestedExtraCount - 1, nestedExtra.getPrescriptionCount());
+    }
+
+    @Test
+    void deletingModulePreservesRelativeOrderOfAllOtherProtocolItems() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise before = exercise("Before");
+        RehabilitationExercise moduleFirst = exercise("Module first");
+        RehabilitationExercise moduleSecond = exercise("Module second");
+        RehabilitationExercise middle = exercise("Middle");
+        RehabilitationExercise after = exercise("After");
+        protocol.addExercise(before);
+        protocol.addExercise(moduleFirst);
+        protocol.addExercise(moduleSecond);
+        protocol.addExercise(middle);
+        protocol.addExercise(after);
+        TherapyModule module = protocol.groupExercises("Temporary module", List.of(moduleFirst, moduleSecond));
+
+        protocol.deleteModule(module);
+
+        assertEquals(List.of(before, middle, after), protocol.getComponents());
+        assertEquals(List.of(before, middle, after), protocol.getExercises());
+    }
+
+    @Test
+    void deletingNullOrStaleModuleLeavesProtocolAndPrescriptionCountsUnchanged() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
+        TherapyModule outsider = new TherapyModule("Outsider");
+        outsider.addComponent(first);
+        outsider.addComponent(second);
+        List<ProtocolComponent> originalComponents = List.copyOf(protocol.getComponents());
+        List<RehabilitationExercise> originalExercises = List.copyOf(protocol.getExercises());
+        int firstCount = first.getPrescriptionCount();
+        int secondCount = second.getPrescriptionCount();
+
+        assertThrows(IllegalArgumentException.class, () -> protocol.deleteModule(null));
+        assertThrows(IllegalArgumentException.class, () -> protocol.deleteModule(outsider));
+        assertEquals(originalComponents, protocol.getComponents());
+        assertEquals(originalExercises, protocol.getExercises());
+        assertEquals(firstCount, first.getPrescriptionCount());
+        assertEquals(secondCount, second.getPrescriptionCount());
+
+        protocol.deleteModule(module);
+        assertThrows(IllegalArgumentException.class, () -> protocol.deleteModule(module));
+        assertEquals(List.of(), protocol.getComponents());
+        assertEquals(firstCount - 1, first.getPrescriptionCount());
+        assertEquals(secondCount - 1, second.getPrescriptionCount());
+    }
+
     private static RehabilitationExercise exercise(String name) {
         return new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5));

@@ -248,6 +248,29 @@ public class ProtocolEditorController {
         }
     }
 
+    /** Deletes a module from an existing, editable protocol. */
+    public ModuleCreationResult tryDeleteModule(TherapyProtocol protocol, TherapyModule module) {
+        if (protocol == null) {
+            return new ModuleCreationResult(null, "Select a protocol");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return new ModuleCreationResult(null, "The protocol does not exist");
+        }
+        if (module == null) {
+            return new ModuleCreationResult(null, "Select a module to delete");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return new ModuleCreationResult(null,
+                    "Cannot delete a module in the current session's protocol. Choose New Session to release it.");
+        }
+        try {
+            protocol.deleteModule(module);
+            return new ModuleCreationResult(module, null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return new ModuleCreationResult(null, exception.getMessage());
+        }
+    }
+
     /** Adds selected current catalog exercises to a module, rejecting stale or invalid selections. */
     public ModuleCreationResult tryAddExercisesToModule(
             TherapyProtocol protocol,

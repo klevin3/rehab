@@ -9,6 +9,7 @@ import Protocol.ProtocolComponent;
 import java.util.List;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -286,6 +287,7 @@ public class ProtocolsPanel extends BorderPane {
         status.setWrapText(true);
 
         Button add = new Button("Add");
+        add.getStyleClass().addAll("protocol-action-button", "protocol-catalog-add-button");
         add.setOnAction(event -> {
             for (RehabilitationExercise exercise : List.copyOf(catalogExercises.getSelectionModel().getSelectedItems())) {
                 var result = controller.tryAddExerciseToProtocol(protocol, exercise);
@@ -345,6 +347,23 @@ public class ProtocolsPanel extends BorderPane {
             }
             status.setText("Created module: " + result.module().getName());
             refreshProtocolTree(protocolRoot, protocol);
+        });
+
+        Button deleteModule = new Button("Delete module");
+        deleteModule.setOnAction(event -> {
+            TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
+            if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
+                status.setText("Select a module to delete");
+                return;
+            }
+            var result = controller.tryDeleteModule(protocol, module);
+            if (!result.isSuccess()) {
+                status.setText(result.errorMessage());
+                return;
+            }
+            protocolExercises.getSelectionModel().clearSelection();
+            refreshProtocolTree(protocolRoot, protocol);
+            status.setText("Deleted module: " + module.getName());
         });
 
         Button addToModule = new Button("Add to module");
@@ -416,9 +435,39 @@ public class ProtocolsPanel extends BorderPane {
             });
         });
 
-        VBox protocolActions = new VBox(6, new HBox(6, group, duplicate),
-                new HBox(6, addToModule, remove));
-        TitledPane protocolExercisePane = protocolItemsPane(protocolExercises, protocolActions);
+        Button[] moduleActions = {duplicate, addToModule, deleteModule};
+        Button[] exerciseActions = {group, remove};
+        for (Button button : new Button[] {group, remove, duplicate, addToModule, deleteModule}) {
+            button.getStyleClass().add("protocol-action-button");
+            button.setVisible(false);
+            button.setManaged(false);
+        }
+        HBox protocolActions = new HBox(8, group, remove, duplicate, addToModule, deleteModule);
+        protocolActions.setAlignment(Pos.CENTER_LEFT);
+        protocolActions.getStyleClass().add("protocol-actions-bar");
+        VBox protocolActionArea = new VBox(6, protocolActions);
+        protocolActionArea.getStyleClass().add("protocol-action-area");
+        protocolActionArea.setVisible(false);
+        protocolActionArea.setManaged(false);
+        protocolExercises.getSelectionModel().getSelectedItems().addListener(
+                (ListChangeListener<TreeItem<ProtocolComponent>>) change -> {
+                    List<TreeItem<ProtocolComponent>> selected =
+                            List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
+                    boolean moduleSelected = selected.size() == 1
+                            && selected.get(0).getValue() instanceof Organization.TherapyModule;
+                    boolean standaloneSelected = !selected.isEmpty()
+                            && selected.stream().allMatch(item -> item.getParent() == protocolRoot
+                                    && item.getValue() instanceof RehabilitationExercise);
+                    setActionsVisible(moduleActions, moduleSelected);
+                    setActionsVisible(exerciseActions, standaloneSelected);
+                    protocolActionArea.setVisible(moduleSelected || standaloneSelected);
+                    protocolActionArea.setManaged(moduleSelected || standaloneSelected);
+                    if (standaloneSelected) {
+                        group.setVisible(selected.size() >= 2);
+                        group.setManaged(selected.size() >= 2);
+                    }
+                });
+        TitledPane protocolExercisePane = protocolItemsPane(protocolExercises, protocolActionArea);
         HBox lists = new HBox(12, exerciseList("Exercise Catalog", catalogExercises, add),
                 protocolExercisePane);
         Dialog<Void> dialog = new Dialog<>();
@@ -456,27 +505,37 @@ public class ProtocolsPanel extends BorderPane {
         GridPane.setHgrow(name, Priority.ALWAYS);
 
         dialog.getDialogPane().setContent(new VBox(8, fields, lists, status));
+        dialog.getDialogPane().setPrefWidth(800);
         dialog.getDialogPane().getButtonTypes().add(new ButtonType("Close", ButtonType.CLOSE.getButtonData()));
         dialog.showAndWait();
     }
 
     private TitledPane exerciseList(String title, ListView<?> exercises, javafx.scene.Node action) {
         exercises.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        exercises.setPrefSize(260, 240);
+        exercises.setPrefSize(340, 220);
         action.visibleProperty().bind(exercises.getSelectionModel().selectedItemProperty().isNotNull());
         action.managedProperty().bind(action.visibleProperty());
         TitledPane section = new TitledPane(title, new VBox(6, exercises, action));
         section.setCollapsible(false);
+        section.setPrefWidth(380);
+        section.setMinWidth(360);
         HBox.setHgrow(section, Priority.ALWAYS);
         return section;
     }
 
+    private static void setActionsVisible(Button[] actions, boolean visible) {
+        for (Button action : actions) {
+            action.setVisible(visible);
+            action.setManaged(visible);
+        }
+    }
+
     private TitledPane protocolItemsPane(TreeView<ProtocolComponent> items, javafx.scene.Node actions) {
-        items.setPrefSize(300, 240);
-        actions.visibleProperty().bind(items.getSelectionModel().selectedItemProperty().isNotNull());
-        actions.managedProperty().bind(actions.visibleProperty());
+        items.setPrefSize(340, 220);
         TitledPane section = new TitledPane("Protocol Items", new VBox(6, items, actions));
         section.setCollapsible(false);
+        section.setPrefWidth(380);
+        section.setMinWidth(360);
         HBox.setHgrow(section, Priority.ALWAYS);
         return section;
     }

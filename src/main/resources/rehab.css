@@ -141,6 +141,19 @@
     -fx-opacity: 0.45;
 }
 
+.protocol-action-area {
+    -fx-padding: 6 0 0 0;
+}
+
+.button.protocol-action-button {
+    -fx-padding: 4 8 4 8;
+    -fx-font-size: 11px;
+}
+
+.button.protocol-catalog-add-button {
+    -fx-min-width: 84px;
+}
+
 /* Safety pause card in the session monitor. */
 .safety-alert-overlay {
     -fx-background-color: rgba(15, 23, 42, 0.42);
