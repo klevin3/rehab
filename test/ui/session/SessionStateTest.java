@@ -12,6 +12,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import Organization.TherapyModule;
 import Session.TelemetrySource;
 import java.util.ArrayList;
 import java.util.List;
@@ -332,6 +333,124 @@ class SessionStateTest {
         assertEquals(1, progress(session).index());
         assertEquals(0, progress(session).elapsedSeconds());
         assertTrue(progress(session).repetitionGoal());
+    }
+
+    @Test
+    void skipModuleAdvancesPastAllRemainingExercisesInActiveModule() {
+        var completed = exercise("Completed warm-up", ExerciseGoal.Type.DURATION, 1, 5);
+        var active = exercise("Active warm-up", ExerciseGoal.Type.DURATION, 60, 5);
+        var remaining = exercise("Remaining warm-up", ExerciseGoal.Type.REPETITIONS, 10, 5);
+        var next = exercise("Next block", ExerciseGoal.Type.REPETITIONS, 8, 5);
+        var protocol = new TherapyProtocol("Protocol", PROFILE);
+        protocol.addExercise(completed);
+        protocol.addExercise(active);
+        protocol.addExercise(remaining);
+        protocol.addExercise(next);
+        protocol.groupExercises("Warm-up", List.of(active, remaining));
+        var session = new SessionStateHarness();
+        session.startProtocolSession(protocol);
+        session.advanceSeconds(1);
+
+        assertSame(active, progress(session).exercise());
+        assertTrue(session.skipModule());
+
+        assertInstanceOf(RunningState.class, state(session));
+        assertSame(next, progress(session).exercise());
+        assertEquals(3, progress(session).index());
+        assertEquals(0, progress(session).elapsedSeconds());
+        assertSame(completed, protocol.getExercises().get(0));
+    }
+
+    @Test
+    void skipModuleActionIsUnavailableWhenActiveExerciseIsNotGrouped() {
+        var first = exercise("Standalone", ExerciseGoal.Type.DURATION, 60, 5);
+        var second = exercise("Second", ExerciseGoal.Type.REPETITIONS, 5, 5);
+        var protocol = new TherapyProtocol("Protocol", PROFILE);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        var session = new SessionStateHarness();
+        session.startProtocolSession(protocol);
+
+        assertFalse(session.skipModule());
+        assertSame(first, progress(session).exercise());
+        assertEquals(0, progress(session).index());
+    }
+
+    @Test
+    void skippingLastModuleCompletesSequentialProtocol() {
+        var first = exercise("Module first", ExerciseGoal.Type.DURATION, 60, 5);
+        var second = exercise("Module second", ExerciseGoal.Type.REPETITIONS, 8, 5);
+        var protocol = new TherapyProtocol("Protocol", PROFILE);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.groupExercises("Final module", List.of(first, second));
+        var session = new SessionStateHarness();
+        session.startProtocolSession(protocol);
+
+        assertTrue(session.skipModule());
+
+        var finished = assertInstanceOf(FinishedState.class, state(session));
+        assertEquals("Completed", finished.statusText());
+        assertEquals(-1, progress(session).index());
+    }
+
+    @Test
+    void skipModuleIsRejectedWhenSessionIsPausedOrFinished() {
+        var first = exercise("Module first", ExerciseGoal.Type.DURATION, 60, 5);
+        var second = exercise("Module second", ExerciseGoal.Type.REPETITIONS, 8, 5);
+        var protocol = new TherapyProtocol("Protocol", PROFILE);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.groupExercises("Module", List.of(first, second));
+        var session = new SessionStateHarness();
+        session.startProtocolSession(protocol);
+        var originalProgress = progress(session);
+
+        assertTrue(session.pause());
+        var paused = assertInstanceOf(PausedState.class, state(session));
+        assertFalse(paused.visibleActions().contains(Action.SKIP_MODULE));
+        assertFalse(session.skipModule());
+        assertSame(originalProgress, progress(session));
+
+        assertTrue(session.end());
+        var finished = assertInstanceOf(FinishedState.class, state(session));
+        assertFalse(finished.visibleActions().contains(Action.SKIP_MODULE));
+        assertFalse(session.skipModule());
+        assertSame(originalProgress, progress(session));
+    }
+
+    @Test
+    void skipModuleIsRejectedDuringSafetyPauseWithoutChangingProgress() {
+        var first = new RehabilitationExercise("Module first", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.DURATION, 60), 5, 100);
+        var second = new RehabilitationExercise("Module second", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8), 5, 100);
+        var protocol = new TherapyProtocol("Protocol", PROFILE);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.groupExercises("Module", List.of(first, second));
+        var session = new SessionStateHarness();
+        TelemetrySample initialSample = telemetrySample(0, 70);
+        session.startRun(PROFILE, protocol, protocol.getExercises(), new TelemetrySource() {
+            @Override
+            public TelemetrySample getCurrentSample() {
+                return initialSample;
+            }
+
+            @Override
+            public TelemetrySample step(int deltaSeconds, int exerciseIntensity, boolean isResting) {
+                return new TelemetrySample(deltaSeconds, 220, 98.0, 1.0, 0);
+            }
+        });
+        session.tick();
+        var safetyPaused = assertInstanceOf(SafetyPausedState.class, state(session));
+        var originalProgress = progress(session);
+
+        assertFalse(safetyPaused.visibleActions().contains(Action.SKIP_MODULE));
+        assertFalse(session.skipModule());
+        assertSame(safetyPaused, state(session));
+        assertSame(originalProgress, progress(session));
+        assertSame(first, progress(session).exercise());
     }
 
     @Test

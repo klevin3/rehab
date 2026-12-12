@@ -65,6 +65,26 @@ public final class TherapyModule implements ProtocolComponent {
         return name;
     }
 
+    /** Creates an independent copy of this module tree, reusing the same exercise leaves. */
+    public TherapyModule duplicate(String duplicateName) {
+        if (getExercises().size() < 2) {
+            throw new IllegalStateException("Only modules with at least two exercises can be duplicated");
+        }
+        return duplicateTree(duplicateName);
+    }
+
+    private TherapyModule duplicateTree(String duplicateName) {
+        TherapyModule duplicate = new TherapyModule(duplicateName);
+        for (ProtocolComponent component : components) {
+            if (component instanceof TherapyModule module) {
+                duplicate.addComponent(module.duplicateTree(module.getName()));
+            } else {
+                duplicate.addComponent(component);
+            }
+        }
+        return duplicate;
+    }
+
     /** Adds a child component while preventing duplicate members and cyclic trees. */
     public void addComponent(ProtocolComponent component) {
         ProtocolComponent child = Objects.requireNonNull(component, "component");
@@ -83,6 +103,44 @@ public final class TherapyModule implements ProtocolComponent {
             throw new IndexOutOfBoundsException("No component at position " + index);
         }
         return components.remove(index);
+    }
+
+    /** Removes the given direct child by identity, leaving the module unchanged if absent. */
+    public boolean removeComponent(ProtocolComponent component) {
+        Objects.requireNonNull(component, "component");
+        for (int index = 0; index < components.size(); index++) {
+            if (components.get(index) == component) {
+                components.remove(index);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Validates and appends catalog exercises without partially changing the module. */
+    public void addExercises(Collection<RehabilitationExercise> exercises,
+                              Collection<RehabilitationExercise> availableCatalogExercises) {
+        Objects.requireNonNull(exercises, "exercises");
+        Objects.requireNonNull(availableCatalogExercises, "availableCatalogExercises");
+        if (exercises.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one exercise to add");
+        }
+        Set<RehabilitationExercise> available =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        available.addAll(availableCatalogExercises);
+        List<RehabilitationExercise> validated = new ArrayList<>();
+        Set<RehabilitationExercise> selected = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (RehabilitationExercise exercise : exercises) {
+            RehabilitationExercise candidate = Objects.requireNonNull(exercise, "exercise");
+            if (!available.contains(candidate)) {
+                throw new IllegalArgumentException("A selected exercise is no longer available in the catalog");
+            }
+            if (!selected.add(candidate)) {
+                throw new IllegalArgumentException("An exercise cannot be selected more than once");
+            }
+            validated.add(candidate);
+        }
+        validated.forEach(this::addComponent);
     }
 
     /** Removes one flattened leaf exercise and updates its prescription record. */

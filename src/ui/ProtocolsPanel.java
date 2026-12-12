@@ -245,6 +245,11 @@ public class ProtocolsPanel extends BorderPane {
                     if (event.getButton() == MouseButton.PRIMARY && !isEmpty()) {
                         TreeItem<ProtocolComponent> treeItem = getTreeItem();
                         if (treeItem.getValue() instanceof Organization.TherapyModule) {
+                            int row = getTreeView().getRow(treeItem);
+                            if (!getTreeView().getSelectionModel().isSelected(row)) {
+                                getTreeView().getSelectionModel().clearSelection();
+                                getTreeView().getSelectionModel().select(row);
+                            }
                             treeItem.setExpanded(!treeItem.isExpanded());
                         } else if (treeItem.getParent() == protocolRoot) {
                             int row = getTreeView().getRow(treeItem);
@@ -326,6 +331,44 @@ public class ProtocolsPanel extends BorderPane {
             }
         });
 
+        Button duplicate = new Button("Duplicate module");
+        duplicate.setOnAction(event -> {
+            TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
+            if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
+                status.setText("Select a module to duplicate");
+                return;
+            }
+            var result = controller.tryDuplicateModule(protocol, module);
+            if (!result.isSuccess()) {
+                status.setText(result.errorMessage());
+                return;
+            }
+            status.setText("Created module: " + result.module().getName());
+            refreshProtocolTree(protocolRoot, protocol);
+        });
+
+        Button addToModule = new Button("Add to module");
+        addToModule.setOnAction(event -> {
+            TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
+            if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
+                status.setText("Select a module to add exercises to");
+                return;
+            }
+            List<RehabilitationExercise> selectedExercises =
+                    List.copyOf(catalogExercises.getSelectionModel().getSelectedItems());
+            var result = controller.tryAddExercisesToModule(protocol, module, selectedExercises);
+            if (!result.isSuccess()) {
+                status.setText(result.errorMessage());
+                return;
+            }
+            status.setText("Added exercises to " + module.getName());
+            refreshProtocolTree(protocolRoot, protocol);
+            protocolRoot.getChildren().stream()
+                    .filter(item -> item.getValue() == module)
+                    .findFirst()
+                    .ifPresent(item -> item.setExpanded(true));
+        });
+
         Button group = new Button("Group into module");
         group.setOnAction(event -> {
             List<TreeItem<ProtocolComponent>> selectedItems =
@@ -373,7 +416,8 @@ public class ProtocolsPanel extends BorderPane {
             });
         });
 
-        HBox protocolActions = new HBox(6, group, remove);
+        VBox protocolActions = new VBox(6, new HBox(6, group, duplicate),
+                new HBox(6, addToModule, remove));
         TitledPane protocolExercisePane = protocolItemsPane(protocolExercises, protocolActions);
         HBox lists = new HBox(12, exerciseList("Exercise Catalog", catalogExercises, add),
                 protocolExercisePane);
