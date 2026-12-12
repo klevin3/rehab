@@ -3,6 +3,8 @@ package ui.session;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import Organization.TherapyModule;
+import Protocol.ProtocolComponent;
 import Session.PatientTelemetryAdapter;
 import Session.SafetyChecker;
 import Session.TelemetrySource;
@@ -126,6 +128,22 @@ final class RunningState extends SessionState {
         return exercise != null && index >= 0;
     }
 
+    /** Returns the top-level module containing the current exercise, if any. */
+    TherapyModule activeModule() {
+        if (protocol == null || exercise == null || index < 0) {
+            return null;
+        }
+        int offset = 0;
+        for (ProtocolComponent component : protocol.getComponents()) {
+            int count = component.getExercises().size();
+            if (index >= offset && index < offset + count) {
+                return component instanceof TherapyModule module ? module : null;
+            }
+            offset += count;
+        }
+        return null;
+    }
+
     // A clinician-confirmed breach remains acknowledged until its reading returns within limits.
     void acknowledgeSafetyBreach(SafetyPausedState.Reason reason) {
         switch (reason) {
@@ -245,10 +263,16 @@ final class RunningState extends SessionState {
     @Override
     Set<Action> visibleActions() {
         if (isResting()) {
-            return Set.of(Action.PAUSE, Action.END);
+            return activeModule() == null ? Set.of(Action.PAUSE, Action.END)
+                    : Set.of(Action.PAUSE, Action.SKIP_MODULE, Action.END);
         }
-        return hasRepetitionGoal() ? Set.of(Action.PAUSE, Action.SKIP, Action.END, Action.DONE)
-                : Set.of(Action.PAUSE, Action.SKIP, Action.END);
+        Set<Action> actions = hasRepetitionGoal()
+                ? new java.util.HashSet<>(Set.of(Action.PAUSE, Action.SKIP, Action.END, Action.DONE))
+                : new java.util.HashSet<>(Set.of(Action.PAUSE, Action.SKIP, Action.END));
+        if (activeModule() != null) {
+            actions.add(Action.SKIP_MODULE);
+        }
+        return Set.copyOf(actions);
     }
 
     // Marks the running session as active for the monitor.
@@ -300,8 +324,32 @@ final class RunningState extends SessionState {
                 }
                 yield next;
             }
+            case SKIP_MODULE -> skipActiveModule();
             default -> throw new IllegalStateException("Unexpected running action: " + action);
         };
+    }
+
+    private SessionState skipActiveModule() {
+        TherapyModule module = activeModule();
+        if (module == null) {
+            return this;
+        }
+        int start = 0;
+        for (ProtocolComponent component : protocol.getComponents()) {
+            int count = component.getExercises().size();
+            if (component == module) {
+                int endExclusive = start + count;
+                if (endExclusive < exercises.size()) {
+                    activateExercise(endExclusive);
+                    exerciseProgress.set(progress());
+                    return this;
+                }
+                index = exercises.size() - 1;
+                return advanceExercise();
+            }
+            start += count;
+        }
+        return this;
     }
 
     // Advances recovery or exercise time, moving on when a timed goal is reached.

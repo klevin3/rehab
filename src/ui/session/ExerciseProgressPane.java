@@ -46,6 +46,7 @@ public final class ExerciseProgressPane extends TitledPane {
     private final Label strategyValue = new Label();
     private final Button doneButton = new Button("Done");
     private final Button skipButton = new Button("Skip");
+    private final Button skipModuleButton = new Button("Skip module");
     private final Button addUpcomingExercise = new Button("+");
     private final Label upcomingExerciseMessage = new Label();
     private final TableView<RehabilitationExercise> exerciseTable;
@@ -53,6 +54,7 @@ public final class ExerciseProgressPane extends TitledPane {
     // Binds the exercise list and owns its progress and upcoming-exercise controls.
     ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
                          ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip,
+                         Runnable onSkipModule,
                          ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController,
                          Runnable openExerciseCatalog) {
         exerciseTable = createExerciseTable(progress, sessionController);
@@ -74,6 +76,10 @@ public final class ExerciseProgressPane extends TitledPane {
         skipButton.setVisible(false);
         skipButton.managedProperty().bind(skipButton.visibleProperty());
         skipButton.setOnAction(event -> onSkip.run());
+        skipModuleButton.setAccessibleText("Skip the active therapy module");
+        skipModuleButton.setVisible(false);
+        skipModuleButton.managedProperty().bind(skipModuleButton.visibleProperty());
+        skipModuleButton.setOnAction(event -> onSkipModule.run());
         countdownHeader.visibleProperty().bind(countdownHeader.textProperty().isNotEmpty());
         StackPane progressDisplay = new StackPane(remainingTime, doneButton);
         HBox progressCell = new HBox(4, progressDisplay, skipButton);
@@ -104,7 +110,8 @@ public final class ExerciseProgressPane extends TitledPane {
         upcomingExerciseMessage.managedProperty().bind(upcomingExerciseMessage.visibleProperty());
 
         setText("Exercises to run");
-        setContent(new VBox(8, upcomingExerciseMessage, exerciseList, addUpcomingControls));
+        setContent(new VBox(8, upcomingExerciseMessage, exerciseList,
+                new HBox(8, skipModuleButton), addUpcomingControls));
         setCollapsible(false);
         exerciseTable.itemsProperty().bind(exercises);
         visibleProperty().bind(Bindings.isNotNull(exercises));
@@ -178,6 +185,8 @@ public final class ExerciseProgressPane extends TitledPane {
         doneButton.setDisable(!state.isActionEnabled(Action.DONE));
         skipButton.setVisible(visible.contains(Action.SKIP));
         skipButton.setDisable(!state.isActionEnabled(Action.SKIP));
+        skipModuleButton.setVisible(visible.contains(Action.SKIP_MODULE));
+        skipModuleButton.setDisable(!state.isActionEnabled(Action.SKIP_MODULE));
         exerciseTable.refresh();
     }
 
