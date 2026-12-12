@@ -4,6 +4,7 @@ import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
+import Protocol.ProtocolComponent;
 import java.util.List;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
@@ -22,12 +23,18 @@ import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 import medsim.ClinicalProfileType;
 
 public class ProtocolsPanel extends BorderPane {
@@ -206,8 +213,51 @@ public class ProtocolsPanel extends BorderPane {
         }
         ListView<RehabilitationExercise> catalogExercises =
                 new ListView<>(FXCollections.observableArrayList(catalog.getExercises()));
-        ListView<RehabilitationExercise> protocolExercises =
-                new ListView<>(protocol.getExercises());
+        TreeItem<ProtocolComponent> protocolRoot = new TreeItem<>();
+        protocolRoot.setExpanded(true);
+        protocolRoot.getChildren().setAll(protocol.getComponents().stream()
+                .map(this::createProtocolTreeItem).toList());
+        TreeView<ProtocolComponent> protocolExercises = new TreeView<>(protocolRoot);
+        protocolExercises.setShowRoot(false);
+        protocolExercises.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        protocolExercises.setCellFactory(tree -> new TreeCell<>() {
+            {
+                addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+                    if (event.getButton() == MouseButton.PRIMARY && !isEmpty()) {
+                        TreeItem<ProtocolComponent> treeItem = getTreeItem();
+                        if (treeItem.getValue() instanceof Organization.TherapyModule) {
+                            treeItem.setExpanded(!treeItem.isExpanded());
+                        } else if (treeItem.getParent() == protocolRoot) {
+                            int row = getTreeView().getRow(treeItem);
+                            if (getTreeView().getSelectionModel().isSelected(row)) {
+                                getTreeView().getSelectionModel().clearSelection(row);
+                            } else {
+                                getTreeView().getSelectionModel().select(row);
+                            }
+                            getTreeView().getFocusModel().focus(row);
+                        } else {
+                            event.consume();
+                            return;
+                        }
+                        event.consume();
+                    }
+                });
+            }
+
+            @Override
+            protected void updateItem(ProtocolComponent component, boolean empty) {
+                super.updateItem(component, empty);
+                if (empty || component == null) {
+                    setText(null);
+                } else if (component instanceof Organization.TherapyModule module) {
+                    int count = module.getExercises().size();
+                    setText("Module · " + module.getName() + " (" + count
+                            + (count == 1 ? " exercise)" : " exercises)"));
+                } else {
+                    setText(component.getName());
+                }
+            }
+        });
         Label status = new Label();
         status.setWrapText(true);
 
@@ -221,14 +271,29 @@ public class ProtocolsPanel extends BorderPane {
                 }
                 status.setText("Added exercises to " + protocol.name());
             }
+            refreshProtocolTree(protocolRoot, protocol);
         });
 
         Button remove = new Button("Remove");
         remove.setOnAction(event -> {
-            var indices = List.copyOf(protocolExercises.getSelectionModel().getSelectedIndices());
+            var selectedItems = List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
+            var componentIndices = selectedItems.stream()
+                    .map(TreeItem::getValue)
+                    .map(protocol.getComponents()::indexOf)
+                    .sorted()
+                    .toList();
             boolean changed = false;
-            for (int index = indices.size() - 1; index >= 0; index--) {
-                var result = controller.tryRemoveExerciseFromProtocol(protocol, indices.get(index));
+            for (int index = componentIndices.size() - 1; index >= 0; index--) {
+                int componentIndex = componentIndices.get(index);
+                if (componentIndex < 0
+                        || !(protocol.getComponents().get(componentIndex) instanceof RehabilitationExercise)) {
+                    status.setText("Modules cannot be removed with this action");
+                    return;
+                }
+                int exerciseIndex = protocol.getComponents().subList(0, componentIndex).stream()
+                        .mapToInt(component -> component.getExercises().size())
+                        .sum();
+                var result = controller.tryRemoveExerciseFromProtocol(protocol, exerciseIndex);
                 if (!result.isSuccess()) {
                     status.setText(result.errorMessage());
                     break;
@@ -238,11 +303,61 @@ public class ProtocolsPanel extends BorderPane {
             }
             if (changed) {
                 protocolExercises.getSelectionModel().clearSelection();
+                refreshProtocolTree(protocolRoot, protocol);
             }
         });
 
+        Button group = new Button("Group into module");
+        group.setOnAction(event -> {
+            List<TreeItem<ProtocolComponent>> selectedItems =
+                    List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
+            List<ProtocolComponent> selected = selectedItems.stream().map(TreeItem::getValue).toList();
+            List<Integer> selectedIndices = selectedItems.stream()
+                    .map(protocolRoot.getChildren()::indexOf)
+                    .sorted()
+                    .toList();
+            if (selected.size() < 2) {
+                status.setText("Select at least two consecutive exercises");
+                return;
+            }
+            if (selected.stream().anyMatch(component -> !(component instanceof RehabilitationExercise))) {
+                status.setText("Select individual exercises to create a module");
+                return;
+            }
+            if (selectedItems.stream().anyMatch(item -> item.getParent() != protocolRoot)) {
+                status.setText("Select exercises at the protocol level to create a module");
+                return;
+            }
+            for (int index = 1; index < selectedIndices.size(); index++) {
+                if (selectedIndices.get(index) != selectedIndices.get(index - 1) + 1) {
+                    status.setText("Select consecutive exercises to preserve the protocol order");
+                    return;
+                }
+            }
+            List<RehabilitationExercise> selectedExercises = selected.stream()
+                    .map(RehabilitationExercise.class::cast)
+                    .toList();
+            TextInputDialog nameDialog = new TextInputDialog();
+            nameDialog.initOwner(getScene().getWindow());
+            nameDialog.setTitle("Create Therapy Module");
+            nameDialog.setHeaderText("Group the selected exercises");
+            nameDialog.setContentText("Module name:");
+            nameDialog.showAndWait().ifPresent(moduleName -> {
+                var result = controller.tryGroupExercisesInModule(protocol, moduleName, selectedExercises);
+                if (!result.isSuccess()) {
+                    status.setText(result.errorMessage());
+                    return;
+                }
+                status.setText("Created module: " + result.module().getName());
+                protocolExercises.getSelectionModel().clearSelection();
+                refreshProtocolTree(protocolRoot, protocol);
+            });
+        });
+
+        HBox protocolActions = new HBox(6, group, remove);
+        TitledPane protocolExercisePane = protocolItemsPane(protocolExercises, protocolActions);
         HBox lists = new HBox(12, exerciseList("Exercise Catalog", catalogExercises, add),
-                exerciseList("Protocol Exercises", protocolExercises, remove));
+                protocolExercisePane);
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
         dialog.titleProperty().bind(Bindings.concat("Edit Protocol - ", protocol.nameProperty()));
@@ -282,7 +397,7 @@ public class ProtocolsPanel extends BorderPane {
         dialog.showAndWait();
     }
 
-    private TitledPane exerciseList(String title, ListView<RehabilitationExercise> exercises, Button action) {
+    private TitledPane exerciseList(String title, ListView<?> exercises, javafx.scene.Node action) {
         exercises.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         exercises.setPrefSize(260, 240);
         action.visibleProperty().bind(exercises.getSelectionModel().selectedItemProperty().isNotNull());
@@ -291,5 +406,34 @@ public class ProtocolsPanel extends BorderPane {
         section.setCollapsible(false);
         HBox.setHgrow(section, Priority.ALWAYS);
         return section;
+    }
+
+    private TitledPane protocolItemsPane(TreeView<ProtocolComponent> items, javafx.scene.Node actions) {
+        items.setPrefSize(300, 240);
+        actions.visibleProperty().bind(items.getSelectionModel().selectedItemProperty().isNotNull());
+        actions.managedProperty().bind(actions.visibleProperty());
+        TitledPane section = new TitledPane("Protocol Items", new VBox(6, items, actions));
+        section.setCollapsible(false);
+        HBox.setHgrow(section, Priority.ALWAYS);
+        return section;
+    }
+
+    private TreeItem<ProtocolComponent> createProtocolTreeItem(ProtocolComponent component) {
+        TreeItem<ProtocolComponent> item = new TreeItem<>(component);
+        if (component instanceof Organization.TherapyModule module) {
+            item.getChildren().setAll(module.getComponents().stream()
+                    .map(this::createProtocolTreeItem)
+                    .toList());
+            item.setExpanded(false);
+        }
+        return item;
+    }
+
+    private void refreshProtocolTree(
+            TreeItem<ProtocolComponent> root,
+            TherapyProtocol protocol) {
+        root.getChildren().setAll(protocol.getComponents().stream()
+                .map(this::createProtocolTreeItem)
+                .toList());
     }
 }
