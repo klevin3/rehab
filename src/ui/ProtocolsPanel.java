@@ -1,7 +1,6 @@
 package ui;
 
 import Exercise.RehabilitationExercise;
-import Exercise.AnatomicalDistrict;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
@@ -103,10 +102,6 @@ public class ProtocolsPanel extends BorderPane {
                 FXCollections.observableArrayList(ClinicalProfileType.values()));
         profile.setPromptText("Select patient profile");
         profile.setMaxWidth(Double.MAX_VALUE);
-        ComboBox<AnatomicalDistrict> district = new ComboBox<>(
-                FXCollections.observableArrayList(AnatomicalDistrict.values()));
-        district.setPromptText("All anatomical districts");
-        district.setMaxWidth(Double.MAX_VALUE);
         Label error = new Label();
         error.setWrapText(true);
 
@@ -115,22 +110,20 @@ public class ProtocolsPanel extends BorderPane {
         fields.setVgap(8);
         fields.addRow(0, new Label("Name"), name);
         fields.addRow(1, new Label("Target profile"), profile);
-        fields.addRow(2, new Label("Anatomical district"), district);
         GridPane.setHgrow(name, Priority.ALWAYS);
         GridPane.setHgrow(profile, Priority.ALWAYS);
-        GridPane.setHgrow(district, Priority.ALWAYS);
 
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
         dialog.setTitle("Generate Smart Protocol");
         dialog.getDialogPane().setPrefWidth(430);
         dialog.getDialogPane().setContent(new VBox(10,
-                new Label("Create a protocol from catalog exercises matching the patient profile and optional district."),
+                new Label("Create a protocol for the selected patient profile."),
                 fields, error));
         ButtonType generate = new ButtonType("Generate", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(generate);
         dialog.getDialogPane().lookupButton(generate).addEventFilter(ActionEvent.ACTION, event -> {
-            var result = controller.tryGenerateSmartProtocol(name.getText(), profile.getValue(), district.getValue());
+            var result = controller.tryGenerateSmartProtocol(name.getText(), profile.getValue());
             if (!result.isSuccess()) {
                 error.setText(result.errorMessage());
                 event.consume();
@@ -138,7 +131,8 @@ public class ProtocolsPanel extends BorderPane {
             }
             table.getItems().add(result.protocol());
             table.getSelectionModel().select(result.protocol());
-            message.setText("Generated: " + result.protocol().name());
+            message.setText("Generated: " + result.protocol().name() + " ("
+                    + result.protocol().getExercises().size() + " exercises)");
             onProtocolsChanged.run();
         });
         dialog.showAndWait();

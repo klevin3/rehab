@@ -1,7 +1,6 @@
 package ui;
 
 import Exercise.RehabilitationExercise;
-import Exercise.AnatomicalDistrict;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.SmartProtocolGenerator;
@@ -43,17 +42,13 @@ public class ProtocolEditorController {
         return protocols.getProtocols();
     }
 
-    /** Generates and registers a protocol from catalog exercises matching the chosen district. */
+    /** Generates and registers a protocol from catalog exercises for the selected profile. */
     public CreationResult tryGenerateSmartProtocol(
             String name,
-            ClinicalProfileType targetProfile,
-            AnatomicalDistrict district
+            ClinicalProfileType targetProfile
     ) {
         try {
             List<RehabilitationExercise> candidates = smartProtocolGenerator.getEligibleExercises(catalog);
-            if (district != null) {
-                candidates = smartProtocolGenerator.filterByAnatomicalDistrict(candidates, district);
-            }
             return new CreationResult(
                     smartProtocolGenerator.generateProtocol(protocols, name, targetProfile, candidates), null);
         } catch (IllegalArgumentException | NullPointerException exception) {

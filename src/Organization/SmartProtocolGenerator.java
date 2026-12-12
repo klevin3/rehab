@@ -7,13 +7,24 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import medsim.ClinicalProfileType;
+import java.util.random.RandomGenerator;
 
 /** Supplies catalog exercises as the candidate pool for smart-protocol generation. */
 public class SmartProtocolGenerator {
+    private final RandomGenerator random;
+
+    public SmartProtocolGenerator() {
+        this(RandomGenerator.getDefault());
+    }
+
+    SmartProtocolGenerator(RandomGenerator random) {
+        this.random = Objects.requireNonNull(random, "Random generator is required");
+    }
 
     /**
-     * Creates and registers a protocol from the candidate list after the caller has applied
-     * the requested patient constraints. The returned protocol is ready to display/edit.
+     * Creates and registers a protocol with a random number of eligible exercises.
+     * The count is chosen inclusively from one through the candidate count, and selected
+     * exercises retain candidate order. The returned protocol is ready to display/edit.
      */
     public TherapyProtocol generateProtocol(
             Protocols protocols,
@@ -25,12 +36,13 @@ public class SmartProtocolGenerator {
         Objects.requireNonNull(targetProfile, "A target patient profile is required");
         Objects.requireNonNull(filteredExercises, "Filtered exercises are required");
         if (filteredExercises.isEmpty()) {
-            throw new IllegalArgumentException("No exercises match the selected patient constraints");
+            throw new IllegalArgumentException("No eligible exercises are available for protocol generation");
         }
         List<RehabilitationExercise> exercises = List.copyOf(filteredExercises);
+        int exerciseCount = random.nextInt(1, exercises.size() + 1);
 
         TherapyProtocol protocol = protocols.createProtocol(name, targetProfile);
-        exercises.forEach(protocol::addExercise);
+        exercises.subList(0, exerciseCount).forEach(protocol::addExercise);
         return protocol;
     }
 
