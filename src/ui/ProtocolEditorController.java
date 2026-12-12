@@ -1,8 +1,10 @@
 package ui;
 
 import Exercise.RehabilitationExercise;
+import Exercise.AnatomicalDistrict;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
+import Organization.SmartProtocolGenerator;
 import Organization.TherapyProtocol;
 import medsim.ClinicalProfileType;
 
@@ -15,6 +17,7 @@ public class ProtocolEditorController {
     private TherapyProtocol selectedProtocolForDeletion;
     private final ExerciseCatalog catalog;
     private final Supplier<TherapyProtocol> currentProtocol;
+    private final SmartProtocolGenerator smartProtocolGenerator = new SmartProtocolGenerator();
 
     public ProtocolEditorController() {
         this(new Protocols());
@@ -37,6 +40,24 @@ public class ProtocolEditorController {
 
     public List<TherapyProtocol> getProtocols() {
         return protocols.getProtocols();
+    }
+
+    /** Generates and registers a protocol from catalog exercises matching the chosen district. */
+    public CreationResult tryGenerateSmartProtocol(
+            String name,
+            ClinicalProfileType targetProfile,
+            AnatomicalDistrict district
+    ) {
+        try {
+            List<RehabilitationExercise> candidates = smartProtocolGenerator.getEligibleExercises(catalog);
+            if (district != null) {
+                candidates = smartProtocolGenerator.filterByAnatomicalDistrict(candidates, district);
+            }
+            return new CreationResult(
+                    smartProtocolGenerator.generateProtocol(protocols, name, targetProfile, candidates), null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return failure(exception.getMessage());
+        }
     }
 
     public void selectProtocolForDeletion(TherapyProtocol protocol) {
