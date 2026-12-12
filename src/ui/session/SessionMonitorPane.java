@@ -12,6 +12,8 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TitledPane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import medsim.TelemetrySample;
 import ui.session.RunningState.ExerciseProgress;
@@ -31,7 +33,6 @@ public class SessionMonitorPane extends ScrollPane {
     private final SessionModePane modePane = new SessionModePane(
             idleState.setup(), () -> performAction(Action.START));
     private final ExerciseProgressPane previewPane;
-    private Runnable openExerciseCatalogForAddition = () -> {};
     private Consumer<TherapyProtocol> onProtocolCompleted = protocol -> {};
 
     // Builds the monitor and keeps the exercise choices and preview synced with the catalog.
@@ -48,8 +49,7 @@ public class SessionMonitorPane extends ScrollPane {
                 () -> performAction(Action.SKIP),
                 () -> performAction(Action.SKIP_MODULE),
                 currentState,
-                sessionController,
-                () -> openExerciseCatalogForAddition.run()
+                sessionController
         );
 
         currentState.addListener((observable, old, current) -> renderSessionState(current));
@@ -57,8 +57,9 @@ public class SessionMonitorPane extends ScrollPane {
         renderSessionState(currentState.get());
 
         Runnable refreshExercises = () -> {
-            modePane.refreshExercises(catalog.getExercises());
-            previewPane.refreshExercises();
+            var exercises = catalog.getExercises();
+            modePane.refreshExercises(exercises);
+            previewPane.refreshExercises(exercises);
         };
         catalog.addChangeListener(refreshExercises);
         refreshExercises.run();
@@ -66,8 +67,12 @@ public class SessionMonitorPane extends ScrollPane {
         TitledPane monitor = new TitledPane("Session Monitor",
                 new VBox(12, statusPane, modePane, telemetry, previewPane));
         monitor.setCollapsible(false);
+        monitor.setMinHeight(Region.USE_PREF_SIZE);
+        monitor.setMaxHeight(Double.MAX_VALUE);
+        VBox.setVgrow(previewPane, Priority.ALWAYS);
         setContent(monitor);
         setFitToWidth(true);
+        setFitToHeight(true);
     }
 
     // Applies the result of a button action when it changes the session state.
@@ -150,16 +155,6 @@ public class SessionMonitorPane extends ScrollPane {
     /** Registers a callback for protocols that complete naturally. */
     public void setOnProtocolCompleted(Consumer<TherapyProtocol> handler) {
         onProtocolCompleted = Objects.requireNonNull(handler, "handler");
-    }
-
-    /** Opens the catalog in contextual session-add mode when the preview's plus button is pressed. */
-    public void setOpenExerciseCatalogForAddition(Runnable action) {
-        openExerciseCatalogForAddition = action == null ? () -> {} : action;
-    }
-
-    /** Adds an exercise chosen in the catalog to the live run and its saved protocol. */
-    public String addUpcomingExerciseFromCatalog(Exercise.RehabilitationExercise exercise) {
-        return previewPane.addCatalogExercise(exercise, sessionController);
     }
 
     // Returns the protocol associated with the retained run, or null when there is none.
