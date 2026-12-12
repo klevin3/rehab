@@ -1,6 +1,7 @@
 package ui;
 
 import Exercise.AnatomicalDistrict;
+import Exercise.ClinicalTag;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
@@ -13,6 +14,7 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Dialog;
@@ -27,6 +29,10 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import ui.session.ExerciseProgressPane;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
 
 public class ExerciseCatalogPanel extends BorderPane {
     private final ExerciseCatalogController controller;
@@ -149,6 +155,13 @@ public class ExerciseCatalogPanel extends BorderPane {
         TextField target = new TextField();
         TextField heartRate = new TextField();
         TextField intensity = new TextField();
+        Map<ClinicalTag, CheckBox> clinicalTagInputs = new EnumMap<>(ClinicalTag.class);
+        VBox clinicalTagChoices = new VBox(4);
+        for (ClinicalTag tag : ClinicalTag.values()) {
+            CheckBox choice = new CheckBox(tag.displayName());
+            clinicalTagInputs.put(tag, choice);
+            clinicalTagChoices.getChildren().add(choice);
+        }
 
         if (exercise != null) {
             name.setText(exercise.name());
@@ -159,6 +172,7 @@ public class ExerciseCatalogPanel extends BorderPane {
                 heartRate.setText(Integer.toString(exercise.getMaxSafeHeartRateBpm()));
             }
             intensity.setText(Integer.toString(exercise.getTargetIntensity()));
+            exercise.getClinicalTags().forEach(tag -> clinicalTagInputs.get(tag).setSelected(true));
         }
 
         GridPane fields = new GridPane();
@@ -170,6 +184,7 @@ public class ExerciseCatalogPanel extends BorderPane {
         fields.addRow(3, new Label("Target (seconds or repetitions)"), target);
         fields.addRow(4, new Label("Maximum safe heart rate (BPM)"), heartRate);
         fields.addRow(5, new Label("Target intensity (0-10)"), intensity);
+        fields.addRow(6, new Label("Clinical tags / contraindications"), clinicalTagChoices);
         district.setMaxWidth(Double.MAX_VALUE);
         goalType.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(name, Priority.ALWAYS);
@@ -179,16 +194,22 @@ public class ExerciseCatalogPanel extends BorderPane {
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
         dialog.setTitle(exercise == null ? "Excercise" : "Edit Exercise");
-        dialog.getDialogPane().setPrefWidth(460);
+        dialog.getDialogPane().setPrefWidth(500);
         dialog.getDialogPane().setContent(new VBox(10, fields, error));
         ButtonType save = new ButtonType("Save", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(save);
         dialog.getDialogPane().lookupButton(save).addEventFilter(ActionEvent.ACTION, event -> {
+            Set<ClinicalTag> selectedTags = EnumSet.noneOf(ClinicalTag.class);
+            clinicalTagInputs.forEach((tag, choice) -> {
+                if (choice.isSelected()) {
+                    selectedTags.add(tag);
+                }
+            });
             var result = exercise == null
                     ? controller.tryCreateExercise(name.getText(), district.getValue(), goalType.getValue(),
-                            target.getText(), heartRate.getText(), intensity.getText())
+                            target.getText(), heartRate.getText(), intensity.getText(), selectedTags)
                     : controller.tryUpdateExercise(exercise, name.getText(), district.getValue(), goalType.getValue(),
-                            target.getText(), heartRate.getText(), intensity.getText());
+                            target.getText(), heartRate.getText(), intensity.getText(), selectedTags);
             if (result.isSuccess()) {
                 message.setText((exercise == null ? "Added: " : "Updated: ") + result.exercise().name());
             } else {

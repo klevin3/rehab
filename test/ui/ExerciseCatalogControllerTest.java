@@ -1,6 +1,7 @@
 package ui;
 
 import Exercise.AnatomicalDistrict;
+import Exercise.ClinicalTag;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
@@ -13,6 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +45,50 @@ class ExerciseCatalogControllerTest {
         assertEquals(130, exercise.getMaxSafeHeartRateBpm());
         assertEquals("Squat — maximum safe heart rate: 130 BPM", controller.getExerciseDisplayText(exercise));
         assertSame(exercise, catalog.getExercises().get(0));
+    }
+
+    @Test
+    void createsExerciseWithSelectedClinicalTags() {
+        var result = controller.tryCreateExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, ExerciseGoal.Type.REPETITIONS,
+                "12", heartRateText, intensityText,
+                EnumSet.of(ClinicalTag.LOW_IMPACT, ClinicalTag.SEATED_ONLY));
+
+        assertTrue(result.isSuccess(), result.errorMessage());
+        assertEquals(Set.of(ClinicalTag.LOW_IMPACT, ClinicalTag.SEATED_ONLY), result.exercise().getClinicalTags());
+        assertEquals(result.exercise().getClinicalTags(), catalog.getExercises().get(0).getClinicalTags());
+    }
+
+    @Test
+    void updatesClinicalTagsAndRejectsDuplicateOrNullTagsWithoutChangingExistingTags() {
+        var created = controller.tryCreateExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, ExerciseGoal.Type.REPETITIONS,
+                "12", heartRateText, intensityText, Set.of(ClinicalTag.CARDIO_SAFE));
+        RehabilitationExercise exercise = created.exercise();
+
+        var updated = controller.tryUpdateExercise(
+                exercise, "Squat", AnatomicalDistrict.LOWER_LIMB, ExerciseGoal.Type.REPETITIONS,
+                "12", heartRateText, intensityText,
+                EnumSet.of(ClinicalTag.POST_OP, ClinicalTag.LOW_IMPACT));
+        assertTrue(updated.isSuccess(), updated.errorMessage());
+        assertEquals(Set.of(ClinicalTag.POST_OP, ClinicalTag.LOW_IMPACT), exercise.getClinicalTags());
+
+        var duplicate = controller.tryUpdateExercise(
+                exercise, "Renamed squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.REPETITIONS,
+                "15", heartRateText, intensityText,
+                Arrays.asList(ClinicalTag.CARDIO_SAFE, ClinicalTag.CARDIO_SAFE));
+        assertFalse(duplicate.isSuccess());
+        assertEquals("Squat", exercise.name());
+        assertEquals(AnatomicalDistrict.LOWER_LIMB, exercise.getAnatomicalDistrict());
+        assertEquals(12, exercise.getGoal().target());
+        assertEquals(Set.of(ClinicalTag.POST_OP, ClinicalTag.LOW_IMPACT), exercise.getClinicalTags());
+
+        var nullTag = controller.tryUpdateExercise(
+                exercise, "Renamed squat", AnatomicalDistrict.CORE, ExerciseGoal.Type.REPETITIONS,
+                "15", heartRateText, intensityText,
+                Arrays.asList(ClinicalTag.CARDIO_SAFE, null));
+        assertFalse(nullTag.isSuccess());
+        assertEquals(Set.of(ClinicalTag.POST_OP, ClinicalTag.LOW_IMPACT), exercise.getClinicalTags());
     }
 
     @Test

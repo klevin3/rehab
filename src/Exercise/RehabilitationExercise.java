@@ -1,6 +1,10 @@
 package Exercise;
 
+import java.util.Collections;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Set;
 
 public class RehabilitationExercise {
     public static final int MIN_TARGET_INTENSITY = ExerciseIntensityLimits.MIN_INTENSITY;
@@ -12,6 +16,7 @@ public class RehabilitationExercise {
     private int targetIntensity;
     private int maxSafeHeartRateBpm;
     private int prescriptionCount;
+    private Set<ClinicalTag> clinicalTags = Set.of();
 
     public RehabilitationExercise(String name, AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal) {
         setName(name);
@@ -89,6 +94,24 @@ public class RehabilitationExercise {
 
     public int getMaxSafeHeartRateBpm() {
         return maxSafeHeartRateBpm;
+    }
+
+    /** Returns the immutable set of clinical tags assigned to this exercise. */
+    public Set<ClinicalTag> getClinicalTags() {
+        return clinicalTags;
+    }
+
+    /** Replaces the assigned tags with a defensive immutable copy. */
+    public void setClinicalTags(Collection<ClinicalTag> clinicalTags) {
+        Objects.requireNonNull(clinicalTags, "Clinical tags are required");
+        EnumSet<ClinicalTag> copy = EnumSet.noneOf(ClinicalTag.class);
+        for (ClinicalTag tag : clinicalTags) {
+            ClinicalTag validTag = Objects.requireNonNull(tag, "Clinical tag is required");
+            if (!copy.add(validTag)) {
+                throw new IllegalArgumentException("Clinical tag selected more than once: " + validTag);
+            }
+        }
+        this.clinicalTags = Collections.unmodifiableSet(copy);
     }
 
     /** Number of times this exercise currently appears in saved therapy protocols. */
