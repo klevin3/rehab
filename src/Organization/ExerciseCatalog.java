@@ -1,13 +1,16 @@
 package Organization;
 
 import Exercise.AnatomicalDistrict;
+import Exercise.ClinicalTag;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 public class ExerciseCatalog {
 
@@ -49,14 +52,30 @@ public class ExerciseCatalog {
     public RehabilitationExercise createExercise(String name, AnatomicalDistrict anatomicalDistrict,
                                                  ExerciseGoal goal, int targetIntensity,
                                                  int maxSafeHeartRateBpm) {
-        return addToCatalog(new RehabilitationExercise(
-                name, anatomicalDistrict, goal, targetIntensity, maxSafeHeartRateBpm));
+        return createExercise(name, anatomicalDistrict, goal, targetIntensity, maxSafeHeartRateBpm, Set.of());
+    }
+
+    public RehabilitationExercise createExercise(String name, AnatomicalDistrict anatomicalDistrict,
+                                                 ExerciseGoal goal, int targetIntensity,
+                                                 int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags) {
+        RehabilitationExercise exercise = new RehabilitationExercise(
+                name, anatomicalDistrict, goal, targetIntensity, maxSafeHeartRateBpm);
+        exercise.setClinicalTags(clinicalTags);
+        return addToCatalog(exercise);
     }
 
     // edit a catalog exercise; either every field changes or none does
     public RehabilitationExercise updateExercise(RehabilitationExercise exercise, String name,
                                                  AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal,
                                                  int targetIntensity, int maxSafeHeartRateBpm) {
+        return updateExercise(exercise, name, anatomicalDistrict, goal, targetIntensity,
+                maxSafeHeartRateBpm, exercise == null ? Set.of() : exercise.getClinicalTags());
+    }
+
+    public RehabilitationExercise updateExercise(RehabilitationExercise exercise, String name,
+                                                 AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal,
+                                                 int targetIntensity, int maxSafeHeartRateBpm,
+                                                 Collection<ClinicalTag> clinicalTags) {
         Objects.requireNonNull(exercise, "exercise");
         if (!containsExercise(exercise)) {
             throw new IllegalArgumentException("The exercise is not in the catalog");
@@ -64,6 +83,7 @@ public class ExerciseCatalog {
         // Validate every new value first: building a temporary exercise throws if any is invalid
         RehabilitationExercise validated = new RehabilitationExercise(
                 name, anatomicalDistrict, goal, targetIntensity, maxSafeHeartRateBpm);
+        validated.setClinicalTags(clinicalTags);
         // The name may be reused only by the exercise being edited
         if (containsName(validated.name(), exercise)) {
             throw new IllegalArgumentException("An exercise named \"" + validated.name() + "\" already exists");
@@ -74,6 +94,7 @@ public class ExerciseCatalog {
         exercise.setGoal(validated.getGoal());
         exercise.setTargetIntensity(validated.getTargetIntensity());
         exercise.setMaxSafeHeartRateBpm(validated.getMaxSafeHeartRateBpm());
+        exercise.setClinicalTags(validated.getClinicalTags());
         fireChanged();
         return exercise;
     }

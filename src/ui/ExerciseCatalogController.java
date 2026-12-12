@@ -1,6 +1,7 @@
 package ui;
 
 import Exercise.AnatomicalDistrict;
+import Exercise.ClinicalTag;
 import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseSafetyLimits;
@@ -9,8 +10,10 @@ import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public class ExerciseCatalogController {
@@ -47,11 +50,26 @@ public class ExerciseCatalogController {
             String maxSafeHeartRateText,
             String targetIntensityText
     ) {
+        return tryCreateExercise(name, district, goalType, targetText,
+                maxSafeHeartRateText, targetIntensityText, Set.of());
+    }
+
+    /** Validates and saves the values submitted by the form, including clinical tags. */
+    public CreationResult tryCreateExercise(
+            String name,
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText,
+            String maxSafeHeartRateText,
+            String targetIntensityText,
+            Collection<ClinicalTag> clinicalTags
+    ) {
         try {
             FormValues values = readFormValues(district, goalType, targetText, maxSafeHeartRateText, targetIntensityText);
             return new CreationResult(
                     catalog.createExercise(
-                            name, district, values.goal(), values.targetIntensity(), values.maxSafeHeartRateBpm()),
+                            name, district, values.goal(), values.targetIntensity(),
+                            values.maxSafeHeartRateBpm(), clinicalTags),
                     null
             );
         } catch (IllegalArgumentException | NullPointerException exception) {
@@ -72,6 +90,22 @@ public class ExerciseCatalogController {
             String maxSafeHeartRateText,
             String targetIntensityText
     ) {
+        return tryUpdateExercise(exercise, name, district, goalType, targetText,
+                maxSafeHeartRateText, targetIntensityText,
+                exercise == null ? Set.of() : exercise.getClinicalTags());
+    }
+
+    /** Saves the submitted fields and replaces the exercise's clinical tags. */
+    public CreationResult tryUpdateExercise(
+            RehabilitationExercise exercise,
+            String name,
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText,
+            String maxSafeHeartRateText,
+            String targetIntensityText,
+            Collection<ClinicalTag> clinicalTags
+    ) {
         if (exercise == null) {
             return failure("Select an exercise to edit");
         }
@@ -80,7 +114,7 @@ public class ExerciseCatalogController {
             return new CreationResult(
                     catalog.updateExercise(
                             exercise, name, district, values.goal(),
-                            values.targetIntensity(), values.maxSafeHeartRateBpm()),
+                            values.targetIntensity(), values.maxSafeHeartRateBpm(), clinicalTags),
                     null
             );
         } catch (IllegalArgumentException | NullPointerException exception) {
