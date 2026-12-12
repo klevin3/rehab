@@ -3,10 +3,12 @@ package Exercise;
 import java.util.Collections;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import Protocol.ProtocolComponent;
 
-public class RehabilitationExercise {
+public class RehabilitationExercise implements ProtocolComponent {
     public static final int MIN_TARGET_INTENSITY = ExerciseIntensityLimits.MIN_INTENSITY;
     public static final int MAX_TARGET_INTENSITY = ExerciseIntensityLimits.MAX_INTENSITY;
 
@@ -48,6 +50,18 @@ public class RehabilitationExercise {
 
     public String name() {
         return name;
+    }
+
+    /** The exercise is a leaf: its component name is its configured exercise name. */
+    @Override
+    public String getName() {
+        return name;
+    }
+
+    /** A leaf represents only itself in the flattened protocol execution sequence. */
+    @Override
+    public List<RehabilitationExercise> getExercises() {
+        return List.of(this);
     }
 
     // E1-09: the name can be edited, with the same rules as at creation
