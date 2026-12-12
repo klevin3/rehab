@@ -5,6 +5,8 @@ import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseSafetyLimits;
 import Exercise.RehabilitationExercise;
+import Funcions.commands.commandExecutor;
+import Funcions.commands.editExerciseCommand;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
@@ -12,10 +14,15 @@ import Organization.TherapyProtocol;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 
 public class ExerciseCatalogController {
     private final ExerciseCatalog catalog;
     private final Protocols protocols;
+    private final commandExecutor editExecutor = new commandExecutor();
+    private final ReadOnlyBooleanWrapper canUndo = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper canRedo = new ReadOnlyBooleanWrapper();
 
     public ExerciseCatalogController() {
         this(new ExerciseCatalog());
@@ -77,15 +84,39 @@ public class ExerciseCatalogController {
         }
         try {
             FormValues values = readFormValues(district, goalType, targetText, maxSafeHeartRateText, targetIntensityText);
-            return new CreationResult(
-                    catalog.updateExercise(
-                            exercise, name, district, values.goal(),
-                            values.targetIntensity(), values.maxSafeHeartRateBpm()),
-                    null
-            );
+
+            editExecutor.execute(new editExerciseCommand(catalog, exercise, name, district, values.goal(),values.targetIntensity(), values.maxSafeHeartRateBpm()));//editExercise
+            refreshEditHistory();
+
+            return new CreationResult(exercise, null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return failure(exception.getMessage());
         }
+    }
+
+    ReadOnlyBooleanProperty canUndoProperty() {
+        return canUndo.getReadOnlyProperty();
+    }
+
+    ReadOnlyBooleanProperty canRedoProperty() {
+        return canRedo.getReadOnlyProperty();
+    }
+
+    boolean undoEdit() {
+        boolean changed = editExecutor.canUndo() && editExecutor.undo();
+        refreshEditHistory();
+        return changed;
+    }
+
+    boolean redoEdit() {
+        boolean changed = editExecutor.canRedo() && editExecutor.redo();
+        refreshEditHistory();
+        return changed;
+    }
+
+    private void refreshEditHistory() {
+        canUndo.set(editExecutor.canUndo());
+        canRedo.set(editExecutor.canRedo());
     }
 
     /**
@@ -102,6 +133,9 @@ public class ExerciseCatalogController {
         }
         try {
             catalog.deleteExercise(exercise);
+            editExecutor.removeDeletedInstances(
+                    command -> command instanceof editExerciseCommand edit && edit.checkInstance(exercise));
+            refreshEditHistory();
             return new CreationResult(exercise, null);
         } catch (IllegalArgumentException exception) {
             return failure(exception.getMessage());

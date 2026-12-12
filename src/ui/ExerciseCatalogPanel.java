@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -21,6 +22,7 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -68,13 +70,41 @@ public class ExerciseCatalogPanel extends BorderPane {
             action.managedProperty().bind(action.visibleProperty());
         }
 
-        HBox toolbar = new HBox(8, create, edit, delete, message);
+        Button undo = new Button("↶");
+        undo.getStyleClass().add("history-arrow-button");
+        undo.setAccessibleText("Undo");
+        undo.setTooltip(new Tooltip("Undo"));
+        undo.visibleProperty().bind(controller.canUndoProperty());
+        undo.managedProperty().bind(undo.visibleProperty());
+        undo.setOnAction(event -> applyHistoryAction(controller::undoEdit, "Exercise edit undone"));
+        Button redo = new Button("↷");
+        redo.getStyleClass().add("history-arrow-button");
+        redo.setAccessibleText("Redo");
+        redo.setTooltip(new Tooltip("Redo"));
+        redo.visibleProperty().bind(controller.canRedoProperty());
+        redo.managedProperty().bind(redo.visibleProperty());
+        redo.setOnAction(event -> applyHistoryAction(controller::redoEdit, "Exercise edit redone"));
+
+        HBox toolbar = new HBox(8, create, edit, delete, message, undo, redo);
         toolbar.setAlignment(Pos.CENTER_LEFT);
         message.setWrapText(true);
+        message.setMinWidth(0);
+        message.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(message, Priority.ALWAYS);
         setTop(toolbar);
         setCenter(table);
         BorderPane.setMargin(table, new Insets(10, 0, 0, 0));
         setPadding(new Insets(12));
+    }
+
+    private void applyHistoryAction(BooleanSupplier action, String successMessage) {
+        try {
+            if (action.getAsBoolean()) {
+                message.setText(successMessage);
+            }
+        } catch (IllegalArgumentException exception) {
+            message.setText(exception.getMessage());
+        }
     }
 
     /** Shows per-row Add buttons while this catalog is opened from the session's plus button. */

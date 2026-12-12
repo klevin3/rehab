@@ -100,6 +100,11 @@
     -fx-opacity: 0.45;
 }
 
+.history-arrow-button > .text {
+    -fx-scale-x: 1.5;
+    -fx-scale-y: 1.5;
+}
+
 /* Safety pause card in the session monitor. */
 .safety-alert-overlay {
     -fx-background-color: rgba(15, 23, 42, 0.42);
