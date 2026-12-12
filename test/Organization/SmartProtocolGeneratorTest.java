@@ -9,32 +9,34 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import java.util.List;
+import java.util.Random;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
 
 class SmartProtocolGeneratorTest {
 
     @Test
-    void generatedProtocolStoresTheFilteredExercisesInOrderAndIsRegistered() {
+    void generatedProtocolContainsExpectedRandomCountForSelectedProfileAndIsRegistered() {
         ExerciseCatalog catalog = new ExerciseCatalog();
-        RehabilitationExercise squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB,
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10));
         catalog.createExercise("Shoulder roll", AnatomicalDistrict.UPPER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10));
-        RehabilitationExercise bridge = catalog.createExercise("Bridge", AnatomicalDistrict.LOWER_LIMB,
+        catalog.createExercise("Bridge", AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10));
-        SmartProtocolGenerator generator = new SmartProtocolGenerator();
+        long seed = 41L;
+        SmartProtocolGenerator generator = new SmartProtocolGenerator(new Random(seed));
         Protocols protocols = new Protocols();
 
         List<RehabilitationExercise> candidates = generator.getEligibleExercises(catalog);
-        List<RehabilitationExercise> matchingDistrict = generator.filterByAnatomicalDistrict(
-                candidates, AnatomicalDistrict.LOWER_LIMB);
+        int expectedCount = new Random(seed).nextInt(1, candidates.size() + 1);
         TherapyProtocol generated = generator.generateProtocol(protocols, "Lower limb plan",
-                ClinicalProfileType.CARDIAC_REHAB, matchingDistrict);
+                ClinicalProfileType.CARDIAC_REHAB, candidates);
 
         assertEquals("Lower limb plan", generated.name());
         assertSame(ClinicalProfileType.CARDIAC_REHAB, generated.getTargetProfile());
-        assertEquals(List.of(squat, bridge), generated.getExercises());
+        assertTrue(expectedCount >= 1 && expectedCount <= candidates.size());
+        assertEquals(candidates.subList(0, expectedCount), generated.getExercises());
         assertSame(generated, protocols.getProtocols().get(0));
     }
 
@@ -46,7 +48,7 @@ class SmartProtocolGeneratorTest {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> generator.generateProtocol(protocols, "Empty plan", ClinicalProfileType.ATHLETIC, List.of()));
 
-        assertTrue(error.getMessage().contains("No exercises match"));
+        assertTrue(error.getMessage().contains("No eligible exercises"));
         assertTrue(protocols.getProtocols().isEmpty());
     }
 }
