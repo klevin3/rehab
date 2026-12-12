@@ -60,7 +60,9 @@ public class TherapyProtocol {
     }
 
     public void addExercise(RehabilitationExercise exercise) {
-        exercises.add(Objects.requireNonNull(exercise, "exercise"));
+        RehabilitationExercise prescribedExercise = Objects.requireNonNull(exercise, "exercise");
+        exercises.add(prescribedExercise);
+        prescribedExercise.recordPrescription();
     }
 
     // E1-12: remove the exercise at this position; the same exercise may appear several times,
@@ -69,7 +71,9 @@ public class TherapyProtocol {
         if (index < 0 || index >= exercises.size()) {
             throw new IndexOutOfBoundsException("No exercise at position " + index);
         }
-        return exercises.remove(index);
+        RehabilitationExercise removed = exercises.remove(index);
+        removed.removePrescriptionRecord();
+        return removed;
     }
 
     public ObservableList<RehabilitationExercise> getExercises() {

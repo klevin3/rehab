@@ -4,6 +4,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
+import Session.DashboardStatistics;
 import javafx.application.Application;
 import javafx.beans.Observable;
 import javafx.beans.binding.Bindings;
@@ -14,6 +15,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.layout.Priority;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleButton;
@@ -35,13 +37,17 @@ import javafx.stage.Stage;
 import medsim.ClinicalProfileType;
 import ui.session.SessionMonitorPane;
 import ui.session.SafetyAlertPopup;
+import Exercise.RehabilitationExercise;
 
 public class HomeDashboardPanel extends Application {
     private static final String STYLESHEET = "/rehab.css";
 
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
+    private final DashboardStatistics dashboardStatistics = new DashboardStatistics();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
+    private VBox frequentlyPrescribedList;
+    private Label frequentlyPrescribedEmpty;
     private SessionMonitorPane sessionMonitor;
     private final ProtocolEditorController protocolController =
             new ProtocolEditorController(protocols, catalog,
@@ -120,6 +126,11 @@ public class HomeDashboardPanel extends Application {
 
         ToggleButton homeButton = pageButton("Home", pages, workspace, home,
                 catalogPanel::closeSessionAdditionMode);
+        pages.selectedToggleProperty().addListener((observable, previous, current) -> {
+            if (current == homeButton) {
+                refreshFrequentlyPrescribedExercises();
+            }
+        });
         pageButton("Session", pages, workspace, sessionMonitor,
                 catalogPanel::closeSessionAdditionMode);
         ToggleButton catalogButton = pageButton("Exercise Catalog", pages, workspace, catalogPanel,
@@ -225,10 +236,65 @@ public class HomeDashboardPanel extends Application {
         title.getStyleClass().add("page-title");
         Label subtitle = new Label("Telerehabilitation & Biofeedback Session Manager");
         subtitle.getStyleClass().add("subtitle");
-        VBox home = new VBox(6, title, subtitle);
-        home.setAlignment(Pos.CENTER);
+        Label statisticsTitle = new Label("Most frequently prescribed exercises");
+        statisticsTitle.getStyleClass().add("dashboard-section-title");
+        frequentlyPrescribedList = new VBox(8);
+        frequentlyPrescribedEmpty = new Label("No prescription data yet");
+        frequentlyPrescribedEmpty.getStyleClass().add("dashboard-empty-state");
+        VBox statisticsCard = new VBox(12, statisticsTitle, frequentlyPrescribedList, frequentlyPrescribedEmpty);
+        statisticsCard.getStyleClass().add("dashboard-statistics-card");
+        statisticsCard.setMaxWidth(620);
+        VBox home = new VBox(12, title, subtitle, statisticsCard);
+        home.setAlignment(Pos.TOP_CENTER);
+        home.setPadding(new Insets(36, 24, 24, 24));
         home.getStyleClass().add("home-page");
+        refreshFrequentlyPrescribedExercises();
         return home;
+    }
+
+    /** Refreshes the home dashboard ranking from the current prescription counts. */
+    private void refreshFrequentlyPrescribedExercises() {
+        if (frequentlyPrescribedList == null || frequentlyPrescribedEmpty == null) {
+            return;
+        }
+        frequentlyPrescribedList.getChildren().clear();
+        var ranked = dashboardStatistics.rankFrequentlyPrescribedExercises(catalog.getExercises()).stream()
+                .filter(exercise -> exercise.getPrescriptionCount() > 0)
+                .toList();
+        int displayed = Math.min(5, ranked.size());
+        if (displayed > 0 && ranked.size() > displayed) {
+            int cutoffCount = ranked.get(displayed - 1).getPrescriptionCount();
+            while (displayed < ranked.size()
+                    && ranked.get(displayed).getPrescriptionCount() == cutoffCount) {
+                displayed++;
+            }
+        }
+        int previousCount = -1;
+        int currentRank = 0;
+        for (int index = 0; index < displayed; index++) {
+            RehabilitationExercise exercise = ranked.get(index);
+            int countValue = exercise.getPrescriptionCount();
+            if (countValue != previousCount) {
+                currentRank = index + 1;
+                previousCount = countValue;
+            }
+            Label rank = new Label(currentRank + ".");
+            rank.getStyleClass().add("dashboard-exercise-rank");
+            Label name = new Label(exercise.name());
+            name.getStyleClass().add("dashboard-exercise-name");
+            Label count = new Label(exercise.getPrescriptionCount() + " prescriptions");
+            count.getStyleClass().add("dashboard-exercise-count");
+            HBox row = new HBox(12, rank, name, count);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("dashboard-exercise-row");
+            HBox.setHgrow(name, Priority.ALWAYS);
+            frequentlyPrescribedList.getChildren().add(row);
+        }
+        boolean hasExercises = displayed > 0;
+        frequentlyPrescribedList.setVisible(hasExercises);
+        frequentlyPrescribedList.setManaged(hasExercises);
+        frequentlyPrescribedEmpty.setVisible(!hasExercises);
+        frequentlyPrescribedEmpty.setManaged(!hasExercises);
     }
 
     private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page,

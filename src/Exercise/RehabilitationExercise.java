@@ -11,6 +11,7 @@ public class RehabilitationExercise {
     private ExerciseGoal goal;
     private int targetIntensity;
     private int maxSafeHeartRateBpm;
+    private int prescriptionCount;
 
     public RehabilitationExercise(String name, AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal) {
         setName(name);
@@ -88,6 +89,24 @@ public class RehabilitationExercise {
 
     public int getMaxSafeHeartRateBpm() {
         return maxSafeHeartRateBpm;
+    }
+
+    /** Number of times this exercise currently appears in saved therapy protocols. */
+    public int getPrescriptionCount() {
+        return prescriptionCount;
+    }
+
+    /** Records one protocol occurrence; called by {@link Organization.TherapyProtocol}. */
+    public void recordPrescription() {
+        prescriptionCount++;
+    }
+
+    /** Removes one recorded protocol occurrence. */
+    public void removePrescriptionRecord() {
+        if (prescriptionCount == 0) {
+            throw new IllegalStateException("No prescription occurrence is recorded");
+        }
+        prescriptionCount--;
     }
 
     public void setMaxSafeHeartRateBpm(int maxSafeHeartRateBpm) {

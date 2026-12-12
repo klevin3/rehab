@@ -63,6 +63,47 @@
     -fx-text-fill: #4B6B68;
 }
 
+.dashboard-statistics-card {
+    -fx-background-color: white;
+    -fx-border-color: #B7D3D0;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 18;
+    -fx-alignment: center-left;
+}
+
+.dashboard-section-title {
+    -fx-text-fill: #134E4A;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+}
+
+.dashboard-exercise-row {
+    -fx-background-color: #F3F8F8;
+    -fx-background-radius: 5;
+    -fx-padding: 8 10;
+}
+
+.dashboard-exercise-rank {
+    -fx-text-fill: #0F766E;
+    -fx-font-weight: bold;
+    -fx-min-width: 24px;
+}
+
+.dashboard-exercise-name {
+    -fx-text-fill: #134E4A;
+    -fx-font-weight: bold;
+}
+
+.dashboard-exercise-count {
+    -fx-text-fill: #4B6B68;
+}
+
+.dashboard-empty-state {
+    -fx-text-fill: #4B6B68;
+    -fx-font-style: italic;
+}
+
 /* buttons inside the pages */
 .button {
     -fx-background-color: #0F766E;
