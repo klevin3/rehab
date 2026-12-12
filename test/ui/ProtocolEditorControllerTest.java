@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
+import Exercise.ExerciseContraindication;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
@@ -16,6 +17,7 @@ import Organization.TherapyProtocol;
 import Organization.TherapyModule;
 import Protocol.ProtocolComponent;
 import java.util.List;
+import java.util.Set;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
 import ui.session.SessionStateHarness;
@@ -147,6 +149,39 @@ class ProtocolEditorControllerTest {
 
         assertTrue(result.isSuccess());
         assertSame(highIntensity, result.protocol().getExercises().get(0));
+    }
+
+    @Test
+    void smartProtocolExcludesExercisesMatchingPatientContraindicationsAndKeepsUnmarkedExercises() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise incompatible = catalog.createExercise("Jump", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        incompatible.setContraindications(Set.of(ExerciseContraindication.FALL_RISK));
+        RehabilitationExercise unmarked = catalog.createExercise("Arm raise", AnatomicalDistrict.UPPER_LIMB, GOAL);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol("Safe plan", ClinicalProfileType.ATHLETIC,
+                null, null, Set.of(ExerciseContraindication.FALL_RISK));
+
+        assertTrue(result.isSuccess());
+        assertEquals(List.of(unmarked), result.protocol().getExercises());
+        assertFalse(result.protocol().getExercises().contains(incompatible));
+    }
+
+    @Test
+    void smartProtocolWithOnlyContraindicatedExercisesReturnsErrorWithoutCreatingProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise incompatible = catalog.createExercise("Jump", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        incompatible.setContraindications(Set.of(ExerciseContraindication.FALL_RISK));
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol("No safe exercises", ClinicalProfileType.ATHLETIC,
+                null, null, Set.of(ExerciseContraindication.FALL_RISK));
+
+        assertFalse(result.isSuccess());
+        assertNotNull(result.errorMessage());
+        assertTrue(protocols.getProtocols().isEmpty());
     }
 
     @Test

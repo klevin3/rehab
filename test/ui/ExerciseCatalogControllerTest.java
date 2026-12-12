@@ -446,7 +446,7 @@ class ExerciseCatalogControllerTest {
                 "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 7, 130);
 
         assertArrayEquals(
-                new String[] {"Squat · Clinical tags / contraindications: None", "Lower limb", "60 s", "7", "130 BPM"},
+                new String[] {"Squat", "Lower limb", "60 s", "7", "130 BPM", "None"},
                 controller.getExerciseRow(exercise));
     }
 
@@ -456,8 +456,8 @@ class ExerciseCatalogControllerTest {
                 "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL, 7, 130);
         exercise.setClinicalTags(EnumSet.of(ClinicalTag.POST_OP, ClinicalTag.LOW_IMPACT));
 
-        assertEquals("Squat · Clinical tags / contraindications: Post-Op, Low-Impact",
-                controller.getExerciseRow(exercise)[0]);
+        assertEquals("Squat", controller.getExerciseRow(exercise)[0]);
+        assertEquals("Post-Op, Low-Impact", controller.getExerciseRow(exercise)[5]);
     }
 
     @Test

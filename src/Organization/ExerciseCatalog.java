@@ -2,6 +2,7 @@ package Organization;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ClinicalTag;
+import Exercise.ExerciseContraindication;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 
@@ -58,9 +59,18 @@ public class ExerciseCatalog {
     public RehabilitationExercise createExercise(String name, AnatomicalDistrict anatomicalDistrict,
                                                  ExerciseGoal goal, int targetIntensity,
                                                  int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags) {
+        return createExercise(name, anatomicalDistrict, goal, targetIntensity, maxSafeHeartRateBpm,
+                clinicalTags, Set.of());
+    }
+
+    public RehabilitationExercise createExercise(String name, AnatomicalDistrict anatomicalDistrict,
+                                                 ExerciseGoal goal, int targetIntensity,
+                                                 int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags,
+                                                 Collection<ExerciseContraindication> contraindications) {
         RehabilitationExercise exercise = new RehabilitationExercise(
                 name, anatomicalDistrict, goal, targetIntensity, maxSafeHeartRateBpm);
         exercise.setClinicalTags(clinicalTags);
+        exercise.setContraindications(contraindications);
         return addToCatalog(exercise);
     }
 
@@ -69,13 +79,24 @@ public class ExerciseCatalog {
                                                  AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal,
                                                  int targetIntensity, int maxSafeHeartRateBpm) {
         return updateExercise(exercise, name, anatomicalDistrict, goal, targetIntensity,
-                maxSafeHeartRateBpm, exercise == null ? Set.of() : exercise.getClinicalTags());
+                maxSafeHeartRateBpm, exercise == null ? Set.of() : exercise.getClinicalTags(),
+                exercise == null ? Set.of() : exercise.getContraindications());
     }
 
     public RehabilitationExercise updateExercise(RehabilitationExercise exercise, String name,
                                                  AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal,
                                                  int targetIntensity, int maxSafeHeartRateBpm,
                                                  Collection<ClinicalTag> clinicalTags) {
+        return updateExercise(exercise, name, anatomicalDistrict, goal, targetIntensity,
+                maxSafeHeartRateBpm, clinicalTags,
+                exercise == null ? Set.of() : exercise.getContraindications());
+    }
+
+    public RehabilitationExercise updateExercise(RehabilitationExercise exercise, String name,
+                                                 AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal,
+                                                 int targetIntensity, int maxSafeHeartRateBpm,
+                                                 Collection<ClinicalTag> clinicalTags,
+                                                 Collection<ExerciseContraindication> contraindications) {
         Objects.requireNonNull(exercise, "exercise");
         if (!containsExercise(exercise)) {
             throw new IllegalArgumentException("The exercise is not in the catalog");
@@ -84,6 +105,7 @@ public class ExerciseCatalog {
         RehabilitationExercise validated = new RehabilitationExercise(
                 name, anatomicalDistrict, goal, targetIntensity, maxSafeHeartRateBpm);
         validated.setClinicalTags(clinicalTags);
+        validated.setContraindications(contraindications);
         // The name may be reused only by the exercise being edited
         if (containsName(validated.name(), exercise)) {
             throw new IllegalArgumentException("An exercise named \"" + validated.name() + "\" already exists");
@@ -95,6 +117,7 @@ public class ExerciseCatalog {
         exercise.setTargetIntensity(validated.getTargetIntensity());
         exercise.setMaxSafeHeartRateBpm(validated.getMaxSafeHeartRateBpm());
         exercise.setClinicalTags(validated.getClinicalTags());
+        exercise.setContraindications(validated.getContraindications());
         fireChanged();
         return exercise;
     }

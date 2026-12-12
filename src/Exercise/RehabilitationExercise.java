@@ -19,6 +19,7 @@ public class RehabilitationExercise implements ProtocolComponent {
     private int maxSafeHeartRateBpm;
     private int prescriptionCount;
     private Set<ClinicalTag> clinicalTags = Set.of();
+    private Set<ExerciseContraindication> contraindications = Set.of();
 
     public RehabilitationExercise(String name, AnatomicalDistrict anatomicalDistrict, ExerciseGoal goal) {
         setName(name);
@@ -145,6 +146,26 @@ public class RehabilitationExercise implements ProtocolComponent {
             }
         }
         this.clinicalTags = Collections.unmodifiableSet(copy);
+    }
+
+    /** Returns the immutable set of patient conditions this exercise is incompatible with. */
+    public Set<ExerciseContraindication> getContraindications() {
+        return contraindications;
+    }
+
+    /** Replaces contraindication data with a validated, immutable copy. */
+    public void setContraindications(Collection<ExerciseContraindication> contraindications) {
+        Objects.requireNonNull(contraindications, "Exercise contraindications are required");
+        EnumSet<ExerciseContraindication> copy = EnumSet.noneOf(ExerciseContraindication.class);
+        for (ExerciseContraindication contraindication : contraindications) {
+            ExerciseContraindication validContraindication = Objects.requireNonNull(
+                    contraindication, "Exercise contraindication is required");
+            if (!copy.add(validContraindication)) {
+                throw new IllegalArgumentException(
+                        "Exercise contraindication selected more than once: " + validContraindication);
+            }
+        }
+        this.contraindications = Collections.unmodifiableSet(copy);
     }
 
     /** Number of times this exercise currently appears in saved therapy protocols. */

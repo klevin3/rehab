@@ -3,6 +3,7 @@ package ui;
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
+import Exercise.ExerciseContraindication;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
@@ -17,6 +18,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -123,6 +125,15 @@ public class ProtocolsPanel extends BorderPane {
         maximumDifficulty.setPromptText("No maximum");
         maximumDifficulty.setAccessibleText("Maximum exercise difficulty, using target intensity levels");
         maximumDifficulty.setMaxWidth(Double.MAX_VALUE);
+        VBox contraindicationChoices = new VBox(4);
+        List<CheckBox> contraindicationChecks = java.util.Arrays.stream(ExerciseContraindication.values())
+                .map(value -> new CheckBox(value.displayName()))
+                .toList();
+        for (int i = 0; i < contraindicationChecks.size(); i++) {
+            CheckBox check = contraindicationChecks.get(i);
+            check.setUserData(ExerciseContraindication.values()[i]);
+            contraindicationChoices.getChildren().add(check);
+        }
         Label error = new Label();
         error.setWrapText(true);
 
@@ -133,23 +144,32 @@ public class ProtocolsPanel extends BorderPane {
         fields.addRow(1, new Label("Target profile"), profile);
         fields.addRow(2, new Label("Anatomical district"), districtControls);
         fields.addRow(3, new Label("Maximum difficulty"), maximumDifficulty);
+        fields.addRow(4, new Label("Patient contraindications"), contraindicationChoices);
         GridPane.setHgrow(name, Priority.ALWAYS);
         GridPane.setHgrow(profile, Priority.ALWAYS);
         GridPane.setHgrow(districtControls, Priority.ALWAYS);
         GridPane.setHgrow(maximumDifficulty, Priority.ALWAYS);
+        GridPane.setHgrow(contraindicationChoices, Priority.ALWAYS);
+        Label contraindicationHelp = new Label(
+                "Exercises with no contraindications recorded remain eligible.");
+        contraindicationHelp.setWrapText(true);
 
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
         dialog.setTitle("Generate Smart Protocol");
         dialog.getDialogPane().setPrefWidth(430);
         dialog.getDialogPane().setContent(new VBox(10,
-                new Label("Create a protocol for the selected patient profile and optional district."),
-                fields, error));
+                new Label("Create a protocol using the selected patient constraints."),
+                fields, contraindicationHelp, error));
         ButtonType generate = new ButtonType("Generate", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(generate);
         dialog.getDialogPane().lookupButton(generate).addEventFilter(ActionEvent.ACTION, event -> {
+            java.util.Set<ExerciseContraindication> selectedContraindications = contraindicationChecks.stream()
+                    .filter(CheckBox::isSelected)
+                    .map(check -> (ExerciseContraindication) check.getUserData())
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
             var result = controller.tryGenerateSmartProtocol(name.getText(), profile.getValue(),
-                    district.getValue(), maximumDifficulty.getValue());
+                    district.getValue(), maximumDifficulty.getValue(), selectedContraindications);
             if (!result.isSuccess()) {
                 error.setText(result.errorMessage());
                 event.consume();
@@ -233,6 +253,20 @@ public class ProtocolsPanel extends BorderPane {
         }
         ListView<RehabilitationExercise> catalogExercises =
                 new ListView<>(FXCollections.observableArrayList(catalog.getExercises()));
+        catalogExercises.setCellFactory(list -> new javafx.scene.control.ListCell<>() {
+            @Override
+            protected void updateItem(RehabilitationExercise exercise, boolean empty) {
+                super.updateItem(exercise, empty);
+                if (empty || exercise == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    Label name = new Label(exercise.name());
+                    setText(null);
+                    setGraphic(new VBox(1, name, new ClinicalTagsView(exercise)));
+                }
+            }
+        });
         TreeItem<ProtocolComponent> protocolRoot = new TreeItem<>();
         protocolRoot.setExpanded(true);
         protocolRoot.getChildren().setAll(protocol.getComponents().stream()
@@ -274,14 +308,19 @@ public class ProtocolsPanel extends BorderPane {
                 super.updateItem(component, empty);
                 if (empty || component == null) {
                     setText(null);
+                    setGraphic(null);
                 } else if (component instanceof Organization.TherapyModule module) {
                     int count = module.getExercises().size();
                     setText("Module · " + module.getName() + " (" + count
                             + (count == 1 ? " exercise)" : " exercises)"));
+                    setGraphic(null);
                 } else if (component instanceof RehabilitationExercise exercise) {
-                    setText(exercise.getNameWithClinicalTags());
+                    Label name = new Label(exercise.name());
+                    setText(null);
+                    setGraphic(new VBox(1, name, new ClinicalTagsView(exercise)));
                 } else {
                     setText(component.getName());
+                    setGraphic(null);
                 }
             }
         });
