@@ -1,6 +1,7 @@
 package Session;
 
 import Exercise.RehabilitationExercise;
+import Organization.TherapyProtocol;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.ArrayList;
@@ -12,6 +13,29 @@ import java.util.Objects;
 
 /** Calculates dashboard usage figures from the recorded exercise prescription counts. */
 public class DashboardStatistics {
+    public static final int RECENT_COMPLETED_PROTOCOL_LIMIT = 5;
+    private final List<TherapyProtocol> completedProtocols = new ArrayList<>();
+
+    /** Records one successfully completed protocol run in completion order. */
+    public void recordCompletedProtocol(TherapyProtocol protocol) {
+        completedProtocols.add(Objects.requireNonNull(protocol, "protocol"));
+    }
+
+    /** Returns a defensive snapshot of recorded completions in the order they were recorded. */
+    public List<TherapyProtocol> getCompletedProtocols() {
+        return List.copyOf(completedProtocols);
+    }
+
+    /** Returns up to five most recent completions, newest first. */
+    public List<TherapyProtocol> getRecentlyCompletedProtocols() {
+        List<TherapyProtocol> recent = new ArrayList<>(
+                Math.min(completedProtocols.size(), RECENT_COMPLETED_PROTOCOL_LIMIT));
+        for (int index = completedProtocols.size() - 1;
+                index >= 0 && recent.size() < RECENT_COMPLETED_PROTOCOL_LIMIT; index--) {
+            recent.add(completedProtocols.get(index));
+        }
+        return List.copyOf(recent);
+    }
 
     /**
      * Returns a snapshot of the prescription frequency for each exercise in the supplied set.
