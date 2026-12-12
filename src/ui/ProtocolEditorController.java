@@ -6,6 +6,7 @@ import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.SmartProtocolGenerator;
 import Organization.TherapyProtocol;
+import Organization.TherapyModule;
 import medsim.ClinicalProfileType;
 
 import java.util.List;
@@ -190,6 +191,35 @@ public class ProtocolEditorController {
 
     private RemoveExerciseResult removeFailure(String message) {
         return new RemoveExerciseResult(null, message);
+    }
+
+    /** Outcome of grouping protocol exercises into a named therapy module. */
+    public record ModuleCreationResult(TherapyModule module, String errorMessage) {
+        public boolean isSuccess() {
+            return module != null;
+        }
+    }
+
+    /** Groups selected top-level exercises in their protocol order without changing their counts. */
+    public ModuleCreationResult tryGroupExercisesInModule(
+            TherapyProtocol protocol,
+            String moduleName,
+            List<RehabilitationExercise> selectedExercises) {
+        if (protocol == null) {
+            return new ModuleCreationResult(null, "Select a protocol");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return new ModuleCreationResult(null, "The protocol does not exist");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return new ModuleCreationResult(null,
+                    "Cannot group exercises in the current session's protocol. Choose New Session to release it.");
+        }
+        try {
+            return new ModuleCreationResult(protocol.groupExercises(moduleName, selectedExercises), null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return new ModuleCreationResult(null, exception.getMessage());
+        }
     }
 
     private CreationResult failure(String message) {
