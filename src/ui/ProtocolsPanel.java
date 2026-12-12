@@ -277,6 +277,8 @@ public class ProtocolsPanel extends BorderPane {
                     int count = module.getExercises().size();
                     setText("Module · " + module.getName() + " (" + count
                             + (count == 1 ? " exercise)" : " exercises)"));
+                } else if (component instanceof RehabilitationExercise exercise) {
+                    setText(exercise.getNameWithClinicalTags());
                 } else {
                     setText(component.getName());
                 }

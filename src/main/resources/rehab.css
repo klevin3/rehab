@@ -95,6 +95,11 @@
     -fx-font-weight: bold;
 }
 
+.dashboard-exercise-tags {
+    -fx-text-fill: #4B6B68;
+    -fx-font-size: 12px;
+}
+
 .dashboard-exercise-count {
     -fx-text-fill: #4B6B68;
 }

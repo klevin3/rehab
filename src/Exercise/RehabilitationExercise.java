@@ -115,6 +115,25 @@ public class RehabilitationExercise implements ProtocolComponent {
         return clinicalTags;
     }
 
+    /** A readable label for the clinical tags assigned to this exercise. */
+    public String getClinicalTagsDisplayText() {
+        return String.join(", ", clinicalTags.stream().map(ClinicalTag::displayName).toList());
+    }
+
+    /** A shared, explicit label used wherever clinical tags are displayed. */
+    public String getClinicalTagsDescription() {
+        String tags = getClinicalTagsDisplayText();
+        return tags.isEmpty()
+                ? "Clinical tags / contraindications: None"
+                : "Clinical tags / contraindications: " + tags;
+    }
+
+    /** Exercise name with its clinical tags, suitable for exercise lists and selectors. */
+    public String getNameWithClinicalTags() {
+        String description = getClinicalTagsDescription();
+        return name + " · " + description;
+    }
+
     /** Replaces the assigned tags with a defensive immutable copy. */
     public void setClinicalTags(Collection<ClinicalTag> clinicalTags) {
         Objects.requireNonNull(clinicalTags, "Clinical tags are required");
@@ -152,14 +171,15 @@ public class RehabilitationExercise implements ProtocolComponent {
     }
 
     public String getDisplayText() {
-        if (maxSafeHeartRateBpm == 0) {
-            return name + " — maximum safe heart rate not set";
-        }
-        return name + " — maximum safe heart rate: " + maxSafeHeartRateBpm + " BPM";
+        String text = maxSafeHeartRateBpm == 0
+                ? name + " — maximum safe heart rate not set"
+                : name + " — maximum safe heart rate: " + maxSafeHeartRateBpm + " BPM";
+        String description = getClinicalTagsDescription();
+        return text + " · " + description;
     }
 
     @Override
     public String toString() {
-        return name;
+        return getNameWithClinicalTags();
     }
 }
