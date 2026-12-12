@@ -2,6 +2,7 @@ package ui;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ClinicalTag;
+import Exercise.ExerciseContraindication;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
@@ -90,6 +91,44 @@ class ExerciseCatalogControllerTest {
                 Arrays.asList(ClinicalTag.CARDIO_SAFE, null));
         assertFalse(nullTag.isSuccess());
         assertEquals(Set.of(ClinicalTag.POST_OP, ClinicalTag.LOW_IMPACT), exercise.getClinicalTags());
+    }
+
+    @Test
+    void undoAndRedoRestoreExerciseFieldsTagsAndContraindications() {
+        var originalTags = Set.of(ClinicalTag.LOW_IMPACT);
+        var originalContraindications = Set.of(ExerciseContraindication.FALL_RISK);
+        var editedTags = Set.of(ClinicalTag.SEATED_ONLY);
+        var editedContraindications = Set.of(ExerciseContraindication.CARDIAC_CONDITION);
+        var editedGoal = new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 12);
+
+        var created = controller.tryCreateExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL.type(), "60", "130", "5",
+                originalTags, originalContraindications);
+        assertTrue(created.isSuccess(), created.errorMessage());
+        var exercise = created.exercise();
+
+        var updated = controller.tryUpdateExercise(
+                exercise, "Seated extension", AnatomicalDistrict.LOWER_LIMB, editedGoal.type(), "12", "140", "8",
+                editedTags, editedContraindications);
+        assertTrue(updated.isSuccess(), updated.errorMessage());
+        assertEquals(editedTags, exercise.getClinicalTags());
+        assertEquals(editedContraindications, exercise.getContraindications());
+
+        assertTrue(controller.undoEdit());
+        assertEquals("Squat", exercise.name());
+        assertEquals(GOAL, exercise.getGoal());
+        assertEquals(130, exercise.getMaxSafeHeartRateBpm());
+        assertEquals(5, exercise.getTargetIntensity());
+        assertEquals(originalTags, exercise.getClinicalTags());
+        assertEquals(originalContraindications, exercise.getContraindications());
+
+        assertTrue(controller.redoEdit());
+        assertEquals("Seated extension", exercise.name());
+        assertEquals(editedGoal, exercise.getGoal());
+        assertEquals(140, exercise.getMaxSafeHeartRateBpm());
+        assertEquals(8, exercise.getTargetIntensity());
+        assertEquals(editedTags, exercise.getClinicalTags());
+        assertEquals(editedContraindications, exercise.getContraindications());
     }
 
     @Test
