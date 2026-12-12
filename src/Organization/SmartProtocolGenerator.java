@@ -1,6 +1,7 @@
 package Organization;
 
 import Exercise.AnatomicalDistrict;
+import Exercise.ExerciseIntensityLimits;
 import Exercise.RehabilitationExercise;
 import java.util.List;
 import java.util.Map;
@@ -113,30 +114,16 @@ public class SmartProtocolGenerator {
                 .toList();
     }
 
-    /**
-     * Keeps only candidates whose difficulty is at or below the selected maximum.
-     * Difficulty values are supplied separately until the exercise model's difficulty scale
-     * is defined; target intensity is intentionally not used as a substitute.
-     * Candidate order is preserved.
-     *
-     * @param candidates candidate exercises retrieved from the catalog
-     * @param difficultyByExercise difficulty level assigned to each candidate
-     * @param maximumDifficulty highest allowed difficulty level, inclusive
-     * @return candidates within the selected difficulty cap
-     * @throws NullPointerException if an input is null or a candidate has no difficulty value
-     */
+    /** Keeps exercises whose existing target intensity is at or below the selected maximum. */
     public List<RehabilitationExercise> filterByMaximumDifficulty(
             List<RehabilitationExercise> candidates,
-            Map<RehabilitationExercise, Integer> difficultyByExercise,
             int maximumDifficulty
     ) {
         Objects.requireNonNull(candidates, "Candidate exercises are required");
-        Objects.requireNonNull(difficultyByExercise, "Exercise difficulty levels are required");
+        ExerciseIntensityLimits.validate(maximumDifficulty);
 
         return candidates.stream()
-                .filter(exercise -> Objects.requireNonNull(
-                        difficultyByExercise.get(exercise),
-                        "Difficulty level is missing for exercise " + exercise.name()) <= maximumDifficulty)
+                .filter(exercise -> exercise.getTargetIntensity() <= maximumDifficulty)
                 .toList();
     }
 }

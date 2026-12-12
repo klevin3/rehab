@@ -2,6 +2,7 @@ package ui;
 
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
+import Exercise.ExerciseIntensityLimits;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
@@ -112,6 +113,15 @@ public class ProtocolsPanel extends BorderPane {
         clearDistrict.setOnAction(event -> district.getSelectionModel().clearSelection());
         HBox districtControls = new HBox(8, district, clearDistrict);
         HBox.setHgrow(district, Priority.ALWAYS);
+        var difficultyLevels = FXCollections.<Integer>observableArrayList();
+        for (int level = ExerciseIntensityLimits.MIN_INTENSITY;
+                level <= ExerciseIntensityLimits.MAX_INTENSITY; level++) {
+            difficultyLevels.add(level);
+        }
+        ComboBox<Integer> maximumDifficulty = new ComboBox<>(difficultyLevels);
+        maximumDifficulty.setPromptText("No maximum");
+        maximumDifficulty.setAccessibleText("Maximum exercise difficulty, using target intensity levels");
+        maximumDifficulty.setMaxWidth(Double.MAX_VALUE);
         Label error = new Label();
         error.setWrapText(true);
 
@@ -121,9 +131,11 @@ public class ProtocolsPanel extends BorderPane {
         fields.addRow(0, new Label("Name"), name);
         fields.addRow(1, new Label("Target profile"), profile);
         fields.addRow(2, new Label("Anatomical district"), districtControls);
+        fields.addRow(3, new Label("Maximum difficulty"), maximumDifficulty);
         GridPane.setHgrow(name, Priority.ALWAYS);
         GridPane.setHgrow(profile, Priority.ALWAYS);
         GridPane.setHgrow(districtControls, Priority.ALWAYS);
+        GridPane.setHgrow(maximumDifficulty, Priority.ALWAYS);
 
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
@@ -135,7 +147,8 @@ public class ProtocolsPanel extends BorderPane {
         ButtonType generate = new ButtonType("Generate", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(generate);
         dialog.getDialogPane().lookupButton(generate).addEventFilter(ActionEvent.ACTION, event -> {
-            var result = controller.tryGenerateSmartProtocol(name.getText(), profile.getValue(), district.getValue());
+            var result = controller.tryGenerateSmartProtocol(name.getText(), profile.getValue(),
+                    district.getValue(), maximumDifficulty.getValue());
             if (!result.isSuccess()) {
                 error.setText(result.errorMessage());
                 event.consume();

@@ -47,12 +47,16 @@ public class ProtocolEditorController {
     public CreationResult tryGenerateSmartProtocol(
             String name,
             ClinicalProfileType targetProfile,
-            AnatomicalDistrict district
+            AnatomicalDistrict district,
+            Integer maximumDifficulty
     ) {
         try {
             List<RehabilitationExercise> candidates = smartProtocolGenerator.getEligibleExercises(catalog);
             if (district != null) {
                 candidates = smartProtocolGenerator.filterByAnatomicalDistrict(candidates, district);
+            }
+            if (maximumDifficulty != null) {
+                candidates = smartProtocolGenerator.filterByMaximumDifficulty(candidates, maximumDifficulty);
             }
             return new CreationResult(
                     smartProtocolGenerator.generateProtocol(protocols, name, targetProfile, candidates), null);
