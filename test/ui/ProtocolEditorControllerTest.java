@@ -60,6 +60,44 @@ class ProtocolEditorControllerTest {
     }
 
     @Test
+    void smartProtocolContainsOnlyExercisesFromTheSelectedDistrictInCatalogOrder() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+        RehabilitationExercise firstLowerLimb = catalog.createExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        catalog.createExercise("Shoulder roll", AnatomicalDistrict.UPPER_LIMB, GOAL);
+        RehabilitationExercise secondLowerLimb = catalog.createExercise(
+                "Bridge", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "Lower limb plan", ClinicalProfileType.CARDIAC_REHAB, AnatomicalDistrict.LOWER_LIMB);
+
+        assertTrue(result.isSuccess());
+        List<RehabilitationExercise> protocolExercises = List.copyOf(result.protocol().getExercises());
+        List<RehabilitationExercise> matchingExercises = List.of(firstLowerLimb, secondLowerLimb);
+        assertTrue(protocolExercises.size() >= 1 && protocolExercises.size() <= matchingExercises.size());
+        assertEquals(matchingExercises.subList(0, protocolExercises.size()), protocolExercises);
+        assertTrue(protocolExercises.stream()
+                .allMatch(exercise -> exercise.getAnatomicalDistrict() == AnatomicalDistrict.LOWER_LIMB));
+    }
+
+    @Test
+    void smartProtocolWithNoExercisesInSelectedDistrictReturnsErrorWithoutCreatingProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "Cardio plan", ClinicalProfileType.ATHLETIC, AnatomicalDistrict.CARDIO);
+
+        assertFalse(result.isSuccess());
+        assertNotNull(result.errorMessage());
+        assertTrue(protocols.getProtocols().isEmpty());
+    }
+
+    @Test
     void canSaveAProfileChangeWithoutRenamingTheProtocol() {
         Protocols protocols = new Protocols();
         ProtocolEditorController controller = new ProtocolEditorController(protocols);

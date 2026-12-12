@@ -1,6 +1,7 @@
 package ui;
 
 import Exercise.RehabilitationExercise;
+import Exercise.AnatomicalDistrict;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
@@ -102,6 +103,15 @@ public class ProtocolsPanel extends BorderPane {
                 FXCollections.observableArrayList(ClinicalProfileType.values()));
         profile.setPromptText("Select patient profile");
         profile.setMaxWidth(Double.MAX_VALUE);
+        ComboBox<AnatomicalDistrict> district = new ComboBox<>(
+                FXCollections.observableArrayList(AnatomicalDistrict.values()));
+        district.setPromptText("All districts");
+        district.setAccessibleText("Filter generated exercises by anatomical district");
+        district.setMaxWidth(Double.MAX_VALUE);
+        Button clearDistrict = new Button("Clear");
+        clearDistrict.setOnAction(event -> district.getSelectionModel().clearSelection());
+        HBox districtControls = new HBox(8, district, clearDistrict);
+        HBox.setHgrow(district, Priority.ALWAYS);
         Label error = new Label();
         error.setWrapText(true);
 
@@ -110,20 +120,22 @@ public class ProtocolsPanel extends BorderPane {
         fields.setVgap(8);
         fields.addRow(0, new Label("Name"), name);
         fields.addRow(1, new Label("Target profile"), profile);
+        fields.addRow(2, new Label("Anatomical district"), districtControls);
         GridPane.setHgrow(name, Priority.ALWAYS);
         GridPane.setHgrow(profile, Priority.ALWAYS);
+        GridPane.setHgrow(districtControls, Priority.ALWAYS);
 
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
         dialog.setTitle("Generate Smart Protocol");
         dialog.getDialogPane().setPrefWidth(430);
         dialog.getDialogPane().setContent(new VBox(10,
-                new Label("Create a protocol for the selected patient profile."),
+                new Label("Create a protocol for the selected patient profile and optional district."),
                 fields, error));
         ButtonType generate = new ButtonType("Generate", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(generate);
         dialog.getDialogPane().lookupButton(generate).addEventFilter(ActionEvent.ACTION, event -> {
-            var result = controller.tryGenerateSmartProtocol(name.getText(), profile.getValue());
+            var result = controller.tryGenerateSmartProtocol(name.getText(), profile.getValue(), district.getValue());
             if (!result.isSuccess()) {
                 error.setText(result.errorMessage());
                 event.consume();
