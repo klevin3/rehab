@@ -32,6 +32,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import ui.ExerciseCatalogController;
+import ui.ClinicalTagsView;
 import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
 
@@ -291,7 +292,7 @@ public final class ExerciseProgressPane extends TitledPane {
         });
         table.getColumns().setAll(List.of(
                 position,
-                detailColumn("Name", 190, exercise -> exercise.getNameWithClinicalTags()),
+                exerciseNameColumn(),
                 detailColumn("District", 90,
                         exercise -> ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict())),
                 detailColumn("Goal type", 79,
@@ -374,6 +375,29 @@ public final class ExerciseProgressPane extends TitledPane {
         column.setPrefWidth(width);
         column.setSortable(false);
         column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
+        return column;
+    }
+
+    private TableColumn<RehabilitationExercise, String> exerciseNameColumn() {
+        TableColumn<RehabilitationExercise, String> column = detailColumn("Name", 190, RehabilitationExercise::name);
+        column.setCellFactory(ignored -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                RehabilitationExercise exercise = empty || getTableRow() == null
+                        ? null : getTableRow().getItem();
+                if (exercise == null) {
+                    setText(null);
+                    setGraphic(null);
+                    setTooltip(null);
+                } else {
+                    Label name = new Label(exercise.name());
+                    setText(null);
+                    setGraphic(new VBox(1, name, new ClinicalTagsView(exercise)));
+                    setTooltip(new Tooltip(exercise.getClinicalTagsDescription()));
+                }
+            }
+        });
         return column;
     }
 }

@@ -2,9 +2,9 @@ package Organization;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
+import Exercise.ExerciseContraindication;
 import Exercise.RehabilitationExercise;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import medsim.ClinicalProfileType;
@@ -85,30 +85,26 @@ public class SmartProtocolGenerator {
 
     /**
      * Excludes candidate exercises whose contraindication labels intersect the patient's
-     * selected contraindications. An empty set for an exercise means that no contraindications
-     * are recorded for it. Candidate order is preserved.
+     * selected contraindications. Exercises without recorded contraindications have an empty
+     * set and remain eligible. Candidate order is preserved.
      *
      * @param candidates candidate exercises retrieved from the catalog
      * @param contraindicationsByExercise contraindication labels recorded for each candidate
      * @param selectedContraindications contraindications selected for the patient
      * @return candidates with no matching contraindication, in their original order
-     * @throws NullPointerException if an input is null or a candidate has no map entry
+     * @throws NullPointerException if an input or candidate exercise is null
      */
     public List<RehabilitationExercise> excludeContraindicatedExercises(
             List<RehabilitationExercise> candidates,
-            Map<RehabilitationExercise, Set<String>> contraindicationsByExercise,
-            Set<String> selectedContraindications
+            Set<ExerciseContraindication> selectedContraindications
     ) {
         Objects.requireNonNull(candidates, "Candidate exercises are required");
-        Objects.requireNonNull(contraindicationsByExercise, "Exercise contraindications are required");
         Objects.requireNonNull(selectedContraindications, "Selected contraindications are required");
 
         return candidates.stream()
                 .filter(exercise -> {
-                    Set<String> exerciseContraindications = Objects.requireNonNull(
-                            contraindicationsByExercise.get(exercise),
-                            "Contraindication data is missing for exercise " + exercise.name());
-                    return exerciseContraindications.stream()
+                    Objects.requireNonNull(exercise, "Candidate exercise is required");
+                    return exercise.getContraindications().stream()
                             .noneMatch(selectedContraindications::contains);
                 })
                 .toList();

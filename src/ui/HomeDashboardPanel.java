@@ -22,9 +22,11 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.ClosePath;
@@ -93,8 +95,8 @@ public class HomeDashboardPanel extends Application {
             scene.getStylesheets().add(stylesheet.toExternalForm());
         }
         stage.setScene(scene);
-        stage.setMinWidth(820);
-        stage.setMinHeight(560);
+        stage.setMinWidth(520);
+        stage.setMinHeight(420);
         stage.show();
     }
 
@@ -154,7 +156,7 @@ public class HomeDashboardPanel extends Application {
         Label brand = new Label("Rehab", createStretchingIcon());
         brand.setGraphicTextGap(10);
         brand.getStyleClass().add("brand");
-        HBox navigation = new HBox(8, brand);
+        FlowPane navigation = new FlowPane(8, 8, brand);
         navigation.getStyleClass().add("nav-bar");
         navigation.setAlignment(Pos.CENTER_LEFT);
         pages.getToggles().forEach(toggle -> navigation.getChildren().add((ToggleButton) toggle));
@@ -246,14 +248,17 @@ public class HomeDashboardPanel extends Application {
         subtitle.getStyleClass().add("subtitle");
         Label statisticsTitle = new Label("Most frequently prescribed exercises");
         statisticsTitle.getStyleClass().add("dashboard-section-title");
+        statisticsTitle.setWrapText(true);
         frequentlyPrescribedList = new VBox(8);
         frequentlyPrescribedEmpty = new Label("No prescription data yet");
         frequentlyPrescribedEmpty.getStyleClass().add("dashboard-empty-state");
         VBox statisticsCard = new VBox(12, statisticsTitle, frequentlyPrescribedList, frequentlyPrescribedEmpty);
         statisticsCard.getStyleClass().add("dashboard-statistics-card");
         statisticsCard.setMaxWidth(620);
+        statisticsCard.setMinWidth(0);
         Label completedProtocolsTitle = new Label("Recently completed protocols");
         completedProtocolsTitle.getStyleClass().add("dashboard-section-title");
+        completedProtocolsTitle.setWrapText(true);
         recentlyCompletedProtocolsList = new VBox(8);
         recentlyCompletedProtocolsEmpty = new Label("No completed protocols yet");
         recentlyCompletedProtocolsEmpty.getStyleClass().add("dashboard-empty-state");
@@ -261,13 +266,22 @@ public class HomeDashboardPanel extends Application {
                 recentlyCompletedProtocolsList, recentlyCompletedProtocolsEmpty);
         recentlyCompletedProtocolsCard.getStyleClass().add("dashboard-statistics-card");
         recentlyCompletedProtocolsCard.setMaxWidth(620);
+        recentlyCompletedProtocolsCard.setMinWidth(0);
         VBox home = new VBox(12, title, subtitle, statisticsCard, recentlyCompletedProtocolsCard);
         home.setAlignment(Pos.TOP_CENTER);
         home.setPadding(new Insets(36, 24, 24, 24));
+        home.setMinWidth(0);
         home.getStyleClass().add("home-page");
         refreshFrequentlyPrescribedExercises();
         refreshRecentlyCompletedProtocols();
-        return home;
+        ScrollPane scrollableHome = new ScrollPane(home);
+        scrollableHome.setFitToWidth(true);
+        scrollableHome.setFitToHeight(false);
+        scrollableHome.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollableHome.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollableHome.setPannable(true);
+        scrollableHome.getStyleClass().add("home-scroll");
+        return scrollableHome;
     }
 
     /** Shows protocol runs recorded as completed in the dashboard statistics model. */
@@ -326,10 +340,9 @@ public class HomeDashboardPanel extends Application {
             Label name = new Label(exercise.name());
             name.getStyleClass().add("dashboard-exercise-name");
             VBox exerciseDetails = new VBox(2, name);
-            Label tags = new Label(exercise.getClinicalTagsDescription());
+            Label tags = new Label("Clinical tags / contraindications:");
             tags.getStyleClass().add("dashboard-exercise-tags");
-            tags.setWrapText(true);
-            exerciseDetails.getChildren().add(tags);
+            exerciseDetails.getChildren().addAll(tags, new ClinicalTagsView(exercise));
             Label count = new Label(exercise.getPrescriptionCount() + " prescriptions");
             count.getStyleClass().add("dashboard-exercise-count");
             HBox row = new HBox(12, rank, exerciseDetails, count);

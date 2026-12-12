@@ -2,6 +2,7 @@ package ui;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ClinicalTag;
+import Exercise.ExerciseContraindication;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
@@ -24,6 +25,7 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -59,6 +61,19 @@ public class ExerciseCatalogPanel extends BorderPane {
             TableColumn<RehabilitationExercise, String> detail = new TableColumn<>(model.getColumnName(column));
             detail.setCellValueFactory(cell -> new ReadOnlyStringWrapper(model.getCell(cell.getValue(), index)));
             detail.setSortable(false);
+            if (column == 5) {
+                detail.setCellFactory(ignored -> new TableCell<>() {
+                    @Override
+                    protected void updateItem(String item, boolean empty) {
+                        super.updateItem(item, empty);
+                        RehabilitationExercise exercise = empty || getTableRow() == null
+                                ? null : getTableRow().getItem();
+                        setText(null);
+                        setGraphic(exercise == null ? null : new ClinicalTagsView(exercise));
+                        setTooltip(exercise == null ? null : new Tooltip(exercise.getClinicalTagsDescription()));
+                    }
+                });
+            }
             table.getColumns().add(detail);
         }
         configureSessionAddColumn();
@@ -157,13 +172,24 @@ public class ExerciseCatalogPanel extends BorderPane {
         TextField heartRate = new TextField();
         TextField intensity = new TextField();
         Map<ClinicalTag, CheckMenuItem> clinicalTagInputs = new EnumMap<>(ClinicalTag.class);
+        Map<ExerciseContraindication, CheckMenuItem> contraindicationInputs =
+                new EnumMap<>(ExerciseContraindication.class);
         MenuButton clinicalTagChoices = new MenuButton("Select clinical tags");
+        MenuButton contraindicationChoices = new MenuButton("Select contraindications");
         for (ClinicalTag tag : ClinicalTag.values()) {
             CheckMenuItem choice = new CheckMenuItem(tag.displayName());
+            choice.setGraphic(ClinicalTagsView.createDot(tag));
             clinicalTagInputs.put(tag, choice);
             choice.selectedProperty().addListener((observable, wasSelected, isSelected) ->
                     updateClinicalTagMenuText(clinicalTagChoices, clinicalTagInputs));
             clinicalTagChoices.getItems().add(choice);
+        }
+        for (ExerciseContraindication contraindication : ExerciseContraindication.values()) {
+            CheckMenuItem choice = new CheckMenuItem(contraindication.displayName());
+            contraindicationInputs.put(contraindication, choice);
+            choice.selectedProperty().addListener((observable, wasSelected, isSelected) ->
+                    updateContraindicationMenuText(contraindicationChoices, contraindicationInputs));
+            contraindicationChoices.getItems().add(choice);
         }
 
         if (exercise != null) {
@@ -176,8 +202,11 @@ public class ExerciseCatalogPanel extends BorderPane {
             }
             intensity.setText(Integer.toString(exercise.getTargetIntensity()));
             exercise.getClinicalTags().forEach(tag -> clinicalTagInputs.get(tag).setSelected(true));
+            exercise.getContraindications().forEach(
+                    contraindication -> contraindicationInputs.get(contraindication).setSelected(true));
         }
         updateClinicalTagMenuText(clinicalTagChoices, clinicalTagInputs);
+        updateContraindicationMenuText(contraindicationChoices, contraindicationInputs);
 
         GridPane fields = new GridPane();
         fields.setHgap(12);
@@ -188,10 +217,12 @@ public class ExerciseCatalogPanel extends BorderPane {
         fields.addRow(3, new Label("Target (seconds or repetitions)"), target);
         fields.addRow(4, new Label("Maximum safe heart rate (BPM)"), heartRate);
         fields.addRow(5, new Label("Target intensity (0-10)"), intensity);
-        fields.addRow(6, new Label("Clinical tags / contraindications"), clinicalTagChoices);
+        fields.addRow(6, new Label("Clinical tags"), clinicalTagChoices);
+        fields.addRow(7, new Label("Exercise contraindications"), contraindicationChoices);
         district.setMaxWidth(Double.MAX_VALUE);
         goalType.setMaxWidth(Double.MAX_VALUE);
         clinicalTagChoices.setMaxWidth(Double.MAX_VALUE);
+        contraindicationChoices.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(name, Priority.ALWAYS);
 
         Label error = new Label();
@@ -199,7 +230,7 @@ public class ExerciseCatalogPanel extends BorderPane {
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
         dialog.setTitle(exercise == null ? "Excercise" : "Edit Exercise");
-        dialog.getDialogPane().setPrefWidth(500);
+        dialog.getDialogPane().setPrefWidth(560);
         dialog.getDialogPane().setContent(new VBox(10, fields, error));
         ButtonType save = new ButtonType("Save", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(save);
@@ -210,11 +241,19 @@ public class ExerciseCatalogPanel extends BorderPane {
                     selectedTags.add(tag);
                 }
             });
+            Set<ExerciseContraindication> selectedContraindications = EnumSet.noneOf(ExerciseContraindication.class);
+            contraindicationInputs.forEach((contraindication, choice) -> {
+                if (choice.isSelected()) {
+                    selectedContraindications.add(contraindication);
+                }
+            });
             var result = exercise == null
                     ? controller.tryCreateExercise(name.getText(), district.getValue(), goalType.getValue(),
-                            target.getText(), heartRate.getText(), intensity.getText(), selectedTags)
+                            target.getText(), heartRate.getText(), intensity.getText(), selectedTags,
+                            selectedContraindications)
                     : controller.tryUpdateExercise(exercise, name.getText(), district.getValue(), goalType.getValue(),
-                            target.getText(), heartRate.getText(), intensity.getText(), selectedTags);
+                            target.getText(), heartRate.getText(), intensity.getText(), selectedTags,
+                            selectedContraindications);
             if (result.isSuccess()) {
                 message.setText((exercise == null ? "Added: " : "Updated: ") + result.exercise().name());
             } else {
@@ -227,10 +266,25 @@ public class ExerciseCatalogPanel extends BorderPane {
 
     private static void updateClinicalTagMenuText(
             MenuButton menu, Map<ClinicalTag, CheckMenuItem> tagInputs) {
-        String selectedTags = tagInputs.entrySet().stream()
+        Set<ClinicalTag> selectedTags = tagInputs.entrySet().stream()
+                .filter(entry -> entry.getValue().isSelected())
+                .map(Map.Entry::getKey)
+                .collect(java.util.stream.Collectors.toSet());
+        if (selectedTags.isEmpty()) {
+            menu.setText("Select clinical tags");
+            menu.setGraphic(null);
+        } else {
+            menu.setText("");
+            menu.setGraphic(new ClinicalTagsView(selectedTags));
+        }
+    }
+
+    private static void updateContraindicationMenuText(
+            MenuButton menu, Map<ExerciseContraindication, CheckMenuItem> contraindicationInputs) {
+        String selected = contraindicationInputs.entrySet().stream()
                 .filter(entry -> entry.getValue().isSelected())
                 .map(entry -> entry.getKey().displayName())
                 .collect(java.util.stream.Collectors.joining(", "));
-        menu.setText(selectedTags.isEmpty() ? "Select clinical tags" : selectedTags);
+        menu.setText(selected.isEmpty() ? "Select contraindications" : selected);
     }
 }

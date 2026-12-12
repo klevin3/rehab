@@ -100,6 +100,62 @@
     -fx-font-size: 12px;
 }
 
+.clinical-tags-view {
+    -fx-hgap: 6;
+    -fx-vgap: 4;
+}
+
+.clinical-tag-item {
+    -fx-background-color: #F3F8F8;
+    -fx-background-radius: 9;
+    -fx-padding: 2 6;
+}
+
+.clinical-tag-label {
+    -fx-text-fill: #334155;
+    -fx-font-size: 11px;
+}
+
+.clinical-tag-none {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11px;
+    -fx-font-style: italic;
+}
+
+.clinical-tag-dot {
+    -fx-stroke-width: 0.6;
+}
+
+.clinical-tag-cardio-safe {
+    -fx-fill: #F2C94C;
+    -fx-stroke: #8A6D00;
+}
+
+.clinical-tag-seated-only {
+    -fx-fill: #2E8B57;
+    -fx-stroke: #1D6840;
+}
+
+.clinical-tag-post-op {
+    -fx-fill: #8A8F98;
+    -fx-stroke: #626873;
+}
+
+.clinical-tag-low-impact {
+    -fx-fill: #2878C8;
+    -fx-stroke: #1A5795;
+}
+
+.clinical-tag-high-fall-risk {
+    -fx-fill: #D92D20;
+    -fx-stroke: #9F1D16;
+}
+
+.home-scroll,
+.home-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
 .dashboard-exercise-count {
     -fx-text-fill: #4B6B68;
 }

@@ -2,6 +2,7 @@ package ui;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ClinicalTag;
+import Exercise.ExerciseContraindication;
 import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseSafetyLimits;
@@ -64,12 +65,27 @@ public class ExerciseCatalogController {
             String targetIntensityText,
             Collection<ClinicalTag> clinicalTags
     ) {
+        return tryCreateExercise(name, district, goalType, targetText, maxSafeHeartRateText,
+                targetIntensityText, clinicalTags, Set.of());
+    }
+
+    /** Validates and saves the values submitted by the form, including clinical tags and contraindications. */
+    public CreationResult tryCreateExercise(
+            String name,
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText,
+            String maxSafeHeartRateText,
+            String targetIntensityText,
+            Collection<ClinicalTag> clinicalTags,
+            Collection<ExerciseContraindication> contraindications
+    ) {
         try {
             FormValues values = readFormValues(district, goalType, targetText, maxSafeHeartRateText, targetIntensityText);
             return new CreationResult(
                     catalog.createExercise(
                             name, district, values.goal(), values.targetIntensity(),
-                            values.maxSafeHeartRateBpm(), clinicalTags),
+                            values.maxSafeHeartRateBpm(), clinicalTags, contraindications),
                     null
             );
         } catch (IllegalArgumentException | NullPointerException exception) {
@@ -92,7 +108,8 @@ public class ExerciseCatalogController {
     ) {
         return tryUpdateExercise(exercise, name, district, goalType, targetText,
                 maxSafeHeartRateText, targetIntensityText,
-                exercise == null ? Set.of() : exercise.getClinicalTags());
+                exercise == null ? Set.of() : exercise.getClinicalTags(),
+                exercise == null ? Set.of() : exercise.getContraindications());
     }
 
     /** Saves the submitted fields and replaces the exercise's clinical tags. */
@@ -106,6 +123,23 @@ public class ExerciseCatalogController {
             String targetIntensityText,
             Collection<ClinicalTag> clinicalTags
     ) {
+        return tryUpdateExercise(exercise, name, district, goalType, targetText, maxSafeHeartRateText,
+                targetIntensityText, clinicalTags,
+                exercise == null ? Set.of() : exercise.getContraindications());
+    }
+
+    /** Saves the submitted fields, clinical tags, and exercise contraindications. */
+    public CreationResult tryUpdateExercise(
+            RehabilitationExercise exercise,
+            String name,
+            AnatomicalDistrict district,
+            ExerciseGoal.Type goalType,
+            String targetText,
+            String maxSafeHeartRateText,
+            String targetIntensityText,
+            Collection<ClinicalTag> clinicalTags,
+            Collection<ExerciseContraindication> contraindications
+    ) {
         if (exercise == null) {
             return failure("Select an exercise to edit");
         }
@@ -114,7 +148,7 @@ public class ExerciseCatalogController {
             return new CreationResult(
                     catalog.updateExercise(
                             exercise, name, district, values.goal(),
-                            values.targetIntensity(), values.maxSafeHeartRateBpm(), clinicalTags),
+                            values.targetIntensity(), values.maxSafeHeartRateBpm(), clinicalTags, contraindications),
                     null
             );
         } catch (IllegalArgumentException | NullPointerException exception) {
@@ -182,14 +216,15 @@ public class ExerciseCatalogController {
         return exercise.getDisplayText();
     }
 
-    // E1-08: cell values of one catalog row: name, district, goal, intensity, max heart rate
+    // Cell values of a catalog row: exercise details followed by its clinical tags.
     public String[] getExerciseRow(RehabilitationExercise exercise) {
         return new String[] {
-                exercise.getNameWithClinicalTags(),
+                exercise.name(),
                 formatDistrict(exercise.getAnatomicalDistrict()),
                 formatGoal(exercise.getGoal()),
                 Integer.toString(exercise.getTargetIntensity()),
-                formatHeartRate(exercise.getMaxSafeHeartRateBpm())
+                formatHeartRate(exercise.getMaxSafeHeartRateBpm()),
+                exercise.getClinicalTags().isEmpty() ? "None" : exercise.getClinicalTagsDisplayText()
         };
     }
 

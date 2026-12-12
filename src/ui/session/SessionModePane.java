@@ -110,10 +110,12 @@ final class SessionModePane extends TitledPane {
         singleMode.setMinWidth(68);
         protocolMode.setMinWidth(68);
 
-        exerciseChoices.setPrefWidth(150);
+        exerciseChoices.setPrefWidth(240);
         exerciseChoices.setAccessibleText("Single exercise");
         exerciseChoices.setPromptText("Select an exercise");
         exerciseChoices.setPlaceholder(new Label("No exercises in the catalog"));
+        exerciseChoices.setCellFactory(list -> exerciseCell());
+        exerciseChoices.setButtonCell(exerciseCell());
         protocolChoices.setPrefWidth(150);
         protocolChoices.setAccessibleText("Therapy protocol");
         protocolChoices.setPromptText("Select a protocol");
@@ -231,6 +233,24 @@ final class SessionModePane extends TitledPane {
                     setText(emptyText);
                 } else {
                     textProperty().bind(protocol.nameProperty());
+                }
+            }
+        };
+    }
+
+    private ListCell<RehabilitationExercise> exerciseCell() {
+        return new ListCell<>() {
+            @Override
+            protected void updateItem(RehabilitationExercise exercise, boolean empty) {
+                super.updateItem(exercise, empty);
+                if (empty || exercise == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    Label name = new Label(exercise.name());
+                    VBox details = new VBox(1, name, new ui.ClinicalTagsView(exercise));
+                    setText(null);
+                    setGraphic(details);
                 }
             }
         };

@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
+import Exercise.ExerciseContraindication;
 import Exercise.RehabilitationExercise;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
 
@@ -69,5 +71,25 @@ class SmartProtocolGeneratorTest {
         assertThrows(IllegalArgumentException.class,
                 () -> generator.filterByMaximumDifficulty(generator.getEligibleExercises(catalog),
                         ExerciseIntensityLimits.MAX_INTENSITY + 1));
+    }
+
+    @Test
+    void contraindicationFilterExcludesMatchesAndKeepsExercisesWithoutRecordedData() {
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise incompatible = catalog.createExercise(
+                "Jump", AnatomicalDistrict.LOWER_LIMB, new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8));
+        incompatible.setContraindications(Set.of(ExerciseContraindication.FALL_RISK));
+        RehabilitationExercise compatible = catalog.createExercise(
+                "Seated march", AnatomicalDistrict.LOWER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8));
+        RehabilitationExercise noContraindicationData = catalog.createExercise(
+                "Arm raise", AnatomicalDistrict.UPPER_LIMB,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8));
+        SmartProtocolGenerator generator = new SmartProtocolGenerator();
+
+        assertEquals(List.of(compatible, noContraindicationData), generator.excludeContraindicatedExercises(
+                generator.getEligibleExercises(catalog), Set.of(ExerciseContraindication.FALL_RISK)));
+        assertEquals(generator.getEligibleExercises(catalog), generator.excludeContraindicatedExercises(
+                generator.getEligibleExercises(catalog), Set.of()));
     }
 }

@@ -2,6 +2,7 @@ package ui;
 
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
+import Exercise.ExerciseContraindication;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.SmartProtocolGenerator;
@@ -50,11 +51,23 @@ public class ProtocolEditorController {
             AnatomicalDistrict district,
             Integer maximumDifficulty
     ) {
+        return tryGenerateSmartProtocol(name, targetProfile, district, maximumDifficulty, java.util.Set.of());
+    }
+
+    public CreationResult tryGenerateSmartProtocol(
+            String name,
+            ClinicalProfileType targetProfile,
+            AnatomicalDistrict district,
+            Integer maximumDifficulty,
+            java.util.Set<ExerciseContraindication> selectedContraindications
+    ) {
         try {
             List<RehabilitationExercise> candidates = smartProtocolGenerator.getEligibleExercises(catalog);
             if (district != null) {
                 candidates = smartProtocolGenerator.filterByAnatomicalDistrict(candidates, district);
             }
+            candidates = smartProtocolGenerator.excludeContraindicatedExercises(
+                    candidates, selectedContraindications);
             if (maximumDifficulty != null) {
                 candidates = smartProtocolGenerator.filterByMaximumDifficulty(candidates, maximumDifficulty);
             }
