@@ -71,7 +71,7 @@ class ProtocolEditorControllerTest {
                 "Bridge", AnatomicalDistrict.LOWER_LIMB, GOAL);
 
         var result = controller.tryGenerateSmartProtocol(
-                "Lower limb plan", ClinicalProfileType.CARDIAC_REHAB, AnatomicalDistrict.LOWER_LIMB);
+                "Lower limb plan", ClinicalProfileType.CARDIAC_REHAB, AnatomicalDistrict.LOWER_LIMB, null);
 
         assertTrue(result.isSuccess());
         List<RehabilitationExercise> protocolExercises = List.copyOf(result.protocol().getExercises());
@@ -90,11 +90,61 @@ class ProtocolEditorControllerTest {
         ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
 
         var result = controller.tryGenerateSmartProtocol(
-                "Cardio plan", ClinicalProfileType.ATHLETIC, AnatomicalDistrict.CARDIO);
+                "Cardio plan", ClinicalProfileType.ATHLETIC, AnatomicalDistrict.CARDIO, null);
 
         assertFalse(result.isSuccess());
         assertNotNull(result.errorMessage());
         assertTrue(protocols.getProtocols().isEmpty());
+    }
+
+    @Test
+    void smartProtocolDoesNotIncludeExercisesAboveMaximumDifficulty() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise easy = catalog.createExercise("Easy", AnatomicalDistrict.CORE, GOAL, 2, 120);
+        RehabilitationExercise atLimit = catalog.createExercise("At limit", AnatomicalDistrict.CORE, GOAL, 5, 120);
+        catalog.createExercise("Too hard", AnatomicalDistrict.CORE, GOAL, 8, 120);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "Capped plan", ClinicalProfileType.ATHLETIC, null, 5);
+
+        assertTrue(result.isSuccess());
+        List<RehabilitationExercise> protocolExercises = List.copyOf(result.protocol().getExercises());
+        List<RehabilitationExercise> eligible = List.of(easy, atLimit);
+        assertTrue(protocolExercises.size() >= 1 && protocolExercises.size() <= eligible.size());
+        assertEquals(eligible.subList(0, protocolExercises.size()), protocolExercises);
+        assertTrue(protocolExercises.stream().allMatch(exercise -> exercise.getTargetIntensity() <= 5));
+    }
+
+    @Test
+    void maximumDifficultyWithNoEligibleExercisesDoesNotCreateProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        catalog.createExercise("Too hard", AnatomicalDistrict.CORE, GOAL, 8, 120);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "No match", ClinicalProfileType.ATHLETIC, null, 5);
+
+        assertFalse(result.isSuccess());
+        assertNotNull(result.errorMessage());
+        assertTrue(protocols.getProtocols().isEmpty());
+    }
+
+    @Test
+    void missingMaximumDifficultyDoesNotExcludeByIntensity() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise highIntensity = catalog.createExercise(
+                "High intensity", AnatomicalDistrict.CORE, GOAL, 9, 120);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "Uncapped plan", ClinicalProfileType.ATHLETIC, null, null);
+
+        assertTrue(result.isSuccess());
+        assertSame(highIntensity, result.protocol().getExercises().get(0));
     }
 
     @Test

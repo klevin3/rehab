@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
+import Exercise.ExerciseIntensityLimits;
 import Exercise.RehabilitationExercise;
 import java.util.List;
 import java.util.Random;
@@ -50,5 +51,23 @@ class SmartProtocolGeneratorTest {
 
         assertTrue(error.getMessage().contains("No eligible exercises"));
         assertTrue(protocols.getProtocols().isEmpty());
+    }
+
+    @Test
+    void maximumDifficultyKeepsExercisesAtOrBelowTheLimitAndRejectsInvalidLimits() {
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise easy = catalog.createExercise("Easy", AnatomicalDistrict.CORE,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8), 2, 120);
+        RehabilitationExercise atLimit = catalog.createExercise("At limit", AnatomicalDistrict.CORE,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8), 5, 120);
+        catalog.createExercise("Above limit", AnatomicalDistrict.CORE,
+                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8), 6, 120);
+        SmartProtocolGenerator generator = new SmartProtocolGenerator();
+
+        assertEquals(List.of(easy, atLimit), generator.filterByMaximumDifficulty(
+                generator.getEligibleExercises(catalog), 5));
+        assertThrows(IllegalArgumentException.class,
+                () -> generator.filterByMaximumDifficulty(generator.getEligibleExercises(catalog),
+                        ExerciseIntensityLimits.MAX_INTENSITY + 1));
     }
 }
