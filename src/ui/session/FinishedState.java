@@ -1,7 +1,9 @@
 package ui.session;
 
 import java.util.Set;
+import java.util.Optional;
 import java.util.function.Consumer;
+import Organization.TherapyProtocol;
 
 final class FinishedState extends SessionState {
     enum Outcome {
@@ -41,6 +43,11 @@ final class FinishedState extends SessionState {
     @Override
     RunningState run() {
         return run;
+    }
+
+    // Returns a protocol only when the run completed naturally; ended and single-exercise runs are ignored.
+    Optional<TherapyProtocol> completedProtocol() {
+        return outcome == Outcome.COMPLETED ? Optional.ofNullable(run.protocol()) : Optional.empty();
     }
 
     // Stops the timer as soon as the run finishes.

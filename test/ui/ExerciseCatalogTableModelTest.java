@@ -28,13 +28,14 @@ class ExerciseCatalogTableModelTest {
     }
 
     @Test
-    void hasFiveColumnsInDisplayOrder() {
-        assertEquals(5, model.getColumnCount());
+    void hasSixColumnsInDisplayOrderWithClinicalTagsAfterHeartRate() {
+        assertEquals(6, model.getColumnCount());
         assertEquals("Name", model.getColumnName(0));
         assertEquals("District", model.getColumnName(1));
         assertEquals("Goal", model.getColumnName(2));
         assertEquals("Intensity", model.getColumnName(3));
         assertEquals("Max heart rate", model.getColumnName(4));
+        assertEquals("Clinical tags", model.getColumnName(5));
     }
 
     @Test
@@ -62,6 +63,7 @@ class ExerciseCatalogTableModelTest {
         assertEquals("12 reps", model.getValueAt(0, 2));
         assertEquals("0", model.getValueAt(0, 3));
         assertEquals("130 BPM", model.getValueAt(0, 4));
+        assertEquals("None", model.getValueAt(0, 5));
     }
 
     @Test

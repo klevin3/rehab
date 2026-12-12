@@ -1,10 +1,15 @@
 package Funcions.commands;
 
 import Exercise.AnatomicalDistrict;
+import Exercise.ClinicalTag;
+import Exercise.ExerciseContraindication;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
+import java.util.Collection;
+import java.util.ArrayList;
 import java.util.Objects;
+import java.util.Set;
 
 public class editExerciseCommand implements commandInterface {
     private final ExerciseCatalog catalog;
@@ -12,11 +17,18 @@ public class editExerciseCommand implements commandInterface {
     private final ExerciseValues before;
     private final ExerciseValues after;
 
-    public editExerciseCommand(ExerciseCatalog catalog, RehabilitationExercise exercise, String name, AnatomicalDistrict district, ExerciseGoal goal, int targetIntensity, int maxSafeHeartRateBpm) {
+    public editExerciseCommand(ExerciseCatalog catalog, RehabilitationExercise exercise, String name,
+                               AnatomicalDistrict district, ExerciseGoal goal, int targetIntensity,
+                               int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags,
+                               Collection<ExerciseContraindication> contraindications) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.exercise = Objects.requireNonNull(exercise, "exercise");
-        this.before = new ExerciseValues(exercise.name(), exercise.getAnatomicalDistrict(), exercise.getGoal(), exercise.getTargetIntensity(), exercise.getMaxSafeHeartRateBpm());
-        this.after = new ExerciseValues(name, district, goal, targetIntensity, maxSafeHeartRateBpm);
+        this.before = new ExerciseValues(exercise.name(), exercise.getAnatomicalDistrict(), exercise.getGoal(),
+                exercise.getTargetIntensity(), exercise.getMaxSafeHeartRateBpm(),
+                Set.copyOf(exercise.getClinicalTags()), Set.copyOf(exercise.getContraindications()));
+        this.after = new ExerciseValues(name, district, goal, targetIntensity, maxSafeHeartRateBpm,
+                new ArrayList<>(Objects.requireNonNull(clinicalTags, "Clinical tags are required")),
+                new ArrayList<>(Objects.requireNonNull(contraindications, "Exercise contraindications are required")));
     }
 
     public boolean checkInstance(RehabilitationExercise exercise) {
@@ -25,18 +37,25 @@ public class editExerciseCommand implements commandInterface {
 
     @Override
     public void execute() {
-        catalog.updateExercise(exercise, after.name(), after.district(), after.goal(), after.targetIntensity(), after.maxSafeHeartRateBpm());
+        apply(after);
     }
 
     @Override
     public void undo() {
-        catalog.updateExercise(exercise, before.name(), before.district(), before.goal(), before.targetIntensity(), before.maxSafeHeartRateBpm());
+        apply(before);
     }
 
-    @Override 
+    @Override
     public void redo() {
-        catalog.updateExercise(exercise, after.name(), after.district(), after.goal(), after.targetIntensity(), after.maxSafeHeartRateBpm());
+        apply(after);
     }
 
-    private record ExerciseValues(String name, AnatomicalDistrict district, ExerciseGoal goal, int targetIntensity, int maxSafeHeartRateBpm) {}
+    private void apply(ExerciseValues values) {
+        catalog.updateExercise(exercise, values.name(), values.district(), values.goal(), values.targetIntensity(),
+                values.maxSafeHeartRateBpm(), values.clinicalTags(), values.contraindications());
+    }
+
+    private record ExerciseValues(String name, AnatomicalDistrict district, ExerciseGoal goal, int targetIntensity,
+                                  int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags,
+                                  Collection<ExerciseContraindication> contraindications) {}
 }

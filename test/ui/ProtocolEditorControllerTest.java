@@ -9,11 +9,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
+import Exercise.ExerciseContraindication;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
+import Organization.TherapyModule;
+import Protocol.ProtocolComponent;
 import java.util.List;
+import java.util.Set;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
 import ui.session.SessionStateHarness;
@@ -57,6 +61,127 @@ class ProtocolEditorControllerTest {
         assertTrue(result.isSuccess());
         assertEquals(ClinicalProfileType.PULMONARY_COPD, result.protocol().getTargetProfile());
         assertEquals(ClinicalProfileType.PULMONARY_COPD, protocols.getProtocols().get(0).getTargetProfile());
+    }
+
+    @Test
+    void smartProtocolContainsOnlyExercisesFromTheSelectedDistrictInCatalogOrder() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+        RehabilitationExercise firstLowerLimb = catalog.createExercise(
+                "Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        catalog.createExercise("Shoulder roll", AnatomicalDistrict.UPPER_LIMB, GOAL);
+        RehabilitationExercise secondLowerLimb = catalog.createExercise(
+                "Bridge", AnatomicalDistrict.LOWER_LIMB, GOAL);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "Lower limb plan", ClinicalProfileType.CARDIAC_REHAB, AnatomicalDistrict.LOWER_LIMB, null);
+
+        assertTrue(result.isSuccess());
+        List<RehabilitationExercise> protocolExercises = List.copyOf(result.protocol().getExercises());
+        List<RehabilitationExercise> matchingExercises = List.of(firstLowerLimb, secondLowerLimb);
+        assertTrue(protocolExercises.size() >= 1 && protocolExercises.size() <= matchingExercises.size());
+        assertEquals(matchingExercises.subList(0, protocolExercises.size()), protocolExercises);
+        assertTrue(protocolExercises.stream()
+                .allMatch(exercise -> exercise.getAnatomicalDistrict() == AnatomicalDistrict.LOWER_LIMB));
+    }
+
+    @Test
+    void smartProtocolWithNoExercisesInSelectedDistrictReturnsErrorWithoutCreatingProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "Cardio plan", ClinicalProfileType.ATHLETIC, AnatomicalDistrict.CARDIO, null);
+
+        assertFalse(result.isSuccess());
+        assertNotNull(result.errorMessage());
+        assertTrue(protocols.getProtocols().isEmpty());
+    }
+
+    @Test
+    void smartProtocolDoesNotIncludeExercisesAboveMaximumDifficulty() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise easy = catalog.createExercise("Easy", AnatomicalDistrict.CORE, GOAL, 2, 120);
+        RehabilitationExercise atLimit = catalog.createExercise("At limit", AnatomicalDistrict.CORE, GOAL, 5, 120);
+        catalog.createExercise("Too hard", AnatomicalDistrict.CORE, GOAL, 8, 120);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "Capped plan", ClinicalProfileType.ATHLETIC, null, 5);
+
+        assertTrue(result.isSuccess());
+        List<RehabilitationExercise> protocolExercises = List.copyOf(result.protocol().getExercises());
+        List<RehabilitationExercise> eligible = List.of(easy, atLimit);
+        assertTrue(protocolExercises.size() >= 1 && protocolExercises.size() <= eligible.size());
+        assertEquals(eligible.subList(0, protocolExercises.size()), protocolExercises);
+        assertTrue(protocolExercises.stream().allMatch(exercise -> exercise.getTargetIntensity() <= 5));
+    }
+
+    @Test
+    void maximumDifficultyWithNoEligibleExercisesDoesNotCreateProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        catalog.createExercise("Too hard", AnatomicalDistrict.CORE, GOAL, 8, 120);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "No match", ClinicalProfileType.ATHLETIC, null, 5);
+
+        assertFalse(result.isSuccess());
+        assertNotNull(result.errorMessage());
+        assertTrue(protocols.getProtocols().isEmpty());
+    }
+
+    @Test
+    void missingMaximumDifficultyDoesNotExcludeByIntensity() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise highIntensity = catalog.createExercise(
+                "High intensity", AnatomicalDistrict.CORE, GOAL, 9, 120);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol(
+                "Uncapped plan", ClinicalProfileType.ATHLETIC, null, null);
+
+        assertTrue(result.isSuccess());
+        assertSame(highIntensity, result.protocol().getExercises().get(0));
+    }
+
+    @Test
+    void smartProtocolExcludesExercisesMatchingPatientContraindicationsAndKeepsUnmarkedExercises() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise incompatible = catalog.createExercise("Jump", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        incompatible.setContraindications(Set.of(ExerciseContraindication.FALL_RISK));
+        RehabilitationExercise unmarked = catalog.createExercise("Arm raise", AnatomicalDistrict.UPPER_LIMB, GOAL);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol("Safe plan", ClinicalProfileType.ATHLETIC,
+                null, null, Set.of(ExerciseContraindication.FALL_RISK));
+
+        assertTrue(result.isSuccess());
+        assertEquals(List.of(unmarked), result.protocol().getExercises());
+        assertFalse(result.protocol().getExercises().contains(incompatible));
+    }
+
+    @Test
+    void smartProtocolWithOnlyContraindicatedExercisesReturnsErrorWithoutCreatingProtocol() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        RehabilitationExercise incompatible = catalog.createExercise("Jump", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        incompatible.setContraindications(Set.of(ExerciseContraindication.FALL_RISK));
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        var result = controller.tryGenerateSmartProtocol("No safe exercises", ClinicalProfileType.ATHLETIC,
+                null, null, Set.of(ExerciseContraindication.FALL_RISK));
+
+        assertFalse(result.isSuccess());
+        assertNotNull(result.errorMessage());
+        assertTrue(protocols.getProtocols().isEmpty());
     }
 
     @Test
@@ -316,6 +441,67 @@ class ProtocolEditorControllerTest {
         assertTrue(session.newSession());
         assertTrue(editor.tryRemoveExerciseFromProtocol(current, 0).isSuccess());
         assertEquals(List.of(plank), current.getExercises());
+    }
+
+    @Test
+    void blocksDeletingActiveOrCompletedModuleUntilNewSession() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionStateHarness();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var first = catalog.createExercise("First", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = catalog.createExercise("Second", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        TherapyModule module = protocol.groupExercises("Warm-up module", List.of(first, second));
+        int firstCount = first.getPrescriptionCount();
+        session.startProtocolSession(protocol);
+
+        var activeDeletion = editor.tryDeleteModule(protocol, module);
+        assertFalse(activeDeletion.isSuccess());
+        assertTrue(activeDeletion.errorMessage().contains("New Session"));
+        assertEquals(List.of(first, second), module.getExercises());
+        assertEquals(firstCount, first.getPrescriptionCount());
+
+        assertTrue(session.skipModule());
+        var completedDeletion = editor.tryDeleteModule(protocol, module);
+        assertFalse(completedDeletion.isSuccess());
+        assertTrue(protocol.getComponents().contains(module));
+        assertEquals(firstCount, first.getPrescriptionCount());
+
+        assertTrue(session.newSession());
+        assertTrue(editor.tryDeleteModule(protocol, module).isSuccess());
+    }
+
+    @Test
+    void blocksUngroupingModuleInCurrentSessionProtocolUntilNewSession() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionStateHarness();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var first = catalog.createExercise("First", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = catalog.createExercise("Second", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var after = catalog.createExercise("After", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.addExercise(after);
+        TherapyModule module = protocol.groupExercises("Warm-up module", List.of(first, second));
+        List<ProtocolComponent> originalComponents = List.copyOf(protocol.getComponents());
+        session.startProtocolSession(protocol);
+
+        var blocked = editor.tryUngroupModule(protocol, module);
+
+        assertFalse(blocked.isSuccess());
+        assertTrue(blocked.errorMessage().contains("New Session"));
+        assertEquals(originalComponents, protocol.getComponents());
+        assertEquals(List.of(first, second, after), protocol.getExercises());
+
+        assertTrue(session.end());
+        assertTrue(session.newSession());
+        assertTrue(editor.tryUngroupModule(protocol, module).isSuccess());
+        assertEquals(List.of(first, second, after), protocol.getComponents());
     }
 
     @Test

@@ -32,6 +32,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import ui.ExerciseCatalogController;
+import ui.ClinicalTagsView;
 import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
 
@@ -46,6 +47,7 @@ public final class ExerciseProgressPane extends TitledPane {
     private final Label strategyValue = new Label();
     private final Button doneButton = new Button("Done");
     private final Button skipButton = new Button("Skip");
+    private final Button skipModuleButton = new Button("Skip module");
     private final Button addUpcomingExercise = new Button("+");
     private final Label upcomingExerciseMessage = new Label();
     private final TableView<RehabilitationExercise> exerciseTable;
@@ -53,6 +55,7 @@ public final class ExerciseProgressPane extends TitledPane {
     // Binds the exercise list and owns its progress and upcoming-exercise controls.
     ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
                          ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip,
+                         Runnable onSkipModule,
                          ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController,
                          Runnable openExerciseCatalog) {
         exerciseTable = createExerciseTable(progress, sessionController);
@@ -74,6 +77,10 @@ public final class ExerciseProgressPane extends TitledPane {
         skipButton.setVisible(false);
         skipButton.managedProperty().bind(skipButton.visibleProperty());
         skipButton.setOnAction(event -> onSkip.run());
+        skipModuleButton.setAccessibleText("Skip the active therapy module");
+        skipModuleButton.setVisible(false);
+        skipModuleButton.managedProperty().bind(skipModuleButton.visibleProperty());
+        skipModuleButton.setOnAction(event -> onSkipModule.run());
         countdownHeader.visibleProperty().bind(countdownHeader.textProperty().isNotEmpty());
         StackPane progressDisplay = new StackPane(remainingTime, doneButton);
         HBox progressCell = new HBox(4, progressDisplay, skipButton);
@@ -104,7 +111,8 @@ public final class ExerciseProgressPane extends TitledPane {
         upcomingExerciseMessage.managedProperty().bind(upcomingExerciseMessage.visibleProperty());
 
         setText("Exercises to run");
-        setContent(new VBox(8, upcomingExerciseMessage, exerciseList, addUpcomingControls));
+        setContent(new VBox(8, upcomingExerciseMessage, exerciseList,
+                new HBox(8, skipModuleButton), addUpcomingControls));
         setCollapsible(false);
         exerciseTable.itemsProperty().bind(exercises);
         visibleProperty().bind(Bindings.isNotNull(exercises));
@@ -178,6 +186,8 @@ public final class ExerciseProgressPane extends TitledPane {
         doneButton.setDisable(!state.isActionEnabled(Action.DONE));
         skipButton.setVisible(visible.contains(Action.SKIP));
         skipButton.setDisable(!state.isActionEnabled(Action.SKIP));
+        skipModuleButton.setVisible(visible.contains(Action.SKIP_MODULE));
+        skipModuleButton.setDisable(!state.isActionEnabled(Action.SKIP_MODULE));
         exerciseTable.refresh();
     }
 
@@ -282,7 +292,7 @@ public final class ExerciseProgressPane extends TitledPane {
         });
         table.getColumns().setAll(List.of(
                 position,
-                detailColumn("Name", 118, exercise -> exercise.name()),
+                exerciseNameColumn(),
                 detailColumn("District", 90,
                         exercise -> ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict())),
                 detailColumn("Goal type", 79,
@@ -365,6 +375,29 @@ public final class ExerciseProgressPane extends TitledPane {
         column.setPrefWidth(width);
         column.setSortable(false);
         column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
+        return column;
+    }
+
+    private TableColumn<RehabilitationExercise, String> exerciseNameColumn() {
+        TableColumn<RehabilitationExercise, String> column = detailColumn("Name", 190, RehabilitationExercise::name);
+        column.setCellFactory(ignored -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                RehabilitationExercise exercise = empty || getTableRow() == null
+                        ? null : getTableRow().getItem();
+                if (exercise == null) {
+                    setText(null);
+                    setGraphic(null);
+                    setTooltip(null);
+                } else {
+                    Label name = new Label(exercise.name());
+                    setText(null);
+                    setGraphic(new VBox(1, name, new ClinicalTagsView(exercise)));
+                    setTooltip(new Tooltip(exercise.getClinicalTagsDescription()));
+                }
+            }
+        });
         return column;
     }
 }

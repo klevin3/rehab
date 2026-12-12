@@ -8,7 +8,7 @@ import javafx.collections.ObservableList;
 
 public class ExerciseCatalogTableModel {
     private static final String[] COLUMN_NAMES = {
-            "Name", "District", "Goal", "Intensity", "Max heart rate"
+            "Name", "District", "Goal", "Intensity", "Max heart rate", "Clinical tags"
     };
 
     private final ExerciseCatalog catalog;

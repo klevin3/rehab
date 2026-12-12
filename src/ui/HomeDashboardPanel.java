@@ -4,6 +4,8 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
+import Organization.TherapyProtocol;
+import Session.DashboardStatistics;
 import javafx.application.Application;
 import javafx.beans.Observable;
 import javafx.beans.binding.Bindings;
@@ -14,14 +16,17 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.layout.Priority;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.ClosePath;
@@ -35,13 +40,20 @@ import javafx.stage.Stage;
 import medsim.ClinicalProfileType;
 import ui.session.SessionMonitorPane;
 import ui.session.SafetyAlertPopup;
+import Exercise.RehabilitationExercise;
 
 public class HomeDashboardPanel extends Application {
     private static final String STYLESHEET = "/rehab.css";
 
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
+    private final DashboardStatistics dashboardStatistics = new DashboardStatistics();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
+    private VBox frequentlyPrescribedList;
+    private Label frequentlyPrescribedEmpty;
+    private VBox recentlyCompletedProtocolsList;
+    private VBox recentlyCompletedProtocolsCard;
+    private Label recentlyCompletedProtocolsEmpty;
     private SessionMonitorPane sessionMonitor;
     private final ProtocolEditorController protocolController =
             new ProtocolEditorController(protocols, catalog,
@@ -83,8 +95,8 @@ public class HomeDashboardPanel extends Application {
             scene.getStylesheets().add(stylesheet.toExternalForm());
         }
         stage.setScene(scene);
-        stage.setMinWidth(820);
-        stage.setMinHeight(560);
+        stage.setMinWidth(520);
+        stage.setMinHeight(420);
         stage.show();
     }
 
@@ -97,6 +109,10 @@ public class HomeDashboardPanel extends Application {
 
     Parent createWorkspace() {
         sessionMonitor = new SessionMonitorPane(catalog);
+        sessionMonitor.setOnProtocolCompleted(protocol -> {
+            dashboardStatistics.recordCompletedProtocol(protocol);
+            refreshRecentlyCompletedProtocols();
+        });
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
         ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
@@ -120,6 +136,11 @@ public class HomeDashboardPanel extends Application {
 
         ToggleButton homeButton = pageButton("Home", pages, workspace, home,
                 catalogPanel::closeSessionAdditionMode);
+        pages.selectedToggleProperty().addListener((observable, previous, current) -> {
+            if (current == homeButton) {
+                refreshFrequentlyPrescribedExercises();
+            }
+        });
         pageButton("Session", pages, workspace, sessionMonitor,
                 catalogPanel::closeSessionAdditionMode);
         ToggleButton catalogButton = pageButton("Exercise Catalog", pages, workspace, catalogPanel,
@@ -135,7 +156,7 @@ public class HomeDashboardPanel extends Application {
         Label brand = new Label("Rehab", createStretchingIcon());
         brand.setGraphicTextGap(10);
         brand.getStyleClass().add("brand");
-        HBox navigation = new HBox(8, brand);
+        FlowPane navigation = new FlowPane(8, 8, brand);
         navigation.getStyleClass().add("nav-bar");
         navigation.setAlignment(Pos.CENTER_LEFT);
         pages.getToggles().forEach(toggle -> navigation.getChildren().add((ToggleButton) toggle));
@@ -225,10 +246,116 @@ public class HomeDashboardPanel extends Application {
         title.getStyleClass().add("page-title");
         Label subtitle = new Label("Telerehabilitation & Biofeedback Session Manager");
         subtitle.getStyleClass().add("subtitle");
-        VBox home = new VBox(6, title, subtitle);
-        home.setAlignment(Pos.CENTER);
+        Label statisticsTitle = new Label("Most frequently prescribed exercises");
+        statisticsTitle.getStyleClass().add("dashboard-section-title");
+        statisticsTitle.setWrapText(true);
+        frequentlyPrescribedList = new VBox(8);
+        frequentlyPrescribedEmpty = new Label("No prescription data yet");
+        frequentlyPrescribedEmpty.getStyleClass().add("dashboard-empty-state");
+        VBox statisticsCard = new VBox(12, statisticsTitle, frequentlyPrescribedList, frequentlyPrescribedEmpty);
+        statisticsCard.getStyleClass().add("dashboard-statistics-card");
+        statisticsCard.setMaxWidth(620);
+        statisticsCard.setMinWidth(0);
+        Label completedProtocolsTitle = new Label("Recently completed protocols");
+        completedProtocolsTitle.getStyleClass().add("dashboard-section-title");
+        completedProtocolsTitle.setWrapText(true);
+        recentlyCompletedProtocolsList = new VBox(8);
+        recentlyCompletedProtocolsEmpty = new Label("No completed protocols yet");
+        recentlyCompletedProtocolsEmpty.getStyleClass().add("dashboard-empty-state");
+        recentlyCompletedProtocolsCard = new VBox(12, completedProtocolsTitle,
+                recentlyCompletedProtocolsList, recentlyCompletedProtocolsEmpty);
+        recentlyCompletedProtocolsCard.getStyleClass().add("dashboard-statistics-card");
+        recentlyCompletedProtocolsCard.setMaxWidth(620);
+        recentlyCompletedProtocolsCard.setMinWidth(0);
+        VBox home = new VBox(12, title, subtitle, statisticsCard, recentlyCompletedProtocolsCard);
+        home.setAlignment(Pos.TOP_CENTER);
+        home.setPadding(new Insets(36, 24, 24, 24));
+        home.setMinWidth(0);
         home.getStyleClass().add("home-page");
-        return home;
+        refreshFrequentlyPrescribedExercises();
+        refreshRecentlyCompletedProtocols();
+        ScrollPane scrollableHome = new ScrollPane(home);
+        scrollableHome.setFitToWidth(true);
+        scrollableHome.setFitToHeight(false);
+        scrollableHome.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollableHome.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollableHome.setPannable(true);
+        scrollableHome.getStyleClass().add("home-scroll");
+        return scrollableHome;
+    }
+
+    /** Shows protocol runs recorded as completed in the dashboard statistics model. */
+    private void refreshRecentlyCompletedProtocols() {
+        if (recentlyCompletedProtocolsList == null || recentlyCompletedProtocolsCard == null
+                || recentlyCompletedProtocolsEmpty == null) {
+            return;
+        }
+        recentlyCompletedProtocolsList.getChildren().clear();
+        for (TherapyProtocol protocol : dashboardStatistics.getRecentlyCompletedProtocols()) {
+            Label name = new Label(protocol.name());
+            name.getStyleClass().add("dashboard-exercise-name");
+            Label profile = new Label(protocol.getTargetProfile().toString());
+            profile.getStyleClass().add("dashboard-exercise-count");
+            HBox row = new HBox(12, name, profile);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("dashboard-exercise-row");
+            HBox.setHgrow(name, Priority.ALWAYS);
+            recentlyCompletedProtocolsList.getChildren().add(row);
+        }
+        boolean hasCompletedProtocols = !recentlyCompletedProtocolsList.getChildren().isEmpty();
+        recentlyCompletedProtocolsList.setVisible(hasCompletedProtocols);
+        recentlyCompletedProtocolsList.setManaged(hasCompletedProtocols);
+        recentlyCompletedProtocolsEmpty.setVisible(!hasCompletedProtocols);
+        recentlyCompletedProtocolsEmpty.setManaged(!hasCompletedProtocols);
+    }
+
+    /** Refreshes the home dashboard ranking from the current prescription counts. */
+    private void refreshFrequentlyPrescribedExercises() {
+        if (frequentlyPrescribedList == null || frequentlyPrescribedEmpty == null) {
+            return;
+        }
+        frequentlyPrescribedList.getChildren().clear();
+        var ranked = dashboardStatistics.rankFrequentlyPrescribedExercises(catalog.getExercises()).stream()
+                .filter(exercise -> exercise.getPrescriptionCount() > 0)
+                .toList();
+        int displayed = Math.min(5, ranked.size());
+        if (displayed > 0 && ranked.size() > displayed) {
+            int cutoffCount = ranked.get(displayed - 1).getPrescriptionCount();
+            while (displayed < ranked.size()
+                    && ranked.get(displayed).getPrescriptionCount() == cutoffCount) {
+                displayed++;
+            }
+        }
+        int previousCount = -1;
+        int currentRank = 0;
+        for (int index = 0; index < displayed; index++) {
+            RehabilitationExercise exercise = ranked.get(index);
+            int countValue = exercise.getPrescriptionCount();
+            if (countValue != previousCount) {
+                currentRank = index + 1;
+                previousCount = countValue;
+            }
+            Label rank = new Label(currentRank + ".");
+            rank.getStyleClass().add("dashboard-exercise-rank");
+            Label name = new Label(exercise.name());
+            name.getStyleClass().add("dashboard-exercise-name");
+            VBox exerciseDetails = new VBox(2, name);
+            Label tags = new Label("Clinical tags / contraindications:");
+            tags.getStyleClass().add("dashboard-exercise-tags");
+            exerciseDetails.getChildren().addAll(tags, new ClinicalTagsView(exercise));
+            Label count = new Label(exercise.getPrescriptionCount() + " prescriptions");
+            count.getStyleClass().add("dashboard-exercise-count");
+            HBox row = new HBox(12, rank, exerciseDetails, count);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("dashboard-exercise-row");
+            HBox.setHgrow(exerciseDetails, Priority.ALWAYS);
+            frequentlyPrescribedList.getChildren().add(row);
+        }
+        boolean hasExercises = displayed > 0;
+        frequentlyPrescribedList.setVisible(hasExercises);
+        frequentlyPrescribedList.setManaged(hasExercises);
+        frequentlyPrescribedEmpty.setVisible(!hasExercises);
+        frequentlyPrescribedEmpty.setManaged(!hasExercises);
     }
 
     private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page,

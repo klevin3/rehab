@@ -63,6 +63,108 @@
     -fx-text-fill: #4B6B68;
 }
 
+.dashboard-statistics-card {
+    -fx-background-color: white;
+    -fx-border-color: #B7D3D0;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 18;
+    -fx-alignment: center-left;
+}
+
+.dashboard-section-title {
+    -fx-text-fill: #134E4A;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+}
+
+.dashboard-exercise-row {
+    -fx-background-color: #F3F8F8;
+    -fx-background-radius: 5;
+    -fx-padding: 8 10;
+}
+
+.dashboard-exercise-rank {
+    -fx-text-fill: #0F766E;
+    -fx-font-weight: bold;
+    -fx-min-width: 24px;
+}
+
+.dashboard-exercise-name {
+    -fx-text-fill: #134E4A;
+    -fx-font-weight: bold;
+}
+
+.dashboard-exercise-tags {
+    -fx-text-fill: #4B6B68;
+    -fx-font-size: 12px;
+}
+
+.clinical-tags-view {
+    -fx-hgap: 6;
+    -fx-vgap: 4;
+}
+
+.clinical-tag-item {
+    -fx-background-color: #F3F8F8;
+    -fx-background-radius: 9;
+    -fx-padding: 2 6;
+}
+
+.clinical-tag-label {
+    -fx-text-fill: #334155;
+    -fx-font-size: 11px;
+}
+
+.clinical-tag-none {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11px;
+    -fx-font-style: italic;
+}
+
+.clinical-tag-dot {
+    -fx-stroke-width: 0.6;
+}
+
+.clinical-tag-cardio-safe {
+    -fx-fill: #F2C94C;
+    -fx-stroke: #8A6D00;
+}
+
+.clinical-tag-seated-only {
+    -fx-fill: #2E8B57;
+    -fx-stroke: #1D6840;
+}
+
+.clinical-tag-post-op {
+    -fx-fill: #8A8F98;
+    -fx-stroke: #626873;
+}
+
+.clinical-tag-low-impact {
+    -fx-fill: #2878C8;
+    -fx-stroke: #1A5795;
+}
+
+.clinical-tag-high-fall-risk {
+    -fx-fill: #D92D20;
+    -fx-stroke: #9F1D16;
+}
+
+.home-scroll,
+.home-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.dashboard-exercise-count {
+    -fx-text-fill: #4B6B68;
+}
+
+.dashboard-empty-state {
+    -fx-text-fill: #4B6B68;
+    -fx-font-style: italic;
+}
+
 /* buttons inside the pages */
 .button {
     -fx-background-color: #0F766E;
@@ -103,6 +205,19 @@
 .history-arrow-button > .text {
     -fx-scale-x: 1.5;
     -fx-scale-y: 1.5;
+}
+
+.protocol-action-area {
+    -fx-padding: 6 0 0 0;
+}
+
+.button.protocol-action-button {
+    -fx-padding: 4 8 4 8;
+    -fx-font-size: 11px;
+}
+
+.button.protocol-catalog-add-button {
+    -fx-min-width: 84px;
 }
 
 /* Safety pause card in the session monitor. */

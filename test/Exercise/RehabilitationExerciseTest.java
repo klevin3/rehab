@@ -2,6 +2,7 @@ package Exercise;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.EnumSet;
 import org.junit.jupiter.api.Test;
 
 class RehabilitationExerciseTest {
@@ -61,10 +62,24 @@ class RehabilitationExerciseTest {
     }
 
     @Test
-    void toStringReturnsName() {
+    void toStringClearlyShowsWhenNoClinicalTagsAreAssigned() {
         RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
 
-        assertEquals("Squat", exercise.toString());
+        assertEquals("Squat · Clinical tags / contraindications: None", exercise.toString());
+    }
+
+    @Test
+    void clinicalTagsAreReadableInExerciseDescriptionsAndLists() {
+        RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
+        exercise.setClinicalTags(EnumSet.of(ClinicalTag.LOW_IMPACT, ClinicalTag.POST_OP));
+
+        assertEquals("Clinical tags / contraindications: Post-Op, Low-Impact",
+                exercise.getClinicalTagsDescription());
+        assertEquals("Squat · Clinical tags / contraindications: Post-Op, Low-Impact",
+                exercise.getNameWithClinicalTags());
+        assertEquals(exercise.getNameWithClinicalTags(), exercise.toString());
+        assertEquals("Squat — maximum safe heart rate not set · Clinical tags / contraindications: Post-Op, Low-Impact",
+                exercise.getDisplayText());
     }
 
     @Test
