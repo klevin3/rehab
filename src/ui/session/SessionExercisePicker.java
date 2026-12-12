@@ -1,0 +1,153 @@
+package ui.session;
+
+import Exercise.ExerciseContraindication;
+import Exercise.RehabilitationExercise;
+import java.util.Locale;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.WeakChangeListener;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.geometry.Bounds;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.layout.VBox;
+import javafx.stage.Popup;
+import ui.ExerciseCatalogController;
+
+/** Search field and catalog suggestions for the last row of the exercise table. */
+final class SessionExercisePicker extends VBox {
+    private final TextField search = new TextField();
+    private final ListView<RehabilitationExercise> choices = new ListView<>();
+    private final Popup suggestions = new Popup();
+    private final ChangeListener<RehabilitationExercise> selectionListener;
+
+    SessionExercisePicker(ObservableList<RehabilitationExercise> exercises,
+                          ObjectProperty<RehabilitationExercise> selection) {
+        super(3);
+        var matches = new FilteredList<>(exercises);
+        search.setPromptText("Search exercises");
+        search.setAccessibleText("Search exercises by name or district");
+        search.setMinWidth(0);
+        search.textProperty().addListener((observable, old, text) -> {
+            var selected = selection.get();
+            if (selected != null && selected.name().equals(text)) {
+                suggestions.hide();
+                return;
+            }
+            if (selected != null) {
+                selection.set(null);
+            }
+            String query = text.strip().toLowerCase(Locale.ROOT);
+            matches.setPredicate(exercise -> label(exercise).toLowerCase(Locale.ROOT).contains(query));
+            choices.getSelectionModel().clearSelection();
+            if (search.isFocused()) {
+                showSuggestions();
+            }
+        });
+        search.setOnMouseClicked(event -> {
+            if (selection.get() == null) {
+                showSuggestions();
+            }
+        });
+
+        choices.setItems(matches);
+        choices.setAccessibleText("Matching exercises");
+        choices.setPrefSize(260, 145);
+        choices.setPlaceholder(new Label("No matching exercises"));
+        choices.setCellFactory(list -> {
+            var cell = new ListCell<RehabilitationExercise>() {
+                @Override
+                protected void updateItem(RehabilitationExercise exercise, boolean empty) {
+                    super.updateItem(exercise, empty);
+                    setText(empty || exercise == null ? null : label(exercise));
+                }
+            };
+            cell.setOnMouseClicked(event -> {
+                if (!cell.isEmpty()) {
+                    selection.set(cell.getItem());
+                    suggestions.hide();
+                }
+            });
+            return cell;
+        });
+        search.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.DOWN) {
+                showSuggestions();
+                choices.getSelectionModel().selectNext();
+                choices.scrollTo(choices.getSelectionModel().getSelectedIndex());
+                event.consume();
+            } else if (suggestions.isShowing() && event.getCode() == KeyCode.UP) {
+                choices.getSelectionModel().selectPrevious();
+                choices.scrollTo(choices.getSelectionModel().getSelectedIndex());
+                event.consume();
+            } else if (suggestions.isShowing() && event.getCode() == KeyCode.ENTER) {
+                var choice = choices.getSelectionModel().getSelectedItem();
+                if (choice == null && !matches.isEmpty()) {
+                    choice = matches.get(0);
+                }
+                if (choice != null) {
+                    selection.set(choice);
+                    suggestions.hide();
+                }
+                event.consume();
+            } else if (event.getCode() == KeyCode.TAB) {
+                suggestions.hide();
+            }
+        });
+        suggestions.getContent().add(choices);
+        suggestions.setAutoHide(true);
+        suggestions.setConsumeAutoHidingEvents(false);
+        sceneProperty().addListener((observable, old, scene) -> {
+            if (scene == null) {
+                suggestions.hide();
+            }
+        });
+
+        selectionListener = (observable, old, exercise) -> {
+            if (exercise != null) {
+                search.setText(exercise.name());
+                suggestions.hide();
+            } else if (old != null && old.name().equals(search.getText())) {
+                search.clear();
+                suggestions.hide();
+            }
+        };
+        selection.addListener(new WeakChangeListener<>(selectionListener));
+        if (selection.get() != null) {
+            search.setText(selection.get().name());
+        }
+
+        Label clinicalDetails = new Label();
+        clinicalDetails.setWrapText(true);
+        clinicalDetails.textProperty().bind(Bindings.createStringBinding(() -> {
+            var exercise = selection.get();
+            if (exercise == null) {
+                return "";
+            }
+            var contraindications = exercise.getContraindications();
+            String tags = exercise.getClinicalTags().isEmpty() ? "None" : exercise.getClinicalTagsDisplayText();
+            return "Clinical tags: " + tags + (contraindications.isEmpty() ? ""
+                    : "\nContraindications: " + String.join(", ", contraindications.stream()
+                            .map(ExerciseContraindication::displayName).toList()));
+        }, selection));
+        clinicalDetails.visibleProperty().bind(selection.isNotNull());
+        clinicalDetails.managedProperty().bind(clinicalDetails.visibleProperty());
+        getChildren().addAll(search, clinicalDetails);
+    }
+
+    private void showSuggestions() {
+        Bounds bounds = search.localToScreen(search.getBoundsInLocal());
+        if (!suggestions.isShowing() && bounds != null) {
+            suggestions.show(search, bounds.getMinX(), bounds.getMaxY());
+        }
+    }
+
+    private static String label(RehabilitationExercise exercise) {
+        return exercise.name() + " · " + ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict());
+    }
+}

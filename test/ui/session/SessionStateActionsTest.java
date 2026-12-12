@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,13 +11,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
+import Organization.ExerciseCatalog;
+import Organization.Protocols;
 import Organization.TherapyProtocol;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import javafx.collections.ListChangeListener;
 import medsim.ClinicalProfileType;
 import medsim.TelemetrySample;
 import org.junit.jupiter.api.Test;
+import ui.ProtocolEditorController;
 import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionSetup.AdaptiveResponse;
 import ui.session.SessionSetup.Mode;
@@ -380,7 +383,7 @@ class SessionStateActionsTest {
         assertTrue(session.perform(Action.START));
         var run = assertInstanceOf(RunningState.class, session.sessionStateProperty().get());
         assertSame(protocol, run.protocol());
-        assertNotSame(protocol.getExercises(), run.exercises());
+        assertSame(protocol.getExercises(), run.exercises());
         assertSame(selectedExercise, run.exerciseProgressProperty().get().exercise());
     }
 
@@ -397,7 +400,33 @@ class SessionStateActionsTest {
         assertSame(protocol, running.protocol());
         assertEquals(ClinicalProfileType.CARDIAC_REHAB, running.profile());
         assertEquals(List.of(first, second), running.exercises());
-        assertNotSame(protocol.getExercises(), running.exercises());
+        assertSame(protocol.getExercises(), running.exercises());
+        assertSame(first, progress(session).exercise());
+    }
+
+    @Test
+    void protocolEditorAdditionNotifiesTheRunningSessionList() {
+        var catalog = new ExerciseCatalog();
+        var protocols = new Protocols();
+        var editor = new ProtocolEditorController(protocols, catalog);
+        var protocol = protocols.createProtocol("Lower limb", ClinicalProfileType.CARDIAC_REHAB);
+        var first = exercise("Squat", 6);
+        protocol.addExercise(first);
+        var session = new SessionStateHarness();
+        session.startProtocolSession(protocol);
+        var running = assertInstanceOf(RunningState.class, session.sessionStateProperty().get());
+        var added = catalog.createExercise("Step-up", first.getAnatomicalDistrict(), first.getGoal());
+        var observed = new ArrayList<RehabilitationExercise>();
+        running.exercises().addListener((ListChangeListener<RehabilitationExercise>) change -> {
+            while (change.next()) {
+                observed.addAll(change.getAddedSubList());
+            }
+        });
+
+        assertTrue(editor.tryAddExerciseToProtocol(protocol, added).isSuccess());
+
+        assertEquals(List.of(first, added), running.exercises());
+        assertTrue(observed.contains(added));
         assertSame(first, progress(session).exercise());
     }
 

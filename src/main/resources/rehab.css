@@ -183,10 +183,9 @@
 }
 
 .button.session-add-button {
-    -fx-min-width: 36px;
-    -fx-min-height: 36px;
-    -fx-padding: 2px;
-    -fx-font-size: 22px;
+    -fx-min-height: 24px;
+    -fx-padding: 2px 8px;
+    -fx-font-size: 11px;
     -fx-font-weight: bold;
 }
 

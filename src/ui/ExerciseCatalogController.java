@@ -19,14 +19,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javafx.beans.property.ReadOnlyBooleanProperty;
-import javafx.beans.property.ReadOnlyBooleanWrapper;
 
 public class ExerciseCatalogController {
     private final ExerciseCatalog catalog;
     private final Protocols protocols;
     private final commandExecutor editExecutor = new commandExecutor();
-    private final ReadOnlyBooleanWrapper canUndo = new ReadOnlyBooleanWrapper();
-    private final ReadOnlyBooleanWrapper canRedo = new ReadOnlyBooleanWrapper();
 
     public ExerciseCatalogController() {
         this(new ExerciseCatalog());
@@ -154,7 +151,6 @@ public class ExerciseCatalogController {
             FormValues values = readFormValues(district, goalType, targetText, maxSafeHeartRateText, targetIntensityText);
             editExecutor.execute(new editExerciseCommand(catalog, exercise, name, district, values.goal(),
                     values.targetIntensity(), values.maxSafeHeartRateBpm(), clinicalTags, contraindications));
-            refreshEditHistory();
             return new CreationResult(exercise, null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return failure(exception.getMessage());
@@ -162,28 +158,19 @@ public class ExerciseCatalogController {
     }
 
     ReadOnlyBooleanProperty canUndoProperty() {
-        return canUndo.getReadOnlyProperty();
+        return editExecutor.canUndoProperty();
     }
 
     ReadOnlyBooleanProperty canRedoProperty() {
-        return canRedo.getReadOnlyProperty();
+        return editExecutor.canRedoProperty();
     }
 
     boolean undoEdit() {
-        boolean changed = editExecutor.canUndo() && editExecutor.undo();
-        refreshEditHistory();
-        return changed;
+        return editExecutor.undo();
     }
 
     boolean redoEdit() {
-        boolean changed = editExecutor.canRedo() && editExecutor.redo();
-        refreshEditHistory();
-        return changed;
-    }
-
-    private void refreshEditHistory() {
-        canUndo.set(editExecutor.canUndo());
-        canRedo.set(editExecutor.canRedo());
+        return editExecutor.redo();
     }
 
     /**
@@ -202,7 +189,6 @@ public class ExerciseCatalogController {
             catalog.deleteExercise(exercise);
             editExecutor.removeDeletedInstances(
                     command -> command instanceof editExerciseCommand edit && edit.checkInstance(exercise));
-            refreshEditHistory();
             return new CreationResult(exercise, null);
         } catch (IllegalArgumentException exception) {
             return failure(exception.getMessage());

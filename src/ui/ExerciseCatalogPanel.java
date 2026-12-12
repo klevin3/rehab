@@ -7,7 +7,6 @@ import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
 import java.util.function.BooleanSupplier;
-import java.util.function.Function;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
@@ -32,7 +31,6 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import ui.session.ExerciseProgressPane;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
@@ -42,9 +40,6 @@ public class ExerciseCatalogPanel extends BorderPane {
     private final ExerciseCatalogController controller;
     private final TableView<RehabilitationExercise> table = new TableView<>();
     private final Label message = new Label();
-    private final TableColumn<RehabilitationExercise, Void> sessionAddColumn = new TableColumn<>("Action");
-    private Function<RehabilitationExercise, String> sessionAdditionHandler;
-    private boolean sessionAdditionMode;
 
     public ExerciseCatalogPanel(ExerciseCatalog catalog, ExerciseCatalogController controller) {
         this.controller = controller;
@@ -77,8 +72,6 @@ public class ExerciseCatalogPanel extends BorderPane {
             }
             table.getColumns().add(detail);
         }
-        configureSessionAddColumn();
-        table.getColumns().add(sessionAddColumn);
 
         Button create = new Button("New");
         create.setOnAction(event -> showExerciseDialog(null));
@@ -96,14 +89,12 @@ public class ExerciseCatalogPanel extends BorderPane {
         undo.setAccessibleText("Undo");
         undo.setTooltip(new Tooltip("Undo"));
         undo.visibleProperty().bind(controller.canUndoProperty());
-        undo.managedProperty().bind(undo.visibleProperty());
         undo.setOnAction(event -> applyHistoryAction(controller::undoEdit, "Exercise edit undone"));
         Button redo = new Button("↷");
         redo.getStyleClass().add("history-arrow-button");
         redo.setAccessibleText("Redo");
         redo.setTooltip(new Tooltip("Redo"));
         redo.visibleProperty().bind(controller.canRedoProperty());
-        redo.managedProperty().bind(redo.visibleProperty());
         redo.setOnAction(event -> applyHistoryAction(controller::redoEdit, "Exercise edit redone"));
 
         HBox toolbar = new HBox(8, create, edit, delete, message, undo, redo);
@@ -126,50 +117,6 @@ public class ExerciseCatalogPanel extends BorderPane {
         } catch (IllegalArgumentException exception) {
             message.setText(exception.getMessage());
         }
-    }
-
-    /** Shows per-row Add buttons while this catalog is opened from the session's plus button. */
-    public void openSessionAdditionMode(Function<RehabilitationExercise, String> addToSession) {
-        sessionAdditionHandler = addToSession;
-        sessionAdditionMode = true;
-        table.getSelectionModel().clearSelection();
-        sessionAddColumn.setVisible(true);
-        message.setText("Choose an exercise to add it to the active session and protocol.");
-        table.refresh();
-    }
-
-    /** Hides the contextual Add buttons when the user leaves this catalog flow. */
-    public void closeSessionAdditionMode() {
-        sessionAdditionMode = false;
-        sessionAdditionHandler = null;
-        sessionAddColumn.setVisible(false);
-        message.setText("");
-        table.refresh();
-    }
-
-    private void configureSessionAddColumn() {
-        sessionAddColumn.setPrefWidth(86);
-        sessionAddColumn.setSortable(false);
-        sessionAddColumn.setVisible(false);
-        sessionAddColumn.setCellFactory(column -> new TableCell<>() {
-            private final Button add = ExerciseProgressPane.createCatalogAddButton(this::addCurrentExercise);
-
-            private void addCurrentExercise() {
-                RehabilitationExercise exercise = getTableRow() == null ? null : getTableRow().getItem();
-                if (exercise == null || sessionAdditionHandler == null) {
-                    message.setText("The selected catalog exercise is no longer available.");
-                    return;
-                }
-                table.getSelectionModel().clearSelection();
-                message.setText(sessionAdditionHandler.apply(exercise));
-            }
-
-            @Override
-            protected void updateItem(Void item, boolean empty) {
-                super.updateItem(item, empty);
-                setGraphic(empty || !sessionAdditionMode ? null : add);
-            }
-        });
     }
 
     private void deleteSelection() {

@@ -2,6 +2,7 @@ package ui;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
+import Funcions.commands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
@@ -47,6 +48,7 @@ public class HomeDashboardPanel extends Application {
 
     private final ExerciseCatalog catalog = new ExerciseCatalog();
     private final Protocols protocols = new Protocols();
+    private final protocolUndoManager protocolUndoManager = new protocolUndoManager();
     private final DashboardStatistics dashboardStatistics = new DashboardStatistics();
     private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
     private VBox frequentlyPrescribedList;
@@ -115,7 +117,7 @@ public class HomeDashboardPanel extends Application {
         });
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
-        ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog,
+        ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog, protocolUndoManager,
                 () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));
 
         fitTableColumns(catalogPanel);
@@ -134,24 +136,15 @@ public class HomeDashboardPanel extends Application {
             }
         });
 
-        ToggleButton homeButton = pageButton("Home", pages, workspace, home,
-                catalogPanel::closeSessionAdditionMode);
+        ToggleButton homeButton = pageButton("Home", pages, workspace, home);
         pages.selectedToggleProperty().addListener((observable, previous, current) -> {
             if (current == homeButton) {
                 refreshFrequentlyPrescribedExercises();
             }
         });
-        pageButton("Session", pages, workspace, sessionMonitor,
-                catalogPanel::closeSessionAdditionMode);
-        ToggleButton catalogButton = pageButton("Exercise Catalog", pages, workspace, catalogPanel,
-                catalogPanel::closeSessionAdditionMode);
-        pageButton("Therapy Protocols", pages, workspace, protocolPanel,
-                catalogPanel::closeSessionAdditionMode);
-        sessionMonitor.setOpenExerciseCatalogForAddition(() -> {
-            catalogPanel.openSessionAdditionMode(sessionMonitor::addUpcomingExerciseFromCatalog);
-            catalogButton.setSelected(true);
-            workspace.setCenter(catalogPanel);
-        });
+        pageButton("Session", pages, workspace, sessionMonitor);
+        pageButton("Exercise Catalog", pages, workspace, catalogPanel);
+        pageButton("Therapy Protocols", pages, workspace, protocolPanel);
 
         Label brand = new Label("Rehab", createStretchingIcon());
         brand.setGraphicTextGap(10);
@@ -358,15 +351,11 @@ public class HomeDashboardPanel extends Application {
         frequentlyPrescribedEmpty.setManaged(!hasExercises);
     }
 
-    private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page,
-                                   Runnable beforeNavigate) {
+    private ToggleButton pageButton(String title, ToggleGroup group, BorderPane workspace, Node page) {
         ToggleButton button = new ToggleButton(title);
         button.getStyleClass().add("nav-button");
         button.setToggleGroup(group);
-        button.setOnAction(event -> {
-            beforeNavigate.run();
-            workspace.setCenter(page);
-        });
+        button.setOnAction(event -> workspace.setCenter(page));
         return button;
     }
 

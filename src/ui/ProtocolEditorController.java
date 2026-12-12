@@ -3,6 +3,8 @@ package ui;
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseContraindication;
+import Funcions.commands.addCommand;
+import Funcions.commands.commandExecutor;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.SmartProtocolGenerator;
@@ -107,7 +109,7 @@ public class ProtocolEditorController {
         return null;
     }
 
-    private boolean isCurrentSessionProtocol(TherapyProtocol protocol) {
+    boolean isCurrentSessionProtocol(TherapyProtocol protocol) {
         return protocol != null && protocol == currentProtocol.get();
     }
 
@@ -159,6 +161,11 @@ public class ProtocolEditorController {
 
     // E1-11: add a catalog exercise at the end of a protocol; the same exercise may be added more than once
     public AddExerciseResult tryAddExerciseToProtocol(TherapyProtocol protocol, RehabilitationExercise exercise) {
+        return tryAddExerciseToProtocol(protocol, exercise, null);
+    }
+
+    AddExerciseResult tryAddExerciseToProtocol(TherapyProtocol protocol, RehabilitationExercise exercise,
+                                              commandExecutor executor) {
         if (protocol == null) {
             return addFailure("Select a protocol");
         }
@@ -172,7 +179,11 @@ public class ProtocolEditorController {
             return addFailure("The exercise is not in the catalog");
         }
 
-        protocol.addExercise(exercise);
+        if (executor == null) {
+            protocol.addExercise(exercise);
+        } else {
+            executor.execute(new addCommand(protocol, exercise));
+        }
         return new AddExerciseResult(exercise, null);
     }
 
