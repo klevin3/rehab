@@ -7,8 +7,15 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 public class ExerciseCatalogTableModel {
+    public static final String NAME_COLUMN = "Name";
+    public static final String DISTRICT_COLUMN = "District";
+    public static final String GOAL_COLUMN = "Goal";
+    public static final String INTENSITY_COLUMN = "Intensity";
+    public static final String HEART_RATE_COLUMN = "Max heart rate";
+    public static final String CLINICAL_TAGS_COLUMN = "Clinical tags";
+
     private static final String[] COLUMN_NAMES = {
-            "Name", "District", "Goal", "Intensity", "Max heart rate", "Clinical tags"
+            NAME_COLUMN, DISTRICT_COLUMN, GOAL_COLUMN, INTENSITY_COLUMN, HEART_RATE_COLUMN, CLINICAL_TAGS_COLUMN
     };
 
     private final ExerciseCatalog catalog;

@@ -14,7 +14,7 @@ import javafx.beans.property.ObjectProperty;
 final class SessionMonitorController {
     record AdditionResult(boolean successful, String message) {}
     record RemovalResult(boolean successful, String message) {}
-    private record ExerciseMove(int fromComponent, int toComponent, int destinationIndex) {}
+    private record ExerciseMove(TherapyProtocol protocol, int fromComponent, int toComponent, int destinationIndex) {}
 
     private final ObjectProperty<SessionState> currentState;
     private final protocolUndoManager undoManager;
@@ -70,9 +70,13 @@ final class SessionMonitorController {
                 ? run.exerciseProgressProperty().get().index() : -1;
     }
 
-    boolean canReorderUpcomingExercises() {
+    private TherapyProtocol protocolForExerciseEdits() {
         SessionState state = currentState.get();
-        return state.isActive() && state.run() != null && state.run().protocol() != null;
+        return state instanceof IdleState || state.isActive() ? protocolForAddition() : null;
+    }
+
+    boolean canReorderUpcomingExercises() {
+        return protocolForExerciseEdits() != null;
     }
 
     boolean canMoveUpcomingExercise(int index, int direction, RehabilitationExercise exercise) {
@@ -84,17 +88,14 @@ final class SessionMonitorController {
         if (move == null) {
             return OptionalInt.empty();
         }
-        TherapyProtocol protocol = currentState.get().run().protocol();
-        executorFor(protocol).execute(new prMoveCommand(protocol, move.fromComponent(), move.toComponent()));
+        executorFor(move.protocol()).execute(new prMoveCommand(move.protocol(), move.fromComponent(), move.toComponent()));
         return OptionalInt.of(move.destinationIndex());
     }
 
     private ExerciseMove findUpcomingMove(int index, int direction, RehabilitationExercise exercise) {
-        if (exercise == null || (direction != -1 && direction != 1) || !canReorderUpcomingExercises()) {
-            return null;
-        }
-        TherapyProtocol protocol = currentState.get().run().protocol();
-        if (!affectsOnlyUpcomingExercises(protocol, index)) {
+        TherapyProtocol protocol = protocolForExerciseEdits();
+        if (protocol == null || exercise == null || (direction != -1 && direction != 1)
+                || !affectsOnlyUpcomingExercises(protocol, index)) {
             return null;
         }
 
@@ -109,7 +110,7 @@ final class SessionMonitorController {
                     if (exerciseCount > 0) {
                         int destination = index + direction * exerciseCount;
                         return affectsOnlyUpcomingExercises(protocol, Math.min(index, destination))
-                                ? new ExerciseMove(componentIndex, target, destination) : null;
+                                ? new ExerciseMove(protocol, componentIndex, target, destination) : null;
                     }
                 }
                 return null;
@@ -137,7 +138,11 @@ final class SessionMonitorController {
     }
 
     boolean canRemoveUpcomingExercise(int index, RehabilitationExercise exercise) {
-        return currentState.get().canRemoveUpcomingExercise(index, exercise);
+        TherapyProtocol protocol = protocolForExerciseEdits();
+        SessionState state = currentState.get();
+        return exercise != null && protocol != null && affectsOnlyUpcomingExercises(protocol, index)
+                && index < protocol.getExercises().size() && protocol.getExercises().get(index) == exercise
+                && (state instanceof IdleState || state.canRemoveUpcomingExercise(index, exercise));
     }
 
     /** Validates the selected occurrence again, removes it, and returns a user-facing result. */
@@ -146,24 +151,23 @@ final class SessionMonitorController {
             return failure("Select an upcoming exercise to remove.");
         }
 
-        SessionState state = currentState.get();
-        RunningState run = state.run();
-        if (run == null || run.protocol() == null || !state.isActive()) {
-            return failure("Removal is available only during a running or normally paused protocol session.");
+        TherapyProtocol protocol = protocolForExerciseEdits();
+        if (protocol == null) {
+            return failure("Removal is available in the protocol preview or during an active protocol session.");
         }
-        if (index < 0 || index >= run.exercises().size()) {
+        if (index < 0 || index >= protocol.getExercises().size()) {
             return failure("The selected exercise is no longer in the session plan.");
         }
-        if (index <= run.exerciseProgressProperty().get().index()) {
+        if (!affectsOnlyUpcomingExercises(protocol, index)) {
             return failure("Only exercises that have not started yet can be removed.");
         }
-        if (run.exercises().get(index) != exercise) {
+        if (protocol.getExercises().get(index) != exercise) {
             return failure("The session plan changed. Select the exercise again before removing it.");
         }
-        if (!state.canRemoveUpcomingExercise(index, exercise)) {
-            return failure("The protocol changed. Refresh the session plan before removing this exercise.");
+        if (!canRemoveUpcomingExercise(index, exercise)) {
+            return failure("Removal is unavailable in the current session state.");
         }
-        executorFor(run.protocol()).execute(new prRemoveCommand(run.protocol(), index));
+        executorFor(protocol).execute(new prRemoveCommand(protocol, index));
         return new RemovalResult(true, "Removed " + exercise.name() + " from the upcoming session plan.");
     }
 
