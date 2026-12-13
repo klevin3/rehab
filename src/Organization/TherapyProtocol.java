@@ -112,6 +112,34 @@ public class TherapyProtocol {
         refreshExerciseView();
     }
 
+    /** Moves a top-level module as one item to its final index among protocol components. */
+    public void moveModule(TherapyModule module, int toIndex) {
+        if (module == null) {
+            throw new IllegalArgumentException("Select a module to move");
+        }
+        int fromIndex = -1;
+        for (int index = 0; index < components.size(); index++) {
+            if (components.get(index) == module) {
+                fromIndex = index;
+                break;
+            }
+        }
+        if (fromIndex < 0) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+        if (toIndex < 0 || toIndex >= components.size()) {
+            throw new IllegalArgumentException("Choose a valid destination for the module");
+        }
+        if (fromIndex == toIndex) {
+            return;
+        }
+
+        List<ProtocolComponent> reordered = new ArrayList<>(components);
+        reordered.add(toIndex, reordered.remove(fromIndex));
+        components.setAll(reordered);
+        refreshExerciseView();
+    }
+
     /** Groups selected top-level exercise leaves into one module at the first selected position. */
     public TherapyModule groupExercises(String moduleName, Collection<RehabilitationExercise> selectedExercises) {
         Objects.requireNonNull(selectedExercises, "selectedExercises");

@@ -504,6 +504,17 @@ public class ProtocolsPanel extends BorderPane {
             executor.clear();
         });
 
+        Button moveModuleUp = new Button("↑");
+        moveModuleUp.setAccessibleText("Move module up");
+        moveModuleUp.setTooltip(new Tooltip("Move module up"));
+        moveModuleUp.setOnAction(event -> moveSelectedModule(
+                protocol, protocolExercises, -1, executor, status));
+        Button moveModuleDown = new Button("↓");
+        moveModuleDown.setAccessibleText("Move module down");
+        moveModuleDown.setTooltip(new Tooltip("Move module down"));
+        moveModuleDown.setOnAction(event -> moveSelectedModule(
+                protocol, protocolExercises, 1, executor, status));
+
         Button addToModule = new Button("Add to group");
         addToModule.setOnAction(event -> {
             TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
@@ -584,17 +595,17 @@ public class ProtocolsPanel extends BorderPane {
         moveDown.setTooltip(new Tooltip("Move exercise down"));
         moveDown.setOnAction(event -> moveSelectedExercise(protocol, protocolExercises, 1, executor, status));
 
-        Button[] moduleActions = {duplicate, addToModule, deleteModule, ungroupModule};
+        Button[] moduleActions = {moveModuleUp, moveModuleDown, duplicate, addToModule, deleteModule, ungroupModule};
         Button[] exerciseActions = {group, remove};
         Button[] moveActions = {moveUp, moveDown};
         for (Button button : new Button[] {group, remove, moveUp, moveDown,
-                duplicate, addToModule, deleteModule, ungroupModule}) {
+                duplicate, addToModule, deleteModule, ungroupModule, moveModuleUp, moveModuleDown}) {
             button.getStyleClass().add("protocol-action-button");
             button.setVisible(false);
             button.setManaged(false);
         }
         HBox protocolActions = new HBox(8, group, remove, moveUp, moveDown,
-                duplicate, addToModule, deleteModule, ungroupModule);
+                moveModuleUp, moveModuleDown, duplicate, addToModule, deleteModule, ungroupModule);
         protocolActions.setAlignment(Pos.CENTER_LEFT);
         protocolActions.getStyleClass().add("protocol-actions-bar");
         VBox protocolActionArea = new VBox(6, protocolActions);
@@ -611,6 +622,11 @@ public class ProtocolsPanel extends BorderPane {
                             && selected.stream().allMatch(item -> item.getParent() == protocolRoot
                                     && item.getValue() instanceof RehabilitationExercise);
                     setActionsVisible(moduleActions, moduleSelected);
+                    if (moduleSelected) {
+                        int index = protocolRoot.getChildren().indexOf(selected.get(0));
+                        moveModuleUp.setDisable(index <= 0);
+                        moveModuleDown.setDisable(index < 0 || index >= protocolRoot.getChildren().size() - 1);
+                    }
                     setActionsVisible(exerciseActions, standaloneSelected);
                     boolean singleExercise = standaloneSelected && selected.size() == 1;
                     setActionsVisible(moveActions, singleExercise);
@@ -766,5 +782,34 @@ public class ProtocolsPanel extends BorderPane {
         selection.clearAndSelect(row);
         tree.scrollTo(row);
         status.setText("Exercise reordered");
+    }
+
+    private void moveSelectedModule(TherapyProtocol protocol, TreeView<ProtocolComponent> tree, int direction,
+                                    prCommandExecutor executor, Label status) {
+        var selection = tree.getSelectionModel();
+        var selected = selection.getSelectedItem();
+        if (selection.getSelectedItems().size() != 1 || selected == null
+                || !(selected.getValue() instanceof Organization.TherapyModule module)) {
+            return;
+        }
+        var siblings = tree.getRoot().getChildren();
+        int from = siblings.indexOf(selected);
+        int to = from + direction;
+        if (from < 0 || to < 0 || to >= siblings.size()) {
+            return;
+        }
+        String error = controller.tryMoveModuleInProtocol(protocol, module, to);
+        if (error != null) {
+            status.setText(error);
+            return;
+        }
+        var reordered = new ArrayList<>(siblings);
+        reordered.add(to, reordered.remove(from));
+        siblings.setAll(reordered);
+        int row = tree.getRow(selected);
+        selection.clearAndSelect(row);
+        tree.scrollTo(row);
+        executor.clear();
+        status.setText("Module moved");
     }
 }

@@ -541,6 +541,34 @@ class ProtocolEditorControllerTest {
     }
 
     @Test
+    void blocksMovingModuleInCurrentSessionProtocolUntilNewSession() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionStateHarness();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var first = catalog.createExercise("First", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = catalog.createExercise("Second", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var after = catalog.createExercise("After", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.addExercise(after);
+        TherapyModule module = protocol.groupExercises("Warm-up module", List.of(first, second));
+        List<ProtocolComponent> originalComponents = List.copyOf(protocol.getComponents());
+        session.startProtocolSession(protocol);
+
+        String blocked = editor.tryMoveModuleInProtocol(protocol, module, 1);
+
+        assertNotNull(blocked);
+        assertTrue(blocked.contains("New Session"));
+        assertEquals(originalComponents, protocol.getComponents());
+        assertTrue(session.end());
+        assertTrue(session.newSession());
+        assertNull(editor.tryMoveModuleInProtocol(protocol, module, 1));
+        assertEquals(List.of(after, module), protocol.getComponents());
+    }
+
+    @Test
     void deletionWithoutASelectionDoesNothing() {
         Protocols protocols = new Protocols();
         ProtocolEditorController controller = new ProtocolEditorController(protocols);
