@@ -22,10 +22,11 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableColumn;
@@ -111,37 +112,47 @@ public class ProtocolsPanel extends BorderPane {
     private void showSmartProtocolDialog() {
         TextField name = new TextField();
         name.setPromptText("Protocol name");
-        ComboBox<ClinicalProfileType> profile = new ComboBox<>(
-                FXCollections.observableArrayList(ClinicalProfileType.values()));
-        profile.setPromptText("Select patient profile");
-        profile.setMaxWidth(Double.MAX_VALUE);
-        ComboBox<AnatomicalDistrict> district = new ComboBox<>(
-                FXCollections.observableArrayList(AnatomicalDistrict.values()));
-        district.setPromptText("All districts");
+        List<CheckMenuItem> profileItems = java.util.Arrays.stream(ClinicalProfileType.values())
+                .map(value -> checkMenuItem(value.toString(), value))
+                .toList();
+        MenuButton profile = createExclusiveMenu(
+                "Select patient profile", "Select patient profile", profileItems);
+        List<CheckMenuItem> districtItems = java.util.Arrays.stream(AnatomicalDistrict.values())
+                .map(value -> checkMenuItem(value.toString(), value))
+                .toList();
+        MenuButton district = createExclusiveMenu("All districts", "All districts", districtItems);
         district.setAccessibleText("Filter generated exercises by anatomical district");
-        district.setMaxWidth(Double.MAX_VALUE);
-        Button clearDistrict = new Button("Clear");
-        clearDistrict.setOnAction(event -> district.getSelectionModel().clearSelection());
-        HBox districtControls = new HBox(8, district, clearDistrict);
-        HBox.setHgrow(district, Priority.ALWAYS);
         var difficultyLevels = FXCollections.<Integer>observableArrayList();
         for (int level = ExerciseIntensityLimits.MIN_INTENSITY;
                 level <= ExerciseIntensityLimits.MAX_INTENSITY; level++) {
             difficultyLevels.add(level);
         }
-        ComboBox<Integer> maximumDifficulty = new ComboBox<>(difficultyLevels);
-        maximumDifficulty.setPromptText("No maximum");
-        maximumDifficulty.setAccessibleText("Maximum exercise difficulty, using target intensity levels");
-        maximumDifficulty.setMaxWidth(Double.MAX_VALUE);
-        VBox contraindicationChoices = new VBox(4);
-        List<CheckBox> contraindicationChecks = java.util.Arrays.stream(ExerciseContraindication.values())
-                .map(value -> new CheckBox(value.displayName()))
+        List<CheckMenuItem> difficultyItems = difficultyLevels.stream()
+                .map(value -> checkMenuItem(Integer.toString(value), value))
                 .toList();
-        for (int i = 0; i < contraindicationChecks.size(); i++) {
-            CheckBox check = contraindicationChecks.get(i);
-            check.setUserData(ExerciseContraindication.values()[i]);
-            contraindicationChoices.getChildren().add(check);
-        }
+        MenuButton maximumDifficulty = createExclusiveMenu("No maximum", "No maximum", difficultyItems);
+        maximumDifficulty.setAccessibleText("Maximum exercise difficulty, using target intensity levels");
+        MenuButton contraindicationChoices = new MenuButton("No contraindications selected");
+        contraindicationChoices.setAccessibleText("Select patient contraindications");
+        List<CheckMenuItem> contraindicationItems = java.util.Arrays.stream(ExerciseContraindication.values())
+                .map(value -> {
+                    CheckMenuItem item = new CheckMenuItem(value.displayName());
+                    item.setUserData(value);
+                    return item;
+                })
+                .toList();
+        contraindicationChoices.getItems().setAll(contraindicationItems);
+        Runnable refreshContraindicationLabel = () -> {
+            List<String> selectedNames = contraindicationItems.stream()
+                    .filter(CheckMenuItem::isSelected)
+                    .map(CheckMenuItem::getText)
+                    .toList();
+            contraindicationChoices.setText(selectedNames.isEmpty()
+                    ? "No contraindications selected"
+                    : String.join(", ", selectedNames));
+        };
+        contraindicationItems.forEach(item -> item.setOnAction(event -> refreshContraindicationLabel.run()));
+        contraindicationChoices.setMaxWidth(Double.MAX_VALUE);
         Label error = new Label();
         error.setWrapText(true);
 
@@ -150,12 +161,12 @@ public class ProtocolsPanel extends BorderPane {
         fields.setVgap(8);
         fields.addRow(0, new Label("Name"), name);
         fields.addRow(1, new Label("Target profile"), profile);
-        fields.addRow(2, new Label("Anatomical district"), districtControls);
+        fields.addRow(2, new Label("Anatomical district"), district);
         fields.addRow(3, new Label("Maximum difficulty"), maximumDifficulty);
         fields.addRow(4, new Label("Patient contraindications"), contraindicationChoices);
         GridPane.setHgrow(name, Priority.ALWAYS);
         GridPane.setHgrow(profile, Priority.ALWAYS);
-        GridPane.setHgrow(districtControls, Priority.ALWAYS);
+        GridPane.setHgrow(district, Priority.ALWAYS);
         GridPane.setHgrow(maximumDifficulty, Priority.ALWAYS);
         GridPane.setHgrow(contraindicationChoices, Priority.ALWAYS);
         Label contraindicationHelp = new Label(
@@ -172,12 +183,15 @@ public class ProtocolsPanel extends BorderPane {
         ButtonType generate = new ButtonType("Generate", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(generate);
         dialog.getDialogPane().lookupButton(generate).addEventFilter(ActionEvent.ACTION, event -> {
-            java.util.Set<ExerciseContraindication> selectedContraindications = contraindicationChecks.stream()
-                    .filter(CheckBox::isSelected)
+            java.util.Set<ExerciseContraindication> selectedContraindications = contraindicationItems.stream()
+                    .filter(CheckMenuItem::isSelected)
                     .map(check -> (ExerciseContraindication) check.getUserData())
                     .collect(java.util.stream.Collectors.toUnmodifiableSet());
-            var result = controller.tryGenerateSmartProtocol(name.getText(), profile.getValue(),
-                    district.getValue(), maximumDifficulty.getValue(), selectedContraindications);
+            ClinicalProfileType selectedProfile = selectedMenuValue(profileItems);
+            AnatomicalDistrict selectedDistrict = selectedMenuValue(districtItems);
+            Integer selectedMaximumDifficulty = selectedMenuValue(difficultyItems);
+            var result = controller.tryGenerateSmartProtocol(name.getText(), selectedProfile,
+                    selectedDistrict, selectedMaximumDifficulty, selectedContraindications);
             if (!result.isSuccess()) {
                 error.setText(result.errorMessage());
                 event.consume();
@@ -190,6 +204,42 @@ public class ProtocolsPanel extends BorderPane {
             onProtocolsChanged.run();
         });
         dialog.showAndWait();
+    }
+
+    private static CheckMenuItem checkMenuItem(String label, Object value) {
+        CheckMenuItem item = new CheckMenuItem(label);
+        item.setUserData(value);
+        return item;
+    }
+
+    private static MenuButton createExclusiveMenu(
+            String prompt,
+            String accessibleText,
+            List<CheckMenuItem> items
+    ) {
+        MenuButton menu = new MenuButton(prompt);
+        menu.setAccessibleText(accessibleText);
+        menu.setMaxWidth(Double.MAX_VALUE);
+        menu.getItems().setAll(items);
+        items.forEach(item -> item.setOnAction(event -> {
+            if (item.isSelected()) {
+                items.stream().filter(other -> other != item).forEach(other -> other.setSelected(false));
+            }
+            menu.setText(items.stream()
+                    .filter(CheckMenuItem::isSelected)
+                    .map(CheckMenuItem::getText)
+                    .findFirst()
+                    .orElse(prompt));
+        }));
+        return menu;
+    }
+
+    private static <T> T selectedMenuValue(List<CheckMenuItem> items) {
+        return items.stream()
+                .filter(CheckMenuItem::isSelected)
+                .map(item -> (T) item.getUserData())
+                .findFirst()
+                .orElse(null);
     }
 
     private void showNewDialog() {
