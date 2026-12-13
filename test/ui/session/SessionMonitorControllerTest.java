@@ -72,6 +72,32 @@ class SessionMonitorControllerTest {
     }
 
     @Test
+    void reordersUpcomingExercisesAndDisablesHistoryWhenExecutionReachesTheMove() {
+        var first = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10);
+        var second = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 10);
+        var third = exercise("Stretch", ExerciseGoal.Type.REPETITIONS, 10);
+        var protocol = protocolWith(first, second, third);
+        var session = new SessionStateHarness();
+        session.startProtocolSession(protocol);
+        var controller = new SessionMonitorController(session.sessionStateProperty());
+        var activeProgress = session.exerciseProgressProperty().get();
+
+        assertTrue(controller.moveUpcomingExercise(1, -1, second).isEmpty());
+        assertEquals(1, controller.moveUpcomingExercise(2, -1, third).orElseThrow());
+        assertEquals(List.of(first, third, second), protocol.getExercises());
+        assertSame(activeProgress, session.exerciseProgressProperty().get());
+        assertTrue(controller.undo(protocol));
+        assertEquals(List.of(first, second, third), protocol.getExercises());
+        assertTrue(controller.redo(protocol));
+
+        assertTrue(session.skip());
+        assertSame(third, session.getCurrentExercise());
+        assertFalse(controller.undo(protocol));
+        assertTrue(controller.moveUpcomingExercise(2, -1, second).isEmpty());
+        assertEquals(List.of(first, third, second), protocol.getExercises());
+    }
+
+    @Test
     void usesTheRecordedRemovalIndexToProtectTheCurrentExerciseOnRedo() {
         var first = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10);
         var second = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 10);
