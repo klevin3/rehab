@@ -253,6 +253,28 @@ public class ProtocolEditorController {
         }
     }
 
+    /** Moves an existing top-level module unless its protocol is retained by the current session. */
+    public String tryMoveModuleInProtocol(TherapyProtocol protocol, TherapyModule module, int toIndex) {
+        if (protocol == null) {
+            return "Select a protocol.";
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return "The protocol does not exist.";
+        }
+        if (module == null) {
+            return "Select a module to move.";
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return "Choose New Session before reordering this protocol in the editor.";
+        }
+        try {
+            protocol.moveModule(module, toIndex);
+            return null;
+        } catch (IllegalArgumentException exception) {
+            return exception.getMessage();
+        }
+    }
+
     /** Outcome of grouping protocol exercises into a named therapy module. */
     public record ModuleCreationResult(TherapyModule module, String errorMessage) {
         public boolean isSuccess() {

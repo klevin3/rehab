@@ -396,6 +396,66 @@ class TherapyModuleTest {
                 .toList());
     }
 
+    @Test
+    void movingModuleKeepsItsContentsOrderAndPrescriptionCounts() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise before = exercise("Before");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        RehabilitationExercise between = exercise("Between");
+        RehabilitationExercise after = exercise("After");
+        protocol.addExercise(before);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.addExercise(between);
+        protocol.addExercise(after);
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
+        List<Integer> counts = List.of(before, first, second, between, after).stream()
+                .map(RehabilitationExercise::getPrescriptionCount)
+                .toList();
+
+        protocol.moveModule(module, 3);
+
+        assertEquals(List.of(before, between, after, module), protocol.getComponents());
+        assertEquals(List.of(before, between, after, first, second), protocol.getExercises());
+        assertEquals(List.of(first, second), module.getExercises());
+        assertEquals(counts, List.of(before, first, second, between, after).stream()
+                .map(RehabilitationExercise::getPrescriptionCount)
+                .toList());
+    }
+
+    @Test
+    void rejectsInvalidModuleMovesWithoutChangingProtocolAndAllowsCurrentPositionAsNoOp() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        RehabilitationExercise after = exercise("After");
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        protocol.addExercise(after);
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
+        TherapyModule outsider = new TherapyModule("Outsider");
+        outsider.addComponent(exercise("Outside first"));
+        outsider.addComponent(exercise("Outside second"));
+        List<ProtocolComponent> originalComponents = List.copyOf(protocol.getComponents());
+        List<RehabilitationExercise> originalExercises = List.copyOf(protocol.getExercises());
+        List<Integer> counts = List.of(first, second, after).stream()
+                .map(RehabilitationExercise::getPrescriptionCount)
+                .toList();
+
+        assertThrows(IllegalArgumentException.class, () -> protocol.moveModule(null, 0));
+        assertThrows(IllegalArgumentException.class, () -> protocol.moveModule(outsider, 0));
+        assertThrows(IllegalArgumentException.class, () -> protocol.moveModule(module, -1));
+        assertThrows(IllegalArgumentException.class, () -> protocol.moveModule(module, protocol.getComponents().size()));
+        protocol.moveModule(module, 0);
+
+        assertEquals(originalComponents, protocol.getComponents());
+        assertEquals(originalExercises, protocol.getExercises());
+        assertEquals(counts, List.of(first, second, after).stream()
+                .map(RehabilitationExercise::getPrescriptionCount)
+                .toList());
+    }
+
     private static RehabilitationExercise exercise(String name) {
         return new RehabilitationExercise(name, AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5));
