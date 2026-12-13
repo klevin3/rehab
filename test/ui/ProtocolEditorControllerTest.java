@@ -12,6 +12,8 @@ import Exercise.ExerciseGoal;
 import Exercise.ExerciseContraindication;
 import Exercise.RehabilitationExercise;
 import Funcions.prCommands.prCommandExecutor;
+import Funcions.prCommands.prModuleOperationCommand;
+import Funcions.prCommands.prCommandExecutor;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
@@ -566,6 +568,65 @@ class ProtocolEditorControllerTest {
         assertTrue(session.newSession());
         assertNull(editor.tryMoveModuleInProtocol(protocol, module, 1));
         assertEquals(List.of(after, module), protocol.getComponents());
+    }
+
+    @Test
+    void controllerUndoAndRedoRestoreModuleChangesAndReportEmptyHistory() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var editor = new ProtocolEditorController(protocols, catalog);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var first = catalog.createExercise("First", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = catalog.createExercise("Second", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        var history = new prCommandExecutor();
+        history.execute(new prModuleOperationCommand(protocol,
+                () -> protocol.groupExercises("Warm-up module", List.of(first, second))));
+
+        var undo = editor.tryUndoProtocolChange(protocol, history);
+        assertTrue(undo.isSuccess());
+        assertEquals(List.of(first, second), protocol.getComponents());
+
+        var redo = editor.tryRedoProtocolChange(protocol, history);
+        assertTrue(redo.isSuccess());
+        assertTrue(protocol.getComponents().get(0) instanceof TherapyModule);
+        assertFalse(editor.tryRedoProtocolChange(protocol, history).isSuccess());
+
+        var noHistory = editor.tryUndoProtocolChange(protocol, new prCommandExecutor());
+        assertFalse(noHistory.isSuccess());
+        assertNotNull(noHistory.errorMessage());
+    }
+
+    @Test
+    void controllerBlocksUndoAndRedoForProtocolUsedByCurrentSession() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionStateHarness();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var first = catalog.createExercise("First", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = catalog.createExercise("Second", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        var history = new prCommandExecutor();
+        history.execute(new prModuleOperationCommand(protocol,
+                () -> protocol.groupExercises("Warm-up module", List.of(first, second))));
+        session.startProtocolSession(protocol);
+
+        var blockedUndo = editor.tryUndoProtocolChange(protocol, history);
+        var blockedRedo = editor.tryRedoProtocolChange(protocol, history);
+        assertFalse(blockedUndo.isSuccess());
+        assertFalse(blockedRedo.isSuccess());
+        assertTrue(blockedUndo.errorMessage().contains("New Session"));
+        assertEquals(1, protocol.getComponents().size());
+        assertTrue(history.isUndoStackNotEmptyProperty().get());
+        assertFalse(history.isRedoStackNotEmptyProperty().get());
+
+        assertTrue(session.end());
+        assertTrue(session.newSession());
+        assertTrue(editor.tryUndoProtocolChange(protocol, history).isSuccess());
+        assertEquals(List.of(first, second), protocol.getComponents());
     }
 
     @Test

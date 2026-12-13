@@ -85,6 +85,17 @@ public final class TherapyModule implements ProtocolComponent {
         return duplicate;
     }
 
+    /** Copies this module tree while keeping the same exercise leaf objects. */
+    public TherapyModule copyStructure() {
+        TherapyModule copy = new TherapyModule(name);
+        for (ProtocolComponent component : components) {
+            copy.addComponent(component instanceof TherapyModule module
+                    ? module.copyStructure()
+                    : component);
+        }
+        return copy;
+    }
+
     /** Adds a child component while preventing duplicate members and cyclic trees. */
     public void addComponent(ProtocolComponent component) {
         insertComponentAt(components.size(), component);
