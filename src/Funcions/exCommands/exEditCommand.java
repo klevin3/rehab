@@ -31,8 +31,9 @@ public class exEditCommand implements exCommandInterface {
                 new ArrayList<>(Objects.requireNonNull(contraindications, "Exercise contraindications are required")));
     }
 
-    public boolean checkInstance(RehabilitationExercise exercise) {
-        return this.exercise == exercise;
+    @Override
+    public RehabilitationExercise exercise() {
+        return exercise;
     }
 
     @Override

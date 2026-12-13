@@ -1,6 +1,10 @@
 package Funcions.exCommands;
 
+import Exercise.RehabilitationExercise;
+
 public interface exCommandInterface {
+    RehabilitationExercise exercise();
+
     //Applies the command for the first time.
     void execute();
 

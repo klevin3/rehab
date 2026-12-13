@@ -50,7 +50,6 @@ public class HomeDashboardPanel extends Application {
     private final Protocols protocols = new Protocols();
     private final protocolUndoManager protocolUndoManager = new protocolUndoManager();
     private final DashboardStatistics dashboardStatistics = new DashboardStatistics();
-    private final ExerciseCatalogController exerciseController = new ExerciseCatalogController(catalog, protocols);
     private VBox frequentlyPrescribedList;
     private Label frequentlyPrescribedEmpty;
     private VBox recentlyCompletedProtocolsList;
@@ -116,6 +115,7 @@ public class HomeDashboardPanel extends Application {
             refreshRecentlyCompletedProtocols();
         });
         sessionMonitor.refreshProtocols(protocolController.getProtocols());
+        var exerciseController = new ExerciseCatalogController(catalog, protocols, sessionMonitor.currentExerciseProperty());
         ExerciseCatalogPanel catalogPanel = new ExerciseCatalogPanel(catalog, exerciseController);
         ProtocolsPanel protocolPanel = new ProtocolsPanel(protocolController, catalog, protocolUndoManager,
                 () -> sessionMonitor.refreshProtocols(protocolController.getProtocols()));

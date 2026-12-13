@@ -338,12 +338,12 @@ public class ProtocolsPanel extends BorderPane {
         undo.getStyleClass().add("history-arrow-button");
         undo.setAccessibleText("Undo");
         undo.setTooltip(new Tooltip("Undo"));
-        undo.visibleProperty().bind(executor.canUndoProperty());
+        undo.visibleProperty().bind(executor.isUndoStackNotEmptyProperty());
         Button redo = new Button("↷");
         redo.getStyleClass().add("history-arrow-button");
         redo.setAccessibleText("Redo");
         redo.setTooltip(new Tooltip("Redo"));
-        redo.visibleProperty().bind(executor.canRedoProperty());
+        redo.visibleProperty().bind(executor.isRedoStackNotEmptyProperty());
         Runnable refreshAfterHistory = () -> {
             protocolExercises.getSelectionModel().clearSelection();
             refreshProtocolTree(protocolRoot, protocol);

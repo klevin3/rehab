@@ -6,12 +6,16 @@ import java.util.Objects;
 import java.util.function.Predicate;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 
 public class exCommandExecutor {
     private final Deque<exCommandInterface> undoStack = new ArrayDeque<>();
     private final Deque<exCommandInterface> redoStack = new ArrayDeque<>();
-    private final ReadOnlyBooleanWrapper canUndo = new ReadOnlyBooleanWrapper();
-    private final ReadOnlyBooleanWrapper canRedo = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper undoStackNotEmpty = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper redoStackNotEmpty = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyObjectWrapper<exCommandInterface> nextUndoCommand = new ReadOnlyObjectWrapper<>();
+    private final ReadOnlyObjectWrapper<exCommandInterface> nextRedoCommand = new ReadOnlyObjectWrapper<>();
 
     public void execute(exCommandInterface command) {
         Objects.requireNonNull(command, "command").execute();
@@ -20,12 +24,20 @@ public class exCommandExecutor {
         updateAvailability();
     }
 
-    public ReadOnlyBooleanProperty canUndoProperty() {
-        return canUndo.getReadOnlyProperty();
+    public ReadOnlyBooleanProperty isUndoStackNotEmptyProperty() {
+        return undoStackNotEmpty.getReadOnlyProperty();
     }
 
-    public ReadOnlyBooleanProperty canRedoProperty() {
-        return canRedo.getReadOnlyProperty();
+    public ReadOnlyBooleanProperty isRedoStackNotEmptyProperty() {
+        return redoStackNotEmpty.getReadOnlyProperty();
+    }
+
+    public ReadOnlyObjectProperty<exCommandInterface> nextUndoCommandProperty() {
+        return nextUndoCommand.getReadOnlyProperty();
+    }
+
+    public ReadOnlyObjectProperty<exCommandInterface> nextRedoCommandProperty() {
+        return nextRedoCommand.getReadOnlyProperty();
     }
 
     public void removeDeletedInstances(Predicate<exCommandInterface> matches) {
@@ -61,7 +73,9 @@ public class exCommandExecutor {
     }
 
     private void updateAvailability() {
-        canUndo.set(!undoStack.isEmpty());
-        canRedo.set(!redoStack.isEmpty());
+        nextUndoCommand.set(undoStack.peek());
+        nextRedoCommand.set(redoStack.peek());
+        undoStackNotEmpty.set(!undoStack.isEmpty());
+        redoStackNotEmpty.set(!redoStack.isEmpty());
     }
 }

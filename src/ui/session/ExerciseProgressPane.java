@@ -168,8 +168,8 @@ public final class ExerciseProgressPane extends TitledPane {
             return;
         }
         var executor = sessionController.executorFor(protocol);
-        undo.visibleProperty().bind(executor.canUndoProperty());
-        redo.visibleProperty().bind(executor.canRedoProperty());
+        undo.visibleProperty().bind(executor.isUndoStackNotEmptyProperty());
+        redo.visibleProperty().bind(executor.isRedoStackNotEmptyProperty());
         undo.disableProperty().bind(Bindings.createBooleanBinding(
                 () -> !sessionController.canUndo(protocol), executor.nextUndoCommandProperty(),
                 sessionState, progress, protocol.getExercises(), protocol.getComponents()));

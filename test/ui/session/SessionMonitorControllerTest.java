@@ -36,7 +36,7 @@ class SessionMonitorControllerTest {
 
         assertEquals(List.of(exercise), protocol.getExercises());
         assertTrue(idle.setup().canStart().get());
-        assertTrue(history.getExecutor(protocol).canUndoProperty().get());
+        assertTrue(history.getExecutor(protocol).isUndoStackNotEmptyProperty().get());
         assertSame(idle, session.sessionStateProperty().get());
     }
 
@@ -58,7 +58,7 @@ class SessionMonitorControllerTest {
 
         assertTrue(controller.canUndo(protocol));
         assertTrue(controller.undo(protocol));
-        assertTrue(executor.canUndoProperty().get());
+        assertTrue(executor.isUndoStackNotEmptyProperty().get());
         assertSame(previousUndo, executor.nextRedoCommandProperty().get());
         assertFalse(previousUndo == executor.nextUndoCommandProperty().get());
         assertFalse(controller.undo(protocol));

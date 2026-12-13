@@ -11,8 +11,8 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 public class prCommandExecutor {
     private final Deque<prCommandInterface> undoStack = new ArrayDeque<>();
     private final Deque<prCommandInterface> redoStack = new ArrayDeque<>();
-    private final ReadOnlyBooleanWrapper canUndo = new ReadOnlyBooleanWrapper();
-    private final ReadOnlyBooleanWrapper canRedo = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper undoStackNotEmpty = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper redoStackNotEmpty = new ReadOnlyBooleanWrapper();
     private final ReadOnlyObjectWrapper<prCommandInterface> nextUndoCommand = new ReadOnlyObjectWrapper<>();
     private final ReadOnlyObjectWrapper<prCommandInterface> nextRedoCommand = new ReadOnlyObjectWrapper<>();
 
@@ -23,12 +23,12 @@ public class prCommandExecutor {
         updateAvailability();
     }
 
-    public ReadOnlyBooleanProperty canUndoProperty() {
-        return canUndo.getReadOnlyProperty();
+    public ReadOnlyBooleanProperty isUndoStackNotEmptyProperty() {
+        return undoStackNotEmpty.getReadOnlyProperty();
     }
 
-    public ReadOnlyBooleanProperty canRedoProperty() {
-        return canRedo.getReadOnlyProperty();
+    public ReadOnlyBooleanProperty isRedoStackNotEmptyProperty() {
+        return redoStackNotEmpty.getReadOnlyProperty();
     }
 
     public ReadOnlyObjectProperty<prCommandInterface> nextUndoCommandProperty() {
@@ -74,7 +74,7 @@ public class prCommandExecutor {
     private void updateAvailability() {
         nextUndoCommand.set(undoStack.peek());
         nextRedoCommand.set(redoStack.peek());
-        canUndo.set(!undoStack.isEmpty());
-        canRedo.set(!redoStack.isEmpty());
+        undoStackNotEmpty.set(!undoStack.isEmpty());
+        redoStackNotEmpty.set(!redoStack.isEmpty());
     }
 }

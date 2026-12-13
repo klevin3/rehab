@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Set;
+import javafx.beans.property.SimpleObjectProperty;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -129,6 +130,36 @@ class ExerciseCatalogControllerTest {
         assertEquals(8, exercise.getTargetIntensity());
         assertEquals(editedTags, exercise.getClinicalTags());
         assertEquals(editedContraindications, exercise.getContraindications());
+    }
+
+    @Test
+    void blocksUndoAndRedoWhenTheNextEditTargetsTheCurrentExercise() {
+        var currentExercise = new SimpleObjectProperty<RehabilitationExercise>();
+        controller = new ExerciseCatalogController(catalog, new Protocols(), currentExercise);
+        var first = createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = createExercise("Stretch", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var undoBlocked = controller.undoEditBlocked();
+        var redoBlocked = controller.redoEditBlocked();
+
+        assertTrue(tryUpdateExercise(first, "Slow squat", AnatomicalDistrict.LOWER_LIMB,
+                GOAL.type(), "60").isSuccess());
+        assertTrue(tryUpdateExercise(second, "Slow stretch", AnatomicalDistrict.LOWER_LIMB,
+                GOAL.type(), "60").isSuccess());
+        currentExercise.set(first);
+        assertFalse(undoBlocked.get());
+        assertTrue(controller.undoEdit());
+        assertTrue(controller.isUndoStackNotEmptyProperty().get());
+        assertTrue(undoBlocked.get());
+        assertFalse(controller.undoEdit());
+        assertEquals("Slow squat", first.name());
+
+        currentExercise.set(second);
+        assertTrue(redoBlocked.get());
+        assertFalse(controller.redoEdit());
+        assertEquals("Stretch", second.name());
+        currentExercise.set(null);
+        assertFalse(redoBlocked.get());
+        assertTrue(controller.redoEdit());
     }
 
     @Test

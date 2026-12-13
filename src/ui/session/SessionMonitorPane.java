@@ -1,5 +1,6 @@
 package ui.session;
 
+import Exercise.RehabilitationExercise;
 import Funcions.prCommands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
@@ -27,6 +28,7 @@ public class SessionMonitorPane extends ScrollPane {
             new ReadOnlyObjectWrapper<>(SafetyAlertPresentation.forState(idleState));
     private final SessionMonitorController sessionController;
     private final ObjectProperty<ExerciseProgress> exerciseProgress = new SimpleObjectProperty<>(ExerciseProgress.EMPTY);
+    private final ReadOnlyObjectWrapper<RehabilitationExercise> currentExercise = new ReadOnlyObjectWrapper<>();
     private final ObjectProperty<TelemetrySample> telemetrySample = new SimpleObjectProperty<>();
 
     private final SessionStatusPane statusPane = new SessionStatusPane(action -> performAction(action));
@@ -158,8 +160,13 @@ public class SessionMonitorPane extends ScrollPane {
     // Updates the current exercise in the summary and refreshes the Done and Skip controls.
     private void renderExerciseProgress(ExerciseProgress progress) {
         SessionState state = currentState.get();
-        statusPane.setCurrentExercise(state.isActive() ? progress.exercise() : null);
+        currentExercise.set(state.isActive() ? progress.exercise() : null);
+        statusPane.setCurrentExercise(currentExercise.get());
         previewPane.renderActions(state);
+    }
+
+    public ReadOnlyObjectProperty<RehabilitationExercise> currentExerciseProperty() {
+        return currentExercise.getReadOnlyProperty();
     }
 
     // Updates the protocols available in the mode pane.
