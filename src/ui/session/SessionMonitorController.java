@@ -3,15 +3,18 @@ package ui.session;
 import Exercise.RehabilitationExercise;
 import Funcions.prCommands.prAddCommand;
 import Funcions.prCommands.prCommandExecutor;
+import Funcions.prCommands.prMoveCommand;
 import Funcions.prCommands.protocolUndoManager;
 import Funcions.prCommands.prRemoveCommand;
 import Organization.TherapyProtocol;
+import java.util.OptionalInt;
 import javafx.beans.property.ObjectProperty;
 
 /** Coordinates upcoming-exercise changes between the monitor and the active session state. */
 final class SessionMonitorController {
     record AdditionResult(boolean successful, String message) {}
     record RemovalResult(boolean successful, String message) {}
+    private record ExerciseMove(int fromComponent, int toComponent, int destinationIndex) {}
 
     private final ObjectProperty<SessionState> currentState;
     private final protocolUndoManager undoManager;
@@ -40,12 +43,12 @@ final class SessionMonitorController {
 
     boolean canUndo(TherapyProtocol protocol) {
         var command = executorFor(protocol).nextUndoCommandProperty().get();
-        return command != null && command.firstAffectedIndexOnUndo() > activeExerciseIndex(protocol);
+        return command != null && affectsOnlyUpcomingExercises(protocol, command.firstAffectedIndexOnUndo());
     }
 
     boolean canRedo(TherapyProtocol protocol) {
         var command = executorFor(protocol).nextRedoCommandProperty().get();
-        return command != null && command.firstAffectedIndexOnRedo() > activeExerciseIndex(protocol);
+        return command != null && affectsOnlyUpcomingExercises(protocol, command.firstAffectedIndexOnRedo());
     }
 
     boolean undo(TherapyProtocol protocol) {
@@ -56,11 +59,67 @@ final class SessionMonitorController {
         return canRedo(protocol) && executorFor(protocol).redo();
     }
 
+    private boolean affectsOnlyUpcomingExercises(TherapyProtocol protocol, int firstAffectedIndex) {
+        return firstAffectedIndex > activeExerciseIndex(protocol);
+    }
+
     private int activeExerciseIndex(TherapyProtocol protocol) {
         SessionState state = currentState.get();
         RunningState run = state.run();
         return state.isActive() && run != null && run.protocol() == protocol
                 ? run.exerciseProgressProperty().get().index() : -1;
+    }
+
+    boolean canReorderUpcomingExercises() {
+        SessionState state = currentState.get();
+        return state.isActive() && state.run() != null && state.run().protocol() != null;
+    }
+
+    boolean canMoveUpcomingExercise(int index, int direction, RehabilitationExercise exercise) {
+        return findUpcomingMove(index, direction, exercise) != null;
+    }
+
+    OptionalInt moveUpcomingExercise(int index, int direction, RehabilitationExercise exercise) {
+        ExerciseMove move = findUpcomingMove(index, direction, exercise);
+        if (move == null) {
+            return OptionalInt.empty();
+        }
+        TherapyProtocol protocol = currentState.get().run().protocol();
+        executorFor(protocol).execute(new prMoveCommand(protocol, move.fromComponent(), move.toComponent()));
+        return OptionalInt.of(move.destinationIndex());
+    }
+
+    private ExerciseMove findUpcomingMove(int index, int direction, RehabilitationExercise exercise) {
+        if (exercise == null || (direction != -1 && direction != 1) || !canReorderUpcomingExercises()) {
+            return null;
+        }
+        TherapyProtocol protocol = currentState.get().run().protocol();
+        if (!affectsOnlyUpcomingExercises(protocol, index)) {
+            return null;
+        }
+
+        var components = protocol.getComponents();
+        int exerciseIndex = 0;
+        for (int componentIndex = 0; componentIndex < components.size(); componentIndex++) {
+            var component = components.get(componentIndex);
+            if (exerciseIndex == index && component == exercise) {
+                for (int target = componentIndex + direction; target >= 0 && target < components.size();
+                     target += direction) {
+                    int exerciseCount = components.get(target).getExercises().size();
+                    if (exerciseCount > 0) {
+                        int destination = index + direction * exerciseCount;
+                        return affectsOnlyUpcomingExercises(protocol, Math.min(index, destination))
+                                ? new ExerciseMove(componentIndex, target, destination) : null;
+                    }
+                }
+                return null;
+            }
+            exerciseIndex += component.getExercises().size();
+            if (exerciseIndex > index) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /** Adds a catalog exercise to the future run plan and its source protocol. */
