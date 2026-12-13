@@ -261,26 +261,47 @@ public class TherapyProtocol {
     // E1-12: remove the exercise at this position; the same exercise may appear several times,
     // so it is identified by position. The catalog is not touched.
     public RehabilitationExercise removeExerciseAt(int index) {
-        if (index < 0 || index >= exercises.size()) {
-            throw new IndexOutOfBoundsException("No exercise at position " + index);
-        }
-        int offset = 0;
-        for (int componentIndex = 0; componentIndex < components.size(); componentIndex++) {
-            ProtocolComponent component = components.get(componentIndex);
-            int componentExerciseCount = component.getExercises().size();
-            if (index < offset + componentExerciseCount) {
-                RehabilitationExercise removed;
-                if (component instanceof RehabilitationExercise exercise) {
-                    components.remove(componentIndex);
-                    removed = exercise;
-                    removed.removePrescriptionRecord();
-                } else {
-                    removed = ((TherapyModule) component).removeExerciseAt(index - offset);
-                }
-                refreshExerciseView();
-                return removed;
+        return removeExerciseForUndo(index).exercise();
+    }
+
+    public record ExerciseRemoval(RehabilitationExercise exercise, Runnable restore) {}
+
+    /** Removes a flattened occurrence and captures the exact place to restore it. */
+    public ExerciseRemoval removeExerciseForUndo(int index) {
+        Objects.checkIndex(index, exercises.size());
+        return removeExerciseForUndo(index, null);
+    }
+
+    private ExerciseRemoval removeExerciseForUndo(int index, TherapyModule parent) {
+        var children = parent == null ? components : parent.getComponents();
+        for (int position = 0; position < children.size(); position++) {
+            ProtocolComponent component = children.get(position);
+            int count = component.getExercises().size();
+            if (index >= count) {
+                index -= count;
+                continue;
             }
-            offset += componentExerciseCount;
+            if (component instanceof TherapyModule module) {
+                return removeExerciseForUndo(index, module);
+            }
+            var exercise = (RehabilitationExercise) component;
+            int originalPosition = position;
+            if (parent == null) {
+                components.remove(position);
+            } else {
+                parent.removeComponentAt(position);
+            }
+            exercise.removePrescriptionRecord();
+            refreshExerciseView();
+            return new ExerciseRemoval(exercise, () -> {
+                if (parent == null) {
+                    components.add(originalPosition, exercise);
+                } else {
+                    parent.insertComponentAt(originalPosition, exercise);
+                }
+                exercise.recordPrescription();
+                refreshExerciseView();
+            });
         }
         throw new IndexOutOfBoundsException("No exercise at position " + index);
     }

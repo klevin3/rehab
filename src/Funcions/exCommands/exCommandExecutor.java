@@ -1,4 +1,4 @@
-package Funcions.commands;
+package Funcions.exCommands;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -7,13 +7,13 @@ import java.util.function.Predicate;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 
-public class commandExecutor {
-    private final Deque<commandInterface> undoStack = new ArrayDeque<>();
-    private final Deque<commandInterface> redoStack = new ArrayDeque<>();
+public class exCommandExecutor {
+    private final Deque<exCommandInterface> undoStack = new ArrayDeque<>();
+    private final Deque<exCommandInterface> redoStack = new ArrayDeque<>();
     private final ReadOnlyBooleanWrapper canUndo = new ReadOnlyBooleanWrapper();
     private final ReadOnlyBooleanWrapper canRedo = new ReadOnlyBooleanWrapper();
 
-    public void execute(commandInterface command) {
+    public void execute(exCommandInterface command) {
         Objects.requireNonNull(command, "command").execute();
         undoStack.push(command);
         redoStack.clear();
@@ -28,14 +28,14 @@ public class commandExecutor {
         return canRedo.getReadOnlyProperty();
     }
 
-    public void removeDeletedInstances(Predicate<commandInterface> matches) {
+    public void removeDeletedInstances(Predicate<exCommandInterface> matches) {
         undoStack.removeIf(matches);
         redoStack.removeIf(matches);
         updateAvailability();
     }
 
     public boolean undo() {
-        commandInterface command = undoStack.peek();
+        exCommandInterface command = undoStack.peek();
         if (command == null) {
             return false;
         }
@@ -48,7 +48,7 @@ public class commandExecutor {
     }
 
     public boolean redo() {
-        commandInterface command = redoStack.peek();
+        exCommandInterface command = redoStack.peek();
         if (command == null) {
             return false;
         }

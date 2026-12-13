@@ -1,6 +1,6 @@
 package ui.session;
 
-import Funcions.commands.protocolUndoManager;
+import Funcions.prCommands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import java.util.List;

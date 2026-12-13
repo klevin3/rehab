@@ -1,4 +1,4 @@
-package Funcions.commands;
+package Funcions.exCommands;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ClinicalTag;
@@ -11,13 +11,13 @@ import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Set;
 
-public class editExerciseCommand implements commandInterface {
+public class exEditCommand implements exCommandInterface {
     private final ExerciseCatalog catalog;
     private final RehabilitationExercise exercise;
     private final ExerciseValues before;
     private final ExerciseValues after;
 
-    public editExerciseCommand(ExerciseCatalog catalog, RehabilitationExercise exercise, String name,
+    public exEditCommand(ExerciseCatalog catalog, RehabilitationExercise exercise, String name,
                                AnatomicalDistrict district, ExerciseGoal goal, int targetIntensity,
                                int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags,
                                Collection<ExerciseContraindication> contraindications) {

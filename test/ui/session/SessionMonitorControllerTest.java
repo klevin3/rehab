@@ -8,7 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
-import Funcions.commands.protocolUndoManager;
+import Funcions.prCommands.protocolUndoManager;
+import Funcions.prCommands.prRemoveCommand;
 import Organization.TherapyProtocol;
 import java.util.List;
 import medsim.ClinicalProfileType;
@@ -37,6 +38,81 @@ class SessionMonitorControllerTest {
         assertTrue(idle.setup().canStart().get());
         assertTrue(history.getExecutor(protocol).canUndoProperty().get());
         assertSame(idle, session.sessionStateProperty().get());
+    }
+
+    @Test
+    void historyAllowsUpcomingAdditionsAndProtectsTheCurrentExercise() {
+        var session = new SessionStateHarness();
+        var idle = (IdleState) session.sessionStateProperty().get();
+        var protocol = protocolWith();
+        idle.setup().modeProperty().set(SessionSetup.Mode.PROTOCOL);
+        idle.setup().protocolProperty().set(protocol);
+        var controller = new SessionMonitorController(session.sessionStateProperty());
+        var first = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10);
+        var second = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 10);
+        assertTrue(controller.addUpcomingExercise(first).successful());
+        assertTrue(controller.addUpcomingExercise(second).successful());
+        session.startProtocolSession(protocol);
+        var executor = controller.executorFor(protocol);
+        var previousUndo = executor.nextUndoCommandProperty().get();
+
+        assertTrue(controller.canUndo(protocol));
+        assertTrue(controller.undo(protocol));
+        assertTrue(executor.canUndoProperty().get());
+        assertSame(previousUndo, executor.nextRedoCommandProperty().get());
+        assertFalse(previousUndo == executor.nextUndoCommandProperty().get());
+        assertFalse(controller.undo(protocol));
+        assertEquals(List.of(first), protocol.getExercises());
+
+        assertTrue(controller.redo(protocol));
+        assertTrue(session.perform(Action.SKIP));
+        assertFalse(controller.canUndo(protocol));
+        assertFalse(controller.undo(protocol));
+        assertEquals(List.of(first, second), protocol.getExercises());
+    }
+
+    @Test
+    void usesTheRecordedRemovalIndexToProtectTheCurrentExerciseOnRedo() {
+        var first = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10);
+        var second = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 10);
+        var protocol = protocolWith(first, second);
+        var session = new SessionStateHarness();
+        session.startProtocolSession(protocol);
+        var controller = new SessionMonitorController(session.sessionStateProperty());
+        assertTrue(controller.removeUpcomingExercise(1, second).successful());
+        var removal = (prRemoveCommand) controller.executorFor(protocol).nextUndoCommandProperty().get();
+
+        assertEquals(1, removal.exerciseIndex());
+        assertTrue(controller.undo(protocol));
+        assertTrue(controller.canRedo(protocol));
+        assertTrue(session.perform(Action.SKIP));
+        assertFalse(controller.canRedo(protocol));
+        assertFalse(controller.redo(protocol));
+        assertEquals(List.of(first, second), protocol.getExercises());
+    }
+
+    @Test
+    void undoesSessionRemovalInItsOriginalModuleBeforeUndoingTheEarlierAddition() {
+        var first = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10);
+        var second = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 10);
+        var third = exercise("Stretch", ExerciseGoal.Type.REPETITIONS, 10);
+        var added = exercise("Lunge", ExerciseGoal.Type.REPETITIONS, 10);
+        var protocol = protocolWith(first, second, third);
+        var module = protocol.groupExercises("Warm up", List.of(second, third));
+        var session = new SessionStateHarness();
+        session.startProtocolSession(protocol);
+        var controller = new SessionMonitorController(session.sessionStateProperty());
+
+        assertTrue(controller.addUpcomingExercise(added).successful());
+        assertTrue(controller.removeUpcomingExercise(1, second).successful());
+        assertEquals(List.of(third), module.getExercises());
+        assertTrue(controller.undo(protocol));
+        assertEquals(List.of(second, third), module.getExercises());
+        assertTrue(controller.undo(protocol));
+        assertEquals(List.of(first, second, third), protocol.getExercises());
+        assertTrue(controller.redo(protocol));
+        assertTrue(controller.redo(protocol));
+        assertEquals(List.of(first, third, added), protocol.getExercises());
     }
 
     @Test

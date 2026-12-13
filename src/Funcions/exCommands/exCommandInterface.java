@@ -1,6 +1,6 @@
-package Funcions.commands;
+package Funcions.exCommands;
 
-public interface commandInterface {
+public interface exCommandInterface {
     //Applies the command for the first time.
     void execute();
 

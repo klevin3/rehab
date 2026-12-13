@@ -71,8 +71,6 @@ public final class ExerciseProgressPane extends TitledPane {
                          ObservableObjectValue<TherapyProtocol> additionProtocol) {
         exerciseTable = createExerciseTable(progress, sessionController);
         exerciseListSource.bind(exercises);
-        var canAddUpcoming = Bindings.createBooleanBinding(
-                () -> sessionState.get().canAddUpcomingExercise(), sessionState);
         Runnable refreshTableRows = () -> refreshTableRows(
                 exerciseListSource.get(), additionProtocol.getValue() != null);
         exerciseListSource.addListener((ListChangeListener<RehabilitationExercise>) change -> refreshTableRows.run());
@@ -125,15 +123,16 @@ public final class ExerciseProgressPane extends TitledPane {
         undo.getStyleClass().add("history-arrow-button");
         undo.setAccessibleText("Undo");
         undo.setTooltip(new Tooltip("Undo"));
-        undo.setDisable(true);
         Button redo = new Button("↷");
         redo.getStyleClass().add("history-arrow-button");
         redo.setAccessibleText("Redo");
         redo.setTooltip(new Tooltip("Redo"));
-        redo.setDisable(true);
+        additionProtocol.addListener((observable, old, protocol) ->
+                connectHistoryButtons(undo, redo, protocol, sessionController, sessionState, progress));
+        connectHistoryButtons(undo, redo, additionProtocol.getValue(), sessionController, sessionState, progress);
         HBox historyControls = new HBox(8, undo, redo);
         historyControls.setAlignment(Pos.CENTER_LEFT);
-        historyControls.visibleProperty().bind(canAddUpcoming);
+        historyControls.visibleProperty().bind(undo.visibleProperty().or(redo.visibleProperty()));
         historyControls.managedProperty().bind(historyControls.visibleProperty());
         upcomingExerciseMessage.setWrapText(true);
         upcomingExerciseMessage.visibleProperty().bind(upcomingExerciseMessage.textProperty().isNotEmpty());
@@ -151,6 +150,42 @@ public final class ExerciseProgressPane extends TitledPane {
         doneButton.setOnAction(event -> onDone.run());
         progress.addListener((observable, old, current) -> renderProgress(current));
         renderProgress(progress.getValue());
+    }
+
+    private void connectHistoryButtons(Button undo, Button redo, TherapyProtocol protocol,
+                                       SessionMonitorController sessionController,
+                                       ObservableValue<SessionState> sessionState,
+                                       ObservableValue<ExerciseProgress> progress) {
+        undo.visibleProperty().unbind();
+        redo.visibleProperty().unbind();
+        undo.disableProperty().unbind();
+        redo.disableProperty().unbind();
+        if (protocol == null) {
+            undo.setVisible(false);
+            redo.setVisible(false);
+            undo.setOnAction(null);
+            redo.setOnAction(null);
+            return;
+        }
+        var executor = sessionController.executorFor(protocol);
+        undo.visibleProperty().bind(executor.canUndoProperty());
+        redo.visibleProperty().bind(executor.canRedoProperty());
+        undo.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> !sessionController.canUndo(protocol), executor.nextUndoCommandProperty(),
+                sessionState, progress, protocol.getExercises(), protocol.getComponents()));
+        redo.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> !sessionController.canRedo(protocol), executor.nextRedoCommandProperty(),
+                sessionState, progress, protocol.getExercises(), protocol.getComponents()));
+        undo.setOnAction(event -> {
+            if (sessionController.undo(protocol)) {
+                upcomingExerciseMessage.setText("Exercise change undone.");
+            }
+        });
+        redo.setOnAction(event -> {
+            if (sessionController.redo(protocol)) {
+                upcomingExerciseMessage.setText("Exercise change redone.");
+            }
+        });
     }
 
     private Pane createStrategyLane(HBox progressCell, ObservableValue<ExerciseProgress> progress,

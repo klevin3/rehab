@@ -7,8 +7,8 @@ import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseSafetyLimits;
 import Exercise.RehabilitationExercise;
-import Funcions.commands.commandExecutor;
-import Funcions.commands.editExerciseCommand;
+import Funcions.exCommands.exCommandExecutor;
+import Funcions.exCommands.exEditCommand;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
@@ -23,7 +23,7 @@ import javafx.beans.property.ReadOnlyBooleanProperty;
 public class ExerciseCatalogController {
     private final ExerciseCatalog catalog;
     private final Protocols protocols;
-    private final commandExecutor editExecutor = new commandExecutor();
+    private final exCommandExecutor editExecutor = new exCommandExecutor();
 
     public ExerciseCatalogController() {
         this(new ExerciseCatalog());
@@ -149,7 +149,7 @@ public class ExerciseCatalogController {
         }
         try {
             FormValues values = readFormValues(district, goalType, targetText, maxSafeHeartRateText, targetIntensityText);
-            editExecutor.execute(new editExerciseCommand(catalog, exercise, name, district, values.goal(),
+            editExecutor.execute(new exEditCommand(catalog, exercise, name, district, values.goal(),
                     values.targetIntensity(), values.maxSafeHeartRateBpm(), clinicalTags, contraindications));
             return new CreationResult(exercise, null);
         } catch (IllegalArgumentException | NullPointerException exception) {
@@ -188,7 +188,7 @@ public class ExerciseCatalogController {
         try {
             catalog.deleteExercise(exercise);
             editExecutor.removeDeletedInstances(
-                    command -> command instanceof editExerciseCommand edit && edit.checkInstance(exercise));
+                    command -> command instanceof exEditCommand edit && edit.checkInstance(exercise));
             return new CreationResult(exercise, null);
         } catch (IllegalArgumentException exception) {
             return failure(exception.getMessage());

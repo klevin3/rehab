@@ -1,18 +1,28 @@
-package Funcions.commands;
+package Funcions.prCommands;
 
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
 import java.util.Objects;
 
 /** Appends an exercise to an existing therapy protocol. */
-public class addCommand implements commandInterface {
+public class prAddCommand implements prCommandInterface {
     private final TherapyProtocol protocol;
     private final RehabilitationExercise exercise;
-    private int exerciseIndex;
+    private int exerciseIndex = -1;
 
-    public addCommand(TherapyProtocol protocol, RehabilitationExercise exercise) {
+    public prAddCommand(TherapyProtocol protocol, RehabilitationExercise exercise) {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.exercise = Objects.requireNonNull(exercise, "exercise");
+    }
+
+    @Override
+    public int firstAffectedIndexOnUndo() {
+        return exerciseIndex == protocol.getExercises().size() - 1 ? exerciseIndex : -1;
+    }
+
+    @Override
+    public int firstAffectedIndexOnRedo() {
+        return protocol.getExercises().size();
     }
 
     @Override
