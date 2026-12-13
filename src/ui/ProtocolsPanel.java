@@ -4,10 +4,12 @@ import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseContraindication;
+import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import javafx.beans.binding.Bindings;
@@ -523,14 +525,26 @@ public class ProtocolsPanel extends BorderPane {
             });
         });
 
+        Button moveUp = new Button("↑");
+        moveUp.setAccessibleText("Move exercise up");
+        moveUp.setTooltip(new Tooltip("Move exercise up"));
+        moveUp.setOnAction(event -> moveSelectedExercise(protocol, protocolExercises, -1, executor, status));
+        Button moveDown = new Button("↓");
+        moveDown.setAccessibleText("Move exercise down");
+        moveDown.setTooltip(new Tooltip("Move exercise down"));
+        moveDown.setOnAction(event -> moveSelectedExercise(protocol, protocolExercises, 1, executor, status));
+
         Button[] moduleActions = {duplicate, addToModule, deleteModule, ungroupModule};
         Button[] exerciseActions = {group, remove};
-        for (Button button : new Button[] {group, remove, duplicate, addToModule, deleteModule, ungroupModule}) {
+        Button[] moveActions = {moveUp, moveDown};
+        for (Button button : new Button[] {group, remove, moveUp, moveDown,
+                duplicate, addToModule, deleteModule, ungroupModule}) {
             button.getStyleClass().add("protocol-action-button");
             button.setVisible(false);
             button.setManaged(false);
         }
-        HBox protocolActions = new HBox(8, group, remove, duplicate, addToModule, deleteModule, ungroupModule);
+        HBox protocolActions = new HBox(8, group, remove, moveUp, moveDown,
+                duplicate, addToModule, deleteModule, ungroupModule);
         protocolActions.setAlignment(Pos.CENTER_LEFT);
         protocolActions.getStyleClass().add("protocol-actions-bar");
         VBox protocolActionArea = new VBox(6, protocolActions);
@@ -548,6 +562,13 @@ public class ProtocolsPanel extends BorderPane {
                                     && item.getValue() instanceof RehabilitationExercise);
                     setActionsVisible(moduleActions, moduleSelected);
                     setActionsVisible(exerciseActions, standaloneSelected);
+                    boolean singleExercise = standaloneSelected && selected.size() == 1;
+                    setActionsVisible(moveActions, singleExercise);
+                    if (singleExercise) {
+                        int index = protocolRoot.getChildren().indexOf(selected.get(0));
+                        moveUp.setDisable(index <= 0);
+                        moveDown.setDisable(index < 0 || index >= protocolRoot.getChildren().size() - 1);
+                    }
                     protocolActionArea.setVisible(moduleSelected || standaloneSelected);
                     protocolActionArea.setManaged(moduleSelected || standaloneSelected);
                     if (standaloneSelected) {
@@ -667,5 +688,33 @@ public class ProtocolsPanel extends BorderPane {
         root.getChildren().setAll(protocol.getComponents().stream()
                 .map(this::createProtocolTreeItem)
                 .toList());
+    }
+
+    private void moveSelectedExercise(TherapyProtocol protocol, TreeView<ProtocolComponent> tree, int direction,
+                                      prCommandExecutor executor, Label status) {
+        var selection = tree.getSelectionModel();
+        var selected = selection.getSelectedItem();
+        if (selection.getSelectedItems().size() != 1 || selected == null) {
+            return;
+        }
+        var siblings = tree.getRoot().getChildren();
+        int from = siblings.indexOf(selected);
+        int to = from + direction;
+        if (from < 0 || to < 0 || to >= siblings.size()) {
+            return;
+        }
+        var displayedOrder = siblings.stream().map(TreeItem::getValue).toList();
+        String error = controller.tryMoveExerciseInProtocol(protocol, from, to, displayedOrder, executor);
+        if (error != null) {
+            status.setText(error);
+            return;
+        }
+        var reordered = new ArrayList<>(siblings);
+        reordered.add(to, reordered.remove(from));
+        siblings.setAll(reordered);
+        int row = tree.getRow(selected);
+        selection.clearAndSelect(row);
+        tree.scrollTo(row);
+        status.setText("Exercise reordered");
     }
 }

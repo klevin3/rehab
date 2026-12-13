@@ -11,6 +11,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.ExerciseContraindication;
 import Exercise.RehabilitationExercise;
+import Funcions.prCommands.prCommandExecutor;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
@@ -411,6 +412,41 @@ class ProtocolEditorControllerTest {
         assertFalse(editor.deleteSelectedProtocol());
         assertTrue(session.newSession());
         assertTrue(editor.deleteSelectedProtocol());
+    }
+
+    @Test
+    void reordersBeforeExecutionAndAfterStartingANewSession() {
+        var protocols = new Protocols();
+        var catalog = new ExerciseCatalog();
+        var session = new SessionStateHarness();
+        var editor = new ProtocolEditorController(protocols, catalog, session::getCurrentProtocol);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var squat = catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var plank = catalog.createExercise("Plank", AnatomicalDistrict.CORE, GOAL);
+        protocol.addExercise(squat);
+        protocol.addExercise(plank);
+        var executor = new prCommandExecutor();
+
+        assertNull(editor.tryMoveExerciseInProtocol(protocol, 1, 0, List.of(squat, plank), executor));
+        assertEquals(List.of(plank, squat), protocol.getExercises());
+        session.startProtocolSession(protocol);
+        assertSame(plank, session.getCurrentExercise());
+        assertNotNull(editor.tryMoveExerciseInProtocol(protocol, 1, 0, List.of(plank, squat), executor));
+        assertTrue(session.skip());
+        assertSame(squat, session.getCurrentExercise());
+        assertTrue(session.skip());
+        assertNull(session.getCurrentExercise());
+
+        String blocked = editor.tryMoveExerciseInProtocol(protocol, 1, 0, List.of(plank, squat), executor);
+        assertNotNull(blocked);
+        assertTrue(blocked.contains("New Session"));
+        assertEquals(List.of(plank, squat), protocol.getExercises());
+
+        assertTrue(session.newSession());
+        assertNull(editor.tryMoveExerciseInProtocol(protocol, 1, 0, List.of(plank, squat), executor));
+        assertEquals(List.of(squat, plank), protocol.getExercises());
+        session.startProtocolSession(protocol);
+        assertSame(squat, session.getCurrentExercise());
     }
 
     @Test

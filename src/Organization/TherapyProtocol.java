@@ -97,6 +97,21 @@ public class TherapyProtocol {
         return componentView;
     }
 
+    /** Moves a standalone exercise to its final index among the top-level items. */
+    public void moveStandaloneExercise(int fromIndex, int toIndex) {
+        if (fromIndex < 0 || fromIndex >= components.size() || toIndex < 0 || toIndex >= components.size()
+                || !(components.get(fromIndex) instanceof RehabilitationExercise)) {
+            throw new IllegalArgumentException("Select a standalone exercise and a valid destination.");
+        }
+        if (fromIndex == toIndex) {
+            return;
+        }
+        var reordered = new ArrayList<>(components);
+        reordered.add(toIndex, reordered.remove(fromIndex));
+        components.setAll(reordered);
+        refreshExerciseView();
+    }
+
     /** Groups selected top-level exercise leaves into one module at the first selected position. */
     public TherapyModule groupExercises(String moduleName, Collection<RehabilitationExercise> selectedExercises) {
         Objects.requireNonNull(selectedExercises, "selectedExercises");

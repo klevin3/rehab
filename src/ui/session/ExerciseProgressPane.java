@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
@@ -17,11 +18,14 @@ import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleListProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.value.ObservableIntegerValue;
 import javafx.beans.value.ObservableObjectValue;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
+import javafx.css.PseudoClass;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -46,12 +50,17 @@ public final class ExerciseProgressPane extends TitledPane {
     private record ExerciseRow(RehabilitationExercise exercise) {}
 
     private static final ExerciseRow ADD_ROW = new ExerciseRow(null);
-    private static final String PROGRESS_HEADER_STYLE = "-fx-background-color: -fx-inner-border, -fx-body-color; "
+    private static final PseudoClass ACTIVE_EXERCISE = PseudoClass.getPseudoClass("active-exercise");
+    private static final double ACTION_BUTTON_HEIGHT = 24;
+    private static final String HEADER_STYLE = "-fx-background-color: -fx-inner-border, -fx-body-color; "
             + "-fx-background-insets: 0, 1; -fx-font-weight: bold;";
 
     private final IntegerProperty activeRow = new SimpleIntegerProperty(-1);
+    private final IntegerProperty addRowIndex = new SimpleIntegerProperty(-1);
     private final ObjectProperty<TableRow<ExerciseRow>> renderedActiveRow = new SimpleObjectProperty<>();
-    private final Label countdownHeader = new Label();
+    private final ObjectProperty<TableRow<ExerciseRow>> renderedSelectedRow = new SimpleObjectProperty<>();
+    private final ObjectProperty<TableRow<ExerciseRow>> renderedAddRow = new SimpleObjectProperty<>();
+    private final Label actionHeader = new Label("Action");
     private final Label remainingTime = new Label();
     private final Label strategyValue = new Label();
     private final Button doneButton = new Button("Done");
@@ -69,7 +78,7 @@ public final class ExerciseProgressPane extends TitledPane {
                          Runnable onSkipModule,
                          ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController,
                          ObservableObjectValue<TherapyProtocol> additionProtocol) {
-        exerciseTable = createExerciseTable(progress, sessionController);
+        exerciseTable = createExerciseTable();
         exerciseListSource.bind(exercises);
         Runnable refreshTableRows = () -> refreshTableRows(
                 exerciseListSource.get(), additionProtocol.getValue() != null);
@@ -80,8 +89,8 @@ public final class ExerciseProgressPane extends TitledPane {
         });
         sessionState.addListener((observable, old, current) -> exerciseTable.refresh());
         refreshTableRows.run();
-        countdownHeader.setAlignment(Pos.CENTER);
-        countdownHeader.setStyle(PROGRESS_HEADER_STYLE);
+        actionHeader.setAlignment(Pos.CENTER);
+        actionHeader.setStyle(HEADER_STYLE);
         remainingTime.setAlignment(Pos.CENTER);
         remainingTime.setAccessibleText("Time left");
         remainingTime.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
@@ -94,6 +103,8 @@ public final class ExerciseProgressPane extends TitledPane {
         doneButton.setAccessibleText("Complete exercise");
         doneButton.managedProperty().bind(doneButton.visibleProperty());
         skipButton.setStyle("-fx-padding: 1 4;");
+        skipButton.setMinWidth(0);
+        skipButton.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         skipButton.setAccessibleText("Skip current exercise");
         skipButton.setVisible(false);
         skipButton.managedProperty().bind(skipButton.visibleProperty());
@@ -102,20 +113,26 @@ public final class ExerciseProgressPane extends TitledPane {
         skipModuleButton.setVisible(false);
         skipModuleButton.managedProperty().bind(skipModuleButton.visibleProperty());
         skipModuleButton.setOnAction(event -> onSkipModule.run());
-        countdownHeader.visibleProperty().bind(countdownHeader.textProperty().isNotEmpty());
         StackPane progressDisplay = new StackPane(remainingTime, doneButton);
+        progressDisplay.setMinWidth(0);
         HBox progressCell = new HBox(4, progressDisplay, skipButton);
         progressCell.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(progressDisplay, Priority.ALWAYS);
-        Pane countdownLane = new Pane(countdownHeader, progressCell);
-        countdownLane.setMinWidth(96);
-        countdownLane.setMaxWidth(96);
-        countdownHeader.prefWidthProperty().bind(countdownLane.widthProperty());
-        progressCell.prefWidthProperty().bind(countdownLane.widthProperty());
-        progressCell.prefHeightProperty().bind(countdownHeader.heightProperty());
-        trackProgressPosition(countdownLane, progressCell);
+        Pane actionLane = new Pane(actionHeader, progressCell);
+        actionLane.setMinWidth(112);
+        actionLane.setMaxWidth(112);
+        var halfActionWidth = actionLane.widthProperty().subtract(progressCell.spacingProperty()).divide(2);
+        skipButton.prefWidthProperty().bind(halfActionWidth);
+        progressDisplay.prefWidthProperty().bind(Bindings.when(skipButton.managedProperty())
+                .then(halfActionWidth).otherwise(actionLane.widthProperty()));
+        actionHeader.prefWidthProperty().bind(actionLane.widthProperty());
+        progressCell.prefWidthProperty().bind(actionLane.widthProperty());
+        progressCell.setPrefHeight(ACTION_BUTTON_HEIGHT);
+        var progressPosition = trackRowPosition(actionLane, progressCell, renderedActiveRow, activeRow);
+        progressCell.visibleProperty().bind(progressPosition.greaterThanOrEqualTo(0));
+        addSelectedExerciseControls(actionLane, sessionController, sessionState, progress);
+        addCatalogExerciseControls(actionLane, sessionController);
         Pane strategyLane = createStrategyLane(progressCell, progress, sessionState);
-        HBox exerciseList = new HBox(3, exerciseTable, countdownLane, strategyLane);
+        HBox exerciseList = new HBox(3, exerciseTable, actionLane, strategyLane);
         HBox.setHgrow(exerciseTable, Priority.ALWAYS);
         VBox.setVgrow(exerciseList, Priority.ALWAYS);
 
@@ -128,19 +145,26 @@ public final class ExerciseProgressPane extends TitledPane {
         redo.setAccessibleText("Redo");
         redo.setTooltip(new Tooltip("Redo"));
         additionProtocol.addListener((observable, old, protocol) ->
-                connectHistoryButtons(undo, redo, protocol, sessionController, sessionState, progress));
-        connectHistoryButtons(undo, redo, additionProtocol.getValue(), sessionController, sessionState, progress);
+                connectHistoryButtons(undo, redo, protocol, sessionController, sessionState));
+        connectHistoryButtons(undo, redo, additionProtocol.getValue(), sessionController, sessionState);
         HBox historyControls = new HBox(8, undo, redo);
         historyControls.setAlignment(Pos.CENTER_LEFT);
-        historyControls.visibleProperty().bind(undo.visibleProperty().or(redo.visibleProperty()));
-        historyControls.managedProperty().bind(historyControls.visibleProperty());
-        upcomingExerciseMessage.setWrapText(true);
+        historyControls.setMinWidth(HBox.USE_PREF_SIZE);
+        upcomingExerciseMessage.setMinWidth(0);
+        upcomingExerciseMessage.setPrefWidth(0);
+        upcomingExerciseMessage.setMaxWidth(Double.MAX_VALUE);
         upcomingExerciseMessage.visibleProperty().bind(upcomingExerciseMessage.textProperty().isNotEmpty());
-        upcomingExerciseMessage.managedProperty().bind(upcomingExerciseMessage.visibleProperty());
+        var messageTooltip = new Tooltip();
+        messageTooltip.textProperty().bind(upcomingExerciseMessage.textProperty());
+        messageTooltip.setWrapText(true);
+        messageTooltip.setMaxWidth(420);
+        upcomingExerciseMessage.setTooltip(messageTooltip);
+        HBox.setHgrow(upcomingExerciseMessage, Priority.ALWAYS);
+        HBox footer = new HBox(8, historyControls, upcomingExerciseMessage);
+        footer.setAlignment(Pos.CENTER_LEFT);
 
         setText("Exercises to run");
-        setContent(new VBox(8, upcomingExerciseMessage, exerciseList,
-                new HBox(8, skipModuleButton), historyControls));
+        setContent(new VBox(8, exerciseList, new HBox(8, skipModuleButton), footer));
         setCollapsible(false);
         setMaxHeight(Double.MAX_VALUE);
         visibleProperty().bind(Bindings.isNotNull(exercises));
@@ -154,8 +178,7 @@ public final class ExerciseProgressPane extends TitledPane {
 
     private void connectHistoryButtons(Button undo, Button redo, TherapyProtocol protocol,
                                        SessionMonitorController sessionController,
-                                       ObservableValue<SessionState> sessionState,
-                                       ObservableValue<ExerciseProgress> progress) {
+                                       ObservableValue<SessionState> sessionState) {
         undo.visibleProperty().unbind();
         redo.visibleProperty().unbind();
         undo.disableProperty().unbind();
@@ -172,10 +195,10 @@ public final class ExerciseProgressPane extends TitledPane {
         redo.visibleProperty().bind(executor.isRedoStackNotEmptyProperty());
         undo.disableProperty().bind(Bindings.createBooleanBinding(
                 () -> !sessionController.canUndo(protocol), executor.nextUndoCommandProperty(),
-                sessionState, progress, protocol.getExercises(), protocol.getComponents()));
+                sessionState, activeRow, protocol.getExercises(), protocol.getComponents()));
         redo.disableProperty().bind(Bindings.createBooleanBinding(
                 () -> !sessionController.canRedo(protocol), executor.nextRedoCommandProperty(),
-                sessionState, progress, protocol.getExercises(), protocol.getComponents()));
+                sessionState, activeRow, protocol.getExercises(), protocol.getComponents()));
         undo.setOnAction(event -> {
             if (sessionController.undo(protocol)) {
                 upcomingExerciseMessage.setText("Exercise change undone.");
@@ -186,6 +209,95 @@ public final class ExerciseProgressPane extends TitledPane {
                 upcomingExerciseMessage.setText("Exercise change redone.");
             }
         });
+    }
+
+    private void addSelectedExerciseControls(Pane actionLane, SessionMonitorController controller,
+                                              ObservableValue<SessionState> sessionState,
+                                              ObservableValue<ExerciseProgress> progress) {
+        var selection = exerciseTable.getSelectionModel();
+        var selectedIndex = selection.selectedIndexProperty();
+        var up = createMoveButton("↑", "Move exercise up", -1, controller, sessionState);
+        var down = createMoveButton("↓", "Move exercise down", 1, controller, sessionState);
+        var remove = new Button("Remove");
+        remove.setStyle("-fx-padding: 2 6; -fx-font-size: 11px;");
+        remove.setAccessibleText("Remove upcoming exercise");
+        remove.visibleProperty().bind(Bindings.createBooleanBinding(
+                () -> controller.canRemoveUpcomingExercise(selectedIndex.get(), selectedRowExercise()),
+                selectedIndex, selection.selectedItemProperty(), activeRow, exerciseListSource, sessionState));
+        remove.managedProperty().bind(remove.visibleProperty());
+        remove.setOnAction(event -> {
+            var result = controller.removeUpcomingExercise(selectedIndex.get(), selectedRowExercise());
+            upcomingExerciseMessage.setText(result.message());
+            if (result.successful()) {
+                selection.clearSelection();
+                refreshAfterRemoval(progress.getValue());
+            }
+        });
+        var buttons = new HBox(3, up, down, remove);
+        buttons.setAlignment(Pos.CENTER);
+        buttons.setPrefHeight(ACTION_BUTTON_HEIGHT);
+        HBox.setMargin(remove, new Insets(0, 0, 0, 4));
+        for (var button : List.of(up, down, remove)) {
+            button.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+            HBox.setHgrow(button, Priority.ALWAYS);
+        }
+        actionLane.getChildren().add(buttons);
+        buttons.prefWidthProperty().bind(actionLane.widthProperty());
+        var position = trackRowPosition(actionLane, buttons, renderedSelectedRow, selectedIndex);
+        var activeProtocol = Bindings.createBooleanBinding(controller::canReorderUpcomingExercises, sessionState);
+        var exerciseSelected = Bindings.createBooleanBinding(() -> selectedRowExercise() != null,
+                selection.selectedItemProperty());
+        buttons.visibleProperty().bind(activeProtocol.and(exerciseSelected)
+                .and(selectedIndex.greaterThan(activeRow)).and(position.greaterThanOrEqualTo(0)));
+    }
+
+    private void addCatalogExerciseControls(Pane actionLane, SessionMonitorController controller) {
+        var add = new Button("Add");
+        add.getStyleClass().add("session-add-button");
+        add.setAccessibleText("Add the selected exercise to the protocol");
+        add.setTooltip(new Tooltip("Add selected exercise"));
+        add.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        add.disableProperty().bind(selectedExercise.isNull());
+        add.setOnAction(event -> {
+            var result = controller.addUpcomingExercise(selectedExercise.get());
+            upcomingExerciseMessage.setText(result.message());
+            if (result.successful()) {
+                selectedExercise.set(null);
+            }
+        });
+        var controls = new HBox(add);
+        controls.setAlignment(Pos.CENTER);
+        controls.setPrefHeight(ACTION_BUTTON_HEIGHT);
+        HBox.setHgrow(add, Priority.ALWAYS);
+        actionLane.getChildren().add(controls);
+        controls.prefWidthProperty().bind(actionLane.widthProperty());
+        var position = trackRowPosition(actionLane, controls, renderedAddRow, addRowIndex);
+        controls.visibleProperty().bind(position.greaterThanOrEqualTo(0));
+    }
+
+    private Button createMoveButton(String symbol, String label, int direction, SessionMonitorController controller,
+                                    ObservableValue<SessionState> sessionState) {
+        var selection = exerciseTable.getSelectionModel();
+        var button = new Button(symbol);
+        button.setStyle("-fx-padding: 1 5;");
+        button.setAccessibleText(label);
+        button.setTooltip(new Tooltip(label));
+        button.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> !controller.canMoveUpcomingExercise(selection.getSelectedIndex(), direction, selectedRowExercise()),
+                selection.selectedIndexProperty(), selection.selectedItemProperty(), activeRow, exerciseListSource,
+                sessionState));
+        button.setOnAction(event -> controller.moveUpcomingExercise(
+                selection.getSelectedIndex(), direction, selectedRowExercise()).ifPresent(index -> {
+                    selection.clearAndSelect(index);
+                    exerciseTable.scrollTo(index);
+                    upcomingExerciseMessage.setText("Exercise reordered.");
+                }));
+        return button;
+    }
+
+    private RehabilitationExercise selectedRowExercise() {
+        ExerciseRow row = exerciseTable.getSelectionModel().getSelectedItem();
+        return row == null ? null : row.exercise();
     }
 
     private Pane createStrategyLane(HBox progressCell, ObservableValue<ExerciseProgress> progress,
@@ -199,9 +311,9 @@ public final class ExerciseProgressPane extends TitledPane {
             return state.isActive() || finishedCircuit.get() ? state.run().strategyColumnLabel() : "";
         }, sessionState, finishedCircuit));
         strategyHeader.setAlignment(Pos.CENTER);
-        strategyHeader.setStyle(PROGRESS_HEADER_STYLE);
-        strategyHeader.layoutYProperty().bind(countdownHeader.layoutYProperty());
-        strategyHeader.prefHeightProperty().bind(countdownHeader.heightProperty());
+        strategyHeader.setStyle(HEADER_STYLE);
+        strategyHeader.layoutYProperty().bind(actionHeader.layoutYProperty());
+        strategyHeader.prefHeightProperty().bind(actionHeader.heightProperty());
 
         strategyValue.setAlignment(Pos.CENTER);
         strategyValue.setStyle("-fx-font-weight: bold;");
@@ -245,18 +357,12 @@ public final class ExerciseProgressPane extends TitledPane {
         int seconds = progress.remainingSeconds().orElse(-1);
         remainingTime.setText(seconds < 0 || progress.adjustedDuration().isPresent() ? "" : formatCountdown(seconds));
         renderStrategyValue(progress);
-        countdownHeader.setText(progress.repetitionGoal() ? "Repetitions" : (seconds >= 0 ? "Time left" : ""));
 
         int index = progress.index();
         if (index >= 0 && index != activeRow.get()) {
             exerciseTable.scrollTo(index);
         }
         activeRow.set(index);
-        if (index >= 0) {
-            exerciseTable.getSelectionModel().clearAndSelect(index);
-        } else {
-            exerciseTable.getSelectionModel().clearSelection();
-        }
     }
 
     private void renderStrategyValue(ExerciseProgress progress) {
@@ -292,10 +398,7 @@ public final class ExerciseProgressPane extends TitledPane {
             rows.add(ADD_ROW);
         }
         exerciseTable.getItems().setAll(rows);
-        int index = activeRow.get();
-        if (index >= 0 && exercises != null && index < exercises.size()) {
-            exerciseTable.getSelectionModel().clearAndSelect(index);
-        }
+        addRowIndex.set(showAddRow ? rows.size() - 1 : -1);
     }
 
     // Redraws the changed sequence while restoring the exact active exercise progress snapshot.
@@ -305,10 +408,7 @@ public final class ExerciseProgressPane extends TitledPane {
     }
 
     // Creates the exercise columns and highlights the active row.
-    private TableView<ExerciseRow> createExerciseTable(
-            ObservableValue<ExerciseProgress> progress,
-            SessionMonitorController sessionController
-    ) {
+    private TableView<ExerciseRow> createExerciseTable() {
         TableView<ExerciseRow> table = new TableView<>();
         table.setFocusTraversable(false);
         var position = new TableColumn<ExerciseRow, ExerciseRow>("#");
@@ -322,59 +422,6 @@ public final class ExerciseProgressPane extends TitledPane {
                 setText(empty || item == null || item == ADD_ROW ? null : Integer.toString(getIndex() + 1));
             }
         });
-        TableColumn<ExerciseRow, ExerciseRow> actionColumn = new TableColumn<>("Action");
-        actionColumn.setPrefWidth(90);
-        actionColumn.setSortable(false);
-        actionColumn.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
-        actionColumn.setCellFactory(column -> new TableCell<>() {
-            private final Button add = new Button("Add");
-            private final Button remove = new Button("Remove");
-
-            {
-                add.getStyleClass().add("session-add-button");
-                add.setAccessibleText("Add the selected exercise to the protocol");
-                add.setTooltip(new Tooltip("Add selected exercise"));
-                add.disableProperty().bind(selectedExercise.isNull());
-                add.setOnAction(event -> {
-                    var result = sessionController.addUpcomingExercise(selectedExercise.get());
-                    upcomingExerciseMessage.setText(result.message());
-                    if (result.successful()) {
-                        selectedExercise.set(null);
-                    }
-                });
-                remove.setStyle("-fx-padding: 2 6; -fx-font-size: 11px;");
-                remove.setAccessibleText("Remove upcoming exercise");
-                remove.setOnAction(event -> {
-                    int index = getIndex();
-                    if (index < 0 || index >= getTableView().getItems().size()) {
-                        upcomingExerciseMessage.setText("The selected exercise is no longer in the session plan.");
-                        return;
-                    }
-                    RehabilitationExercise selected = getTableView().getItems().get(index).exercise();
-                    ExerciseProgress activeProgress = progress.getValue();
-                    var result = sessionController.removeUpcomingExercise(index, selected);
-                    upcomingExerciseMessage.setText(result.message());
-                    if (result.successful()) {
-                        refreshAfterRemoval(activeProgress);
-                    }
-                });
-            }
-
-            @Override
-            protected void updateItem(ExerciseRow row, boolean empty) {
-                super.updateItem(row, empty);
-                if (empty || row == null) {
-                    setGraphic(null);
-                    return;
-                }
-                if (row == ADD_ROW) {
-                    setGraphic(add);
-                    return;
-                }
-                boolean removable = sessionController.canRemoveUpcomingExercise(getIndex(), row.exercise());
-                setGraphic(removable ? remove : null);
-            }
-        });
         table.getColumns().setAll(List.of(
                 position,
                 exerciseNameColumn(),
@@ -385,20 +432,14 @@ public final class ExerciseProgressPane extends TitledPane {
                 detailColumn("Target", 64, exercise -> ExerciseCatalogController.formatGoal(exercise.getGoal())),
                 detailColumn("Target intensity", 94, exercise -> exercise.getTargetIntensity() + "/10"),
                 detailColumn("Maximum safe heart rate", 148,
-                        exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm())),
-                actionColumn));
-        table.setRowFactory(view -> {
-            TableRow<ExerciseRow> row = new TableRow<>();
-            var active = row.emptyProperty().not()
-                    .and(row.indexProperty().isEqualTo(activeRow));
-            row.styleProperty().bind(Bindings.when(active)
-                    .then("-fx-background: #99D5CF; -fx-font-weight: bold;")
-                    .otherwise(""));
-            return row;
-        });
-        table.getSelectionModel().selectedIndexProperty().addListener((observable, previous, selected) -> {
-            if (selected.intValue() >= 0 && selected.intValue() != activeRow.get()) {
-                table.getSelectionModel().clearSelection();
+                        exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm()))));
+        table.setRowFactory(view -> new TableRow<>() {
+            private final BooleanBinding active = emptyProperty().not()
+                    .and(indexProperty().isEqualTo(activeRow));
+
+            {
+                active.addListener((observable, wasActive, isActive) ->
+                        pseudoClassStateChanged(ACTIVE_EXERCISE, isActive));
             }
         });
         table.setSkin(new TableViewSkin<>(table) {
@@ -406,20 +447,25 @@ public final class ExerciseProgressPane extends TitledPane {
                 getVirtualFlow().positionProperty().addListener(observable -> table.requestLayout());
             }
 
-            // Aligns the countdown header and finds the visible row for the active exercise.
+            // Aligns the Action header and finds the visible rows with controls.
             @Override
             protected void layoutChildren(double x, double y, double width, double height) {
                 super.layoutChildren(x, y, width, height);
                 var header = getTableHeaderRow();
-                countdownHeader.setLayoutY(header.getLayoutY());
-                countdownHeader.setPrefHeight(header.getHeight());
+                actionHeader.setLayoutY(header.getLayoutY());
+                actionHeader.setPrefHeight(header.getHeight());
                 var flow = getVirtualFlow();
                 flow.layout();
                 int index = activeRow.get();
                 renderedActiveRow.set(index < 0 ? null : flow.getVisibleCell(index));
+                int selected = table.getSelectionModel().getSelectedIndex();
+                renderedSelectedRow.set(selected < 0 ? null : flow.getVisibleCell(selected));
+                int add = addRowIndex.get();
+                renderedAddRow.set(add < 0 ? null : flow.getVisibleCell(add));
             }
         });
         activeRow.addListener(observable -> table.refresh());
+        table.getSelectionModel().selectedIndexProperty().addListener(observable -> table.requestLayout());
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPrefHeight(196);
         table.setPlaceholder(new Label("No exercises to run"));
@@ -427,29 +473,34 @@ public final class ExerciseProgressPane extends TitledPane {
         return table;
     }
 
-    // Keeps the timer and buttons aligned with the active row while it is visible.
-    private void trackProgressPosition(Pane lane, HBox progress) {
+    // Positions controls beside a table row while the row is visible.
+    private DoubleProperty trackRowPosition(Pane lane, HBox controls,
+                                            ObservableValue<TableRow<ExerciseRow>> renderedRow,
+                                            ObservableIntegerValue rowIndex) {
         DoubleProperty position = new SimpleDoubleProperty(-1);
-        progress.translateYProperty().bind(position);
-        progress.visibleProperty().bind(countdownHeader.visibleProperty().and(position.greaterThanOrEqualTo(0)));
-        renderedActiveRow.addListener((observable, previous, row) -> {
+        controls.translateYProperty().bind(position);
+        renderedRow.addListener((observable, previous, row) -> {
             position.unbind();
             if (row == null) {
                 position.set(-1);
                 return;
             }
             position.bind(Bindings.createDoubleBinding(() -> {
-                if (row.getIndex() != activeRow.get() || row.getScene() == null
+                if (row.getIndex() != rowIndex.get() || row.getScene() == null
                         || row.getScene() != lane.getScene() || !row.isVisible()) {
                     return -1.0;
                 }
                 var bounds = lane.sceneToLocal(row.localToScene(row.getLayoutBounds()));
-                double y = bounds.getMinY() + (bounds.getHeight() - progress.getHeight()) / 2;
-                return y >= 0 && y + progress.getHeight() <= lane.getHeight() ? y : -1;
-            }, activeRow, row.indexProperty(), row.sceneProperty(), row.visibleProperty(), row.localToSceneTransformProperty(),
+                double height = controls.getHeight();
+                double y = bounds.getMinY() + (bounds.getHeight() - height) / 2;
+                double bodyTop = actionHeader.getLayoutY() + actionHeader.getHeight();
+                return y >= bodyTop && y + height <= lane.getHeight() ? y : -1;
+            }, rowIndex, row.indexProperty(), row.sceneProperty(), row.visibleProperty(), row.localToSceneTransformProperty(),
                     row.layoutBoundsProperty(), lane.sceneProperty(), lane.localToSceneTransformProperty(),
-                    lane.heightProperty(), progress.heightProperty()));
+                    lane.heightProperty(), controls.heightProperty(), actionHeader.layoutYProperty(),
+                    actionHeader.heightProperty()));
         });
+        return position;
     }
 
     // Creates a non-sortable column that formats one detail from each exercise.

@@ -109,6 +109,10 @@ public final class SessionStateHarness {
         return run == null ? null : run.protocol();
     }
 
+    public RehabilitationExercise getCurrentExercise() {
+        return progress.get().exercise();
+    }
+
     private void transitionTo(SessionState next) {
         RunningState run = next.run();
         if (run != state.get().run()) {
