@@ -5,12 +5,14 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseContraindication;
 import Funcions.prCommands.prAddCommand;
 import Funcions.prCommands.prCommandExecutor;
+import Funcions.prCommands.prMoveCommand;
 import Funcions.prCommands.prRemoveCommand;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.SmartProtocolGenerator;
 import Organization.TherapyProtocol;
 import Organization.TherapyModule;
+import Protocol.ProtocolComponent;
 import medsim.ClinicalProfileType;
 
 import java.util.List;
@@ -230,6 +232,25 @@ public class ProtocolEditorController {
 
     private RemoveExerciseResult removeFailure(String message) {
         return new RemoveExerciseResult(null, message);
+    }
+
+    String tryMoveExerciseInProtocol(TherapyProtocol protocol, int fromIndex, int toIndex,
+                                     List<ProtocolComponent> displayedOrder, prCommandExecutor executor) {
+        if (!protocols.getProtocols().contains(protocol)) {
+            return "The protocol does not exist.";
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return "Choose New Session before reordering this protocol in the editor.";
+        }
+        if (!protocol.getComponents().equals(displayedOrder)) {
+            return "The protocol order changed. Reopen the editor and try again.";
+        }
+        try {
+            executor.execute(new prMoveCommand(protocol, fromIndex, toIndex));
+            return null;
+        } catch (IllegalArgumentException exception) {
+            return exception.getMessage();
+        }
     }
 
     /** Outcome of grouping protocol exercises into a named therapy module. */
