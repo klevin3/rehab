@@ -323,6 +323,16 @@
     -fx-text-fill: #0B3B37;
 }
 
+.table-row-cell:active-exercise {
+    -fx-background-color: #0F766E, #D5E9E7;
+    -fx-background-insets: 0, 0 0 0 3;
+}
+
+.table-row-cell:active-exercise .table-cell {
+    -fx-font-weight: bold;
+    -fx-text-fill: #134E4A;
+}
+
 /* titled boxes (session monitor, mode, telemetry) */
 .titled-pane > .title {
     -fx-background-color: #D5E9E7;

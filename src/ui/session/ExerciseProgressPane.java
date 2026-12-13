@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
@@ -22,6 +23,7 @@ import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -46,6 +48,7 @@ public final class ExerciseProgressPane extends TitledPane {
     private record ExerciseRow(RehabilitationExercise exercise) {}
 
     private static final ExerciseRow ADD_ROW = new ExerciseRow(null);
+    private static final PseudoClass ACTIVE_EXERCISE = PseudoClass.getPseudoClass("active-exercise");
     private static final String PROGRESS_HEADER_STYLE = "-fx-background-color: -fx-inner-border, -fx-body-color; "
             + "-fx-background-insets: 0, 1; -fx-font-weight: bold;";
 
@@ -252,11 +255,6 @@ public final class ExerciseProgressPane extends TitledPane {
             exerciseTable.scrollTo(index);
         }
         activeRow.set(index);
-        if (index >= 0) {
-            exerciseTable.getSelectionModel().clearAndSelect(index);
-        } else {
-            exerciseTable.getSelectionModel().clearSelection();
-        }
     }
 
     private void renderStrategyValue(ExerciseProgress progress) {
@@ -292,10 +290,6 @@ public final class ExerciseProgressPane extends TitledPane {
             rows.add(ADD_ROW);
         }
         exerciseTable.getItems().setAll(rows);
-        int index = activeRow.get();
-        if (index >= 0 && exercises != null && index < exercises.size()) {
-            exerciseTable.getSelectionModel().clearAndSelect(index);
-        }
     }
 
     // Redraws the changed sequence while restoring the exact active exercise progress snapshot.
@@ -387,18 +381,13 @@ public final class ExerciseProgressPane extends TitledPane {
                 detailColumn("Maximum safe heart rate", 148,
                         exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm())),
                 actionColumn));
-        table.setRowFactory(view -> {
-            TableRow<ExerciseRow> row = new TableRow<>();
-            var active = row.emptyProperty().not()
-                    .and(row.indexProperty().isEqualTo(activeRow));
-            row.styleProperty().bind(Bindings.when(active)
-                    .then("-fx-background: #99D5CF; -fx-font-weight: bold;")
-                    .otherwise(""));
-            return row;
-        });
-        table.getSelectionModel().selectedIndexProperty().addListener((observable, previous, selected) -> {
-            if (selected.intValue() >= 0 && selected.intValue() != activeRow.get()) {
-                table.getSelectionModel().clearSelection();
+        table.setRowFactory(view -> new TableRow<>() {
+            private final BooleanBinding active = emptyProperty().not()
+                    .and(indexProperty().isEqualTo(activeRow));
+
+            {
+                active.addListener((observable, wasActive, isActive) ->
+                        pseudoClassStateChanged(ACTIVE_EXERCISE, isActive));
             }
         });
         table.setSkin(new TableViewSkin<>(table) {
