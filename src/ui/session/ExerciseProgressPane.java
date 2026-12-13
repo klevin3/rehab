@@ -1,6 +1,5 @@
 package ui.session;
 
-import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
@@ -41,7 +40,9 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
 import ui.ExerciseCatalogController;
+import ui.ExerciseCatalogTableModel;
 import ui.ClinicalTagsView;
 import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
@@ -129,7 +130,9 @@ public final class ExerciseProgressPane extends TitledPane {
         progressCell.setPrefHeight(ACTION_BUTTON_HEIGHT);
         var progressPosition = trackRowPosition(actionLane, progressCell, renderedActiveRow, activeRow);
         progressCell.visibleProperty().bind(progressPosition.greaterThanOrEqualTo(0));
-        addSelectedExerciseControls(actionLane, sessionController, sessionState, progress);
+        var editableProtocol = Bindings.createBooleanBinding(sessionController::canReorderUpcomingExercises,
+                sessionState, additionProtocol);
+        addSelectedExerciseControls(actionLane, sessionController, sessionState, progress, editableProtocol);
         addCatalogExerciseControls(actionLane, sessionController);
         Pane strategyLane = createStrategyLane(progressCell, progress, sessionState);
         HBox exerciseList = new HBox(3, exerciseTable, actionLane, strategyLane);
@@ -213,7 +216,8 @@ public final class ExerciseProgressPane extends TitledPane {
 
     private void addSelectedExerciseControls(Pane actionLane, SessionMonitorController controller,
                                               ObservableValue<SessionState> sessionState,
-                                              ObservableValue<ExerciseProgress> progress) {
+                                              ObservableValue<ExerciseProgress> progress,
+                                              BooleanBinding editableProtocol) {
         var selection = exerciseTable.getSelectionModel();
         var selectedIndex = selection.selectedIndexProperty();
         var up = createMoveButton("↑", "Move exercise up", -1, controller, sessionState);
@@ -244,10 +248,9 @@ public final class ExerciseProgressPane extends TitledPane {
         actionLane.getChildren().add(buttons);
         buttons.prefWidthProperty().bind(actionLane.widthProperty());
         var position = trackRowPosition(actionLane, buttons, renderedSelectedRow, selectedIndex);
-        var activeProtocol = Bindings.createBooleanBinding(controller::canReorderUpcomingExercises, sessionState);
         var exerciseSelected = Bindings.createBooleanBinding(() -> selectedRowExercise() != null,
                 selection.selectedItemProperty());
-        buttons.visibleProperty().bind(activeProtocol.and(exerciseSelected)
+        buttons.visibleProperty().bind(editableProtocol.and(exerciseSelected)
                 .and(selectedIndex.greaterThan(activeRow)).and(position.greaterThanOrEqualTo(0)));
     }
 
@@ -412,27 +415,38 @@ public final class ExerciseProgressPane extends TitledPane {
         TableView<ExerciseRow> table = new TableView<>();
         table.setFocusTraversable(false);
         var position = new TableColumn<ExerciseRow, ExerciseRow>("#");
-        position.setPrefWidth(35);
+        position.setPrefWidth(28);
+        position.setResizable(false);
         position.setSortable(false);
         position.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
         position.setCellFactory(column -> new TableCell<>() {
+            {
+                setAlignment(Pos.CENTER);
+                setPadding(new Insets(0, 2, 0, 2));
+            }
+
             @Override
             protected void updateItem(ExerciseRow item, boolean empty) {
                 super.updateItem(item, empty);
                 setText(empty || item == null || item == ADD_ROW ? null : Integer.toString(getIndex() + 1));
             }
         });
+        var district = detailColumn(ExerciseCatalogTableModel.DISTRICT_COLUMN, 110,
+                exercise -> ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict()));
+        district.setMinWidth(90);
+        var heartRate = detailColumn(ExerciseCatalogTableModel.HEART_RATE_COLUMN, 102,
+                exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm()));
+        heartRate.setResizable(false);
         table.getColumns().setAll(List.of(
                 position,
                 exerciseNameColumn(),
-                detailColumn("District", 90,
-                        exercise -> ExerciseCatalogController.formatDistrict(exercise.getAnatomicalDistrict())),
-                detailColumn("Goal type", 79,
-                        exercise -> exercise.getGoal().type() == ExerciseGoal.Type.DURATION ? "Duration" : "Repetitions"),
-                detailColumn("Target", 64, exercise -> ExerciseCatalogController.formatGoal(exercise.getGoal())),
-                detailColumn("Target intensity", 94, exercise -> exercise.getTargetIntensity() + "/10"),
-                detailColumn("Maximum safe heart rate", 148,
-                        exercise -> ExerciseCatalogController.formatHeartRate(exercise.getMaxSafeHeartRateBpm()))));
+                district,
+                detailColumn(ExerciseCatalogTableModel.GOAL_COLUMN, 70,
+                        exercise -> ExerciseCatalogController.formatGoal(exercise.getGoal())),
+                detailColumn(ExerciseCatalogTableModel.INTENSITY_COLUMN, 74,
+                        exercise -> exercise.getTargetIntensity() + "/10"),
+                heartRate,
+                clinicalTagsColumn()));
         table.setRowFactory(view -> new TableRow<>() {
             private final BooleanBinding active = emptyProperty().not()
                     .and(indexProperty().isEqualTo(activeRow));
@@ -524,31 +538,56 @@ public final class ExerciseProgressPane extends TitledPane {
     }
 
     private TableColumn<ExerciseRow, ExerciseRow> exerciseNameColumn() {
-        var column = new TableColumn<ExerciseRow, ExerciseRow>("Name");
-        column.setPrefWidth(190);
+        var column = new TableColumn<ExerciseRow, ExerciseRow>(ExerciseCatalogTableModel.NAME_COLUMN);
+        column.setMinWidth(180);
+        column.setPrefWidth(260);
         column.setSortable(false);
         column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
         column.setCellFactory(ignored -> new TableCell<>() {
+            private final Text name = new Text();
             private SessionExercisePicker picker;
+
+            {
+                name.fontProperty().bind(fontProperty());
+                name.fillProperty().bind(textFillProperty());
+                name.wrappingWidthProperty().bind(Bindings.createDoubleBinding(() -> {
+                    var insets = getInsets();
+                    return Math.max(0, column.getWidth() - insets.getLeft() - insets.getRight());
+                }, column.widthProperty(), insetsProperty()));
+            }
 
             @Override
             protected void updateItem(ExerciseRow row, boolean empty) {
                 super.updateItem(row, empty);
                 if (empty || row == null) {
                     setGraphic(null);
-                    setTooltip(null);
                 } else if (row == ADD_ROW) {
                     if (picker == null) {
                         picker = new SessionExercisePicker(catalogExercises, selectedExercise);
                     }
                     setGraphic(picker);
-                    setTooltip(null);
                 } else {
-                    RehabilitationExercise exercise = row.exercise();
-                    Label name = new Label(exercise.name());
-                    setGraphic(new VBox(1, name, new ClinicalTagsView(exercise)));
-                    setTooltip(new Tooltip(exercise.getClinicalTagsDescription()));
+                    name.setText(row.exercise().name());
+                    setGraphic(name);
                 }
+            }
+        });
+        return column;
+    }
+
+    private TableColumn<ExerciseRow, RehabilitationExercise> clinicalTagsColumn() {
+        var column = new TableColumn<ExerciseRow, RehabilitationExercise>(ExerciseCatalogTableModel.CLINICAL_TAGS_COLUMN);
+        column.setPrefWidth(136);
+        column.setSortable(false);
+        column.setCellValueFactory(cell -> cell.getValue() == ADD_ROW
+                ? selectedExercise : new ReadOnlyObjectWrapper<>(cell.getValue().exercise()));
+        column.setCellFactory(ignored -> new TableCell<>() {
+            @Override
+            protected void updateItem(RehabilitationExercise exercise, boolean empty) {
+                super.updateItem(exercise, empty);
+                boolean hasExercise = !empty && exercise != null;
+                setGraphic(hasExercise ? new ClinicalTagsView(exercise) : null);
+                setTooltip(hasExercise ? new Tooltip(exercise.getClinicalTagsDescription()) : null);
             }
         });
         return column;

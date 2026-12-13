@@ -41,6 +41,35 @@ class SessionMonitorControllerTest {
     }
 
     @Test
+    void movesAndRemovesSelectedProtocolExercisesBeforeStart() {
+        var first = exercise("Squat", ExerciseGoal.Type.REPETITIONS, 10);
+        var second = exercise("Step-up", ExerciseGoal.Type.REPETITIONS, 10);
+        var protocol = protocolWith(first, second);
+        var session = new SessionStateHarness();
+        var controller = new SessionMonitorController(session.sessionStateProperty());
+        var idle = (IdleState) session.sessionStateProperty().get();
+        assertFalse(controller.canMoveUpcomingExercise(1, -1, second));
+        assertFalse(controller.canRemoveUpcomingExercise(1, second));
+
+        idle.setup().modeProperty().set(SessionSetup.Mode.PROTOCOL);
+        idle.setup().protocolProperty().set(protocol);
+        assertTrue(controller.canReorderUpcomingExercises());
+        assertTrue(controller.canMoveUpcomingExercise(1, -1, second));
+        assertEquals(0, controller.moveUpcomingExercise(1, -1, second).orElseThrow());
+        assertEquals(List.of(second, first), protocol.getExercises());
+        assertFalse(controller.canRemoveUpcomingExercise(1, second));
+        assertTrue(controller.canRemoveUpcomingExercise(0, second));
+        assertTrue(controller.removeUpcomingExercise(0, second).successful());
+        assertEquals(List.of(first), protocol.getExercises());
+        assertSame(idle, session.sessionStateProperty().get());
+
+        assertTrue(controller.undo(protocol));
+        assertEquals(List.of(second, first), protocol.getExercises());
+        session.startProtocolSession(protocol);
+        assertSame(second, session.getCurrentExercise());
+    }
+
+    @Test
     void historyAllowsUpcomingAdditionsAndProtectsTheCurrentExercise() {
         var session = new SessionStateHarness();
         var idle = (IdleState) session.sessionStateProperty().get();
@@ -207,7 +236,7 @@ class SessionMonitorControllerTest {
     }
 
     @Test
-    void removesDuringNormalPauseAndRejectsSingleEndedCompletedAndIdleSessions() {
+    void removesDuringNormalPauseAndRejectsSingleEndedCompletedAndUnconfiguredSessions() {
         var active = exercise("Active squat", ExerciseGoal.Type.DURATION, 60);
         var future = exercise("Planned step-up", ExerciseGoal.Type.REPETITIONS, 10);
         var protocol = protocolWith(active, future);
