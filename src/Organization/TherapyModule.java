@@ -87,6 +87,10 @@ public final class TherapyModule implements ProtocolComponent {
 
     /** Adds a child component while preventing duplicate members and cyclic trees. */
     public void addComponent(ProtocolComponent component) {
+        insertComponentAt(components.size(), component);
+    }
+
+    void insertComponentAt(int index, ProtocolComponent component) {
         ProtocolComponent child = Objects.requireNonNull(component, "component");
         if (components.stream().anyMatch(existing -> existing == child)) {
             throw new IllegalArgumentException("The component is already in this module");
@@ -94,7 +98,7 @@ public final class TherapyModule implements ProtocolComponent {
         if (containsIdentity(child, this, Collections.newSetFromMap(new IdentityHashMap<>()))) {
             throw new IllegalArgumentException("A module cannot contain itself or one of its ancestors");
         }
-        components.add(child);
+        components.add(index, child);
     }
 
     /** Removes and returns the child at the requested zero-based position. */

@@ -3,6 +3,7 @@ package ui.session;
 import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.RehabilitationExercise;
+import Organization.TherapyProtocol;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -59,24 +60,22 @@ public final class ExerciseProgressPane extends TitledPane {
     private final Label upcomingExerciseMessage = new Label();
     private final ObservableList<RehabilitationExercise> catalogExercises = FXCollections.observableArrayList();
     private final ObjectProperty<RehabilitationExercise> selectedExercise = new SimpleObjectProperty<>();
+    private final SimpleListProperty<RehabilitationExercise> exerciseListSource = new SimpleListProperty<>();
     private final TableView<ExerciseRow> exerciseTable;
 
     // Binds the exercise list and owns its progress and upcoming-exercise controls.
     ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
                          ObservableValue<ExerciseProgress> progress, Runnable onDone, Runnable onSkip,
                          Runnable onSkipModule,
-                         ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController) {
+                         ObjectProperty<SessionState> sessionState, SessionMonitorController sessionController,
+                         ObservableObjectValue<TherapyProtocol> additionProtocol) {
         exerciseTable = createExerciseTable(progress, sessionController);
-        var exerciseListSource = new SimpleListProperty<RehabilitationExercise>();
         exerciseListSource.bind(exercises);
-        var canAddUpcoming = Bindings.createBooleanBinding(
-                () -> sessionState.get().canAddUpcomingExercise(), sessionState);
-        Runnable refreshTableRows = () -> refreshTableRows(exerciseListSource.get(), canAddUpcoming.get());
+        Runnable refreshTableRows = () -> refreshTableRows(
+                exerciseListSource.get(), additionProtocol.getValue() != null);
         exerciseListSource.addListener((ListChangeListener<RehabilitationExercise>) change -> refreshTableRows.run());
-        canAddUpcoming.addListener((observable, old, current) -> {
-            if (!current) {
-                selectedExercise.set(null);
-            }
+        additionProtocol.addListener((observable, old, current) -> {
+            selectedExercise.set(null);
             refreshTableRows.run();
         });
         sessionState.addListener((observable, old, current) -> exerciseTable.refresh());
@@ -124,15 +123,16 @@ public final class ExerciseProgressPane extends TitledPane {
         undo.getStyleClass().add("history-arrow-button");
         undo.setAccessibleText("Undo");
         undo.setTooltip(new Tooltip("Undo"));
-        undo.setDisable(true);
         Button redo = new Button("↷");
         redo.getStyleClass().add("history-arrow-button");
         redo.setAccessibleText("Redo");
         redo.setTooltip(new Tooltip("Redo"));
-        redo.setDisable(true);
+        additionProtocol.addListener((observable, old, protocol) ->
+                connectHistoryButtons(undo, redo, protocol, sessionController, sessionState, progress));
+        connectHistoryButtons(undo, redo, additionProtocol.getValue(), sessionController, sessionState, progress);
         HBox historyControls = new HBox(8, undo, redo);
         historyControls.setAlignment(Pos.CENTER_LEFT);
-        historyControls.visibleProperty().bind(canAddUpcoming);
+        historyControls.visibleProperty().bind(undo.visibleProperty().or(redo.visibleProperty()));
         historyControls.managedProperty().bind(historyControls.visibleProperty());
         upcomingExerciseMessage.setWrapText(true);
         upcomingExerciseMessage.visibleProperty().bind(upcomingExerciseMessage.textProperty().isNotEmpty());
@@ -150,6 +150,42 @@ public final class ExerciseProgressPane extends TitledPane {
         doneButton.setOnAction(event -> onDone.run());
         progress.addListener((observable, old, current) -> renderProgress(current));
         renderProgress(progress.getValue());
+    }
+
+    private void connectHistoryButtons(Button undo, Button redo, TherapyProtocol protocol,
+                                       SessionMonitorController sessionController,
+                                       ObservableValue<SessionState> sessionState,
+                                       ObservableValue<ExerciseProgress> progress) {
+        undo.visibleProperty().unbind();
+        redo.visibleProperty().unbind();
+        undo.disableProperty().unbind();
+        redo.disableProperty().unbind();
+        if (protocol == null) {
+            undo.setVisible(false);
+            redo.setVisible(false);
+            undo.setOnAction(null);
+            redo.setOnAction(null);
+            return;
+        }
+        var executor = sessionController.executorFor(protocol);
+        undo.visibleProperty().bind(executor.isUndoStackNotEmptyProperty());
+        redo.visibleProperty().bind(executor.isRedoStackNotEmptyProperty());
+        undo.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> !sessionController.canUndo(protocol), executor.nextUndoCommandProperty(),
+                sessionState, progress, protocol.getExercises(), protocol.getComponents()));
+        redo.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> !sessionController.canRedo(protocol), executor.nextRedoCommandProperty(),
+                sessionState, progress, protocol.getExercises(), protocol.getComponents()));
+        undo.setOnAction(event -> {
+            if (sessionController.undo(protocol)) {
+                upcomingExerciseMessage.setText("Exercise change undone.");
+            }
+        });
+        redo.setOnAction(event -> {
+            if (sessionController.redo(protocol)) {
+                upcomingExerciseMessage.setText("Exercise change redone.");
+            }
+        });
     }
 
     private Pane createStrategyLane(HBox progressCell, ObservableValue<ExerciseProgress> progress,
@@ -245,14 +281,14 @@ public final class ExerciseProgressPane extends TitledPane {
         return "%02d:%02d".formatted(seconds / 60, seconds % 60);
     }
 
-    private void refreshTableRows(List<RehabilitationExercise> exercises, boolean canAddUpcoming) {
+    private void refreshTableRows(List<RehabilitationExercise> exercises, boolean showAddRow) {
         var rows = new ArrayList<ExerciseRow>();
         if (exercises != null) {
             for (var exercise : exercises) {
                 rows.add(new ExerciseRow(exercise));
             }
         }
-        if (canAddUpcoming) {
+        if (showAddRow) {
             rows.add(ADD_ROW);
         }
         exerciseTable.getItems().setAll(rows);
@@ -296,7 +332,7 @@ public final class ExerciseProgressPane extends TitledPane {
 
             {
                 add.getStyleClass().add("session-add-button");
-                add.setAccessibleText("Add the selected exercise to the session");
+                add.setAccessibleText("Add the selected exercise to the protocol");
                 add.setTooltip(new Tooltip("Add selected exercise"));
                 add.disableProperty().bind(selectedExercise.isNull());
                 add.setOnAction(event -> {

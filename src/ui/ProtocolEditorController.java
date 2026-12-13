@@ -3,8 +3,9 @@ package ui;
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseContraindication;
-import Funcions.commands.addCommand;
-import Funcions.commands.commandExecutor;
+import Funcions.prCommands.prAddCommand;
+import Funcions.prCommands.prCommandExecutor;
+import Funcions.prCommands.prRemoveCommand;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.SmartProtocolGenerator;
@@ -165,7 +166,7 @@ public class ProtocolEditorController {
     }
 
     AddExerciseResult tryAddExerciseToProtocol(TherapyProtocol protocol, RehabilitationExercise exercise,
-                                              commandExecutor executor) {
+                                              prCommandExecutor executor) {
         if (protocol == null) {
             return addFailure("Select a protocol");
         }
@@ -182,7 +183,7 @@ public class ProtocolEditorController {
         if (executor == null) {
             protocol.addExercise(exercise);
         } else {
-            executor.execute(new addCommand(protocol, exercise));
+            executor.execute(new prAddCommand(protocol, exercise));
         }
         return new AddExerciseResult(exercise, null);
     }
@@ -200,6 +201,11 @@ public class ProtocolEditorController {
 
     // E1-12: remove the exercise at the given position of a protocol; the catalog is not changed
     public RemoveExerciseResult tryRemoveExerciseFromProtocol(TherapyProtocol protocol, int exerciseIndex) {
+        return tryRemoveExerciseFromProtocol(protocol, exerciseIndex, null);
+    }
+
+    RemoveExerciseResult tryRemoveExerciseFromProtocol(TherapyProtocol protocol, int exerciseIndex,
+                                                       prCommandExecutor executor) {
         if (protocol == null) {
             return removeFailure("Select a protocol");
         }
@@ -214,7 +220,12 @@ public class ProtocolEditorController {
                     + "Choose New Session to release it.");
         }
 
-        return new RemoveExerciseResult(protocol.removeExerciseAt(exerciseIndex), null);
+        if (executor == null) {
+            return new RemoveExerciseResult(protocol.removeExerciseAt(exerciseIndex), null);
+        }
+        var exercise = protocol.getExercises().get(exerciseIndex);
+        executor.execute(new prRemoveCommand(protocol, exerciseIndex));
+        return new RemoveExerciseResult(exercise, null);
     }
 
     private RemoveExerciseResult removeFailure(String message) {

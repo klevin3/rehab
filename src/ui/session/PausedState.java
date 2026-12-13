@@ -56,11 +56,6 @@ final class PausedState extends SessionState {
     }
 
     @Override
-    boolean addUpcomingExercise(RehabilitationExercise exercise) {
-        return run.addUpcomingExercise(exercise);
-    }
-
-    @Override
     boolean canRemoveUpcomingExercise(int index, RehabilitationExercise exercise) {
         return run.canRemoveUpcomingExercise(index, exercise);
     }

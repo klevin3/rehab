@@ -4,7 +4,7 @@ import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseContraindication;
-import Funcions.commands.protocolUndoManager;
+import Funcions.prCommands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
@@ -338,12 +338,12 @@ public class ProtocolsPanel extends BorderPane {
         undo.getStyleClass().add("history-arrow-button");
         undo.setAccessibleText("Undo");
         undo.setTooltip(new Tooltip("Undo"));
-        undo.visibleProperty().bind(executor.canUndoProperty());
+        undo.visibleProperty().bind(executor.isUndoStackNotEmptyProperty());
         Button redo = new Button("↷");
         redo.getStyleClass().add("history-arrow-button");
         redo.setAccessibleText("Redo");
         redo.setTooltip(new Tooltip("Redo"));
-        redo.visibleProperty().bind(executor.canRedoProperty());
+        redo.visibleProperty().bind(executor.isRedoStackNotEmptyProperty());
         Runnable refreshAfterHistory = () -> {
             protocolExercises.getSelectionModel().clearSelection();
             refreshProtocolTree(protocolRoot, protocol);
@@ -371,8 +371,7 @@ public class ProtocolsPanel extends BorderPane {
         remove.setOnAction(event -> {
             var selectedItems = List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
             var componentIndices = selectedItems.stream()
-                    .map(TreeItem::getValue)
-                    .map(protocol.getComponents()::indexOf)
+                    .map(protocolRoot.getChildren()::indexOf)
                     .sorted()
                     .toList();
             boolean changed = false;
@@ -386,7 +385,7 @@ public class ProtocolsPanel extends BorderPane {
                 int exerciseIndex = protocol.getComponents().subList(0, componentIndex).stream()
                         .mapToInt(component -> component.getExercises().size())
                         .sum();
-                var result = controller.tryRemoveExerciseFromProtocol(protocol, exerciseIndex);
+                var result = controller.tryRemoveExerciseFromProtocol(protocol, exerciseIndex, executor);
                 if (!result.isSuccess()) {
                     status.setText(result.errorMessage());
                     break;
@@ -413,6 +412,7 @@ public class ProtocolsPanel extends BorderPane {
                 return;
             }
             status.setText("Created module: " + result.module().getName());
+            executor.clear();
             refreshProtocolTree(protocolRoot, protocol);
         });
 
@@ -431,6 +431,7 @@ public class ProtocolsPanel extends BorderPane {
             protocolExercises.getSelectionModel().clearSelection();
             refreshProtocolTree(protocolRoot, protocol);
             status.setText("Deleted module: " + module.getName());
+            executor.clear();
         });
 
         Button ungroupModule = new Button("Ungroup");
@@ -448,6 +449,7 @@ public class ProtocolsPanel extends BorderPane {
             protocolExercises.getSelectionModel().clearSelection();
             refreshProtocolTree(protocolRoot, protocol);
             status.setText("Ungrouped module: " + module.getName());
+            executor.clear();
         });
 
         Button addToModule = new Button("Add to group");
@@ -465,6 +467,7 @@ public class ProtocolsPanel extends BorderPane {
                 return;
             }
             status.setText("Added exercises to " + module.getName());
+            executor.clear();
             refreshProtocolTree(protocolRoot, protocol);
             protocolRoot.getChildren().stream()
                     .filter(item -> item.getValue() == module)
@@ -514,6 +517,7 @@ public class ProtocolsPanel extends BorderPane {
                     return;
                 }
                 status.setText("Created module: " + result.module().getName());
+                executor.clear();
                 protocolExercises.getSelectionModel().clearSelection();
                 refreshProtocolTree(protocolRoot, protocol);
             });

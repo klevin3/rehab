@@ -7,8 +7,9 @@ import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseSafetyLimits;
 import Exercise.RehabilitationExercise;
-import Funcions.commands.commandExecutor;
-import Funcions.commands.editExerciseCommand;
+import Funcions.exCommands.exCommandExecutor;
+import Funcions.exCommands.exCommandInterface;
+import Funcions.exCommands.exEditCommand;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
 import Organization.TherapyProtocol;
@@ -18,12 +19,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.value.ObservableValue;
 
 public class ExerciseCatalogController {
     private final ExerciseCatalog catalog;
     private final Protocols protocols;
-    private final commandExecutor editExecutor = new commandExecutor();
+    private final ObservableValue<RehabilitationExercise> currentExercise;
+    private final exCommandExecutor editExecutor = new exCommandExecutor();
 
     public ExerciseCatalogController() {
         this(new ExerciseCatalog());
@@ -35,8 +41,14 @@ public class ExerciseCatalogController {
 
     // the protocols are needed to know whether a catalog exercise is in use
     public ExerciseCatalogController(ExerciseCatalog catalog, Protocols protocols) {
+        this(catalog, protocols, new ReadOnlyObjectWrapper<>());
+    }
+
+    ExerciseCatalogController(ExerciseCatalog catalog, Protocols protocols,
+                              ObservableValue<RehabilitationExercise> currentExercise) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.protocols = Objects.requireNonNull(protocols, "protocols");
+        this.currentExercise = Objects.requireNonNull(currentExercise, "currentExercise");
     }
 
     /** Outcome of a form submission, with an error message when creation fails. */
@@ -149,7 +161,7 @@ public class ExerciseCatalogController {
         }
         try {
             FormValues values = readFormValues(district, goalType, targetText, maxSafeHeartRateText, targetIntensityText);
-            editExecutor.execute(new editExerciseCommand(catalog, exercise, name, district, values.goal(),
+            editExecutor.execute(new exEditCommand(catalog, exercise, name, district, values.goal(),
                     values.targetIntensity(), values.maxSafeHeartRateBpm(), clinicalTags, contraindications));
             return new CreationResult(exercise, null);
         } catch (IllegalArgumentException | NullPointerException exception) {
@@ -157,20 +169,37 @@ public class ExerciseCatalogController {
         }
     }
 
-    ReadOnlyBooleanProperty canUndoProperty() {
-        return editExecutor.canUndoProperty();
+    ReadOnlyBooleanProperty isUndoStackNotEmptyProperty() {
+        return editExecutor.isUndoStackNotEmptyProperty();
     }
 
-    ReadOnlyBooleanProperty canRedoProperty() {
-        return editExecutor.canRedoProperty();
+    ReadOnlyBooleanProperty isRedoStackNotEmptyProperty() {
+        return editExecutor.isRedoStackNotEmptyProperty();
     }
 
     boolean undoEdit() {
-        return editExecutor.undo();
+        return !targetsCurrentExercise(editExecutor.nextUndoCommandProperty().get()) && editExecutor.undo();
     }
 
     boolean redoEdit() {
-        return editExecutor.redo();
+        return !targetsCurrentExercise(editExecutor.nextRedoCommandProperty().get()) && editExecutor.redo();
+    }
+
+    BooleanBinding undoEditBlocked() {
+        return editBlocked(editExecutor.nextUndoCommandProperty());
+    }
+
+    BooleanBinding redoEditBlocked() {
+        return editBlocked(editExecutor.nextRedoCommandProperty());
+    }
+
+    private BooleanBinding editBlocked(ObservableValue<exCommandInterface> nextCommand) {
+        return Bindings.createBooleanBinding(
+                () -> targetsCurrentExercise(nextCommand.getValue()), nextCommand, currentExercise);
+    }
+
+    private boolean targetsCurrentExercise(exCommandInterface command) {
+        return command != null && command.exercise() == currentExercise.getValue();
     }
 
     /**
@@ -187,8 +216,7 @@ public class ExerciseCatalogController {
         }
         try {
             catalog.deleteExercise(exercise);
-            editExecutor.removeDeletedInstances(
-                    command -> command instanceof editExerciseCommand edit && edit.checkInstance(exercise));
+            editExecutor.removeDeletedInstances(command -> command.exercise() == exercise);
             return new CreationResult(exercise, null);
         } catch (IllegalArgumentException exception) {
             return failure(exception.getMessage());

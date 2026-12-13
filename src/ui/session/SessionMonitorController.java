@@ -1,6 +1,11 @@
 package ui.session;
 
 import Exercise.RehabilitationExercise;
+import Funcions.prCommands.prAddCommand;
+import Funcions.prCommands.prCommandExecutor;
+import Funcions.prCommands.protocolUndoManager;
+import Funcions.prCommands.prRemoveCommand;
+import Organization.TherapyProtocol;
 import javafx.beans.property.ObjectProperty;
 
 /** Coordinates upcoming-exercise changes between the monitor and the active session state. */
@@ -9,9 +14,53 @@ final class SessionMonitorController {
     record RemovalResult(boolean successful, String message) {}
 
     private final ObjectProperty<SessionState> currentState;
+    private final protocolUndoManager undoManager;
 
     SessionMonitorController(ObjectProperty<SessionState> currentState) {
+        this(currentState, new protocolUndoManager());
+    }
+
+    SessionMonitorController(ObjectProperty<SessionState> currentState, protocolUndoManager undoManager) {
         this.currentState = currentState;
+        this.undoManager = undoManager;
+    }
+
+    TherapyProtocol protocolForAddition() {
+        SessionState state = currentState.get();
+        if (state instanceof IdleState idle && idle.setup().modeProperty().get() == SessionSetup.Mode.PROTOCOL) {
+            return idle.setup().protocolProperty().get();
+        }
+        RunningState run = state.run();
+        return run == null ? null : run.protocol();
+    }
+
+    prCommandExecutor executorFor(TherapyProtocol protocol) {
+        return undoManager.getExecutor(protocol);
+    }
+
+    boolean canUndo(TherapyProtocol protocol) {
+        var command = executorFor(protocol).nextUndoCommandProperty().get();
+        return command != null && command.firstAffectedIndexOnUndo() > activeExerciseIndex(protocol);
+    }
+
+    boolean canRedo(TherapyProtocol protocol) {
+        var command = executorFor(protocol).nextRedoCommandProperty().get();
+        return command != null && command.firstAffectedIndexOnRedo() > activeExerciseIndex(protocol);
+    }
+
+    boolean undo(TherapyProtocol protocol) {
+        return canUndo(protocol) && executorFor(protocol).undo();
+    }
+
+    boolean redo(TherapyProtocol protocol) {
+        return canRedo(protocol) && executorFor(protocol).redo();
+    }
+
+    private int activeExerciseIndex(TherapyProtocol protocol) {
+        SessionState state = currentState.get();
+        RunningState run = state.run();
+        return state.isActive() && run != null && run.protocol() == protocol
+                ? run.exerciseProgressProperty().get().index() : -1;
     }
 
     /** Adds a catalog exercise to the future run plan and its source protocol. */
@@ -20,16 +69,12 @@ final class SessionMonitorController {
             return addFailure("Select an exercise from the catalog to add.");
         }
 
-        SessionState state = currentState.get();
-        RunningState run = state.run();
-        if (run == null || run.protocol() == null || !state.canAddUpcomingExercise()) {
-            return addFailure("Adding an exercise is available only in a running or normally paused protocol session.");
+        TherapyProtocol protocol = protocolForAddition();
+        if (protocol == null) {
+            return addFailure("Select a therapy protocol before adding an exercise.");
         }
-        if (!state.addUpcomingExercise(exercise)) {
-            return addFailure("The exercise could not be added. The session plan has not changed.");
-        }
-        return new AdditionResult(true,
-                "Added " + exercise.name() + " to the session plan and therapy protocol.");
+        executorFor(protocol).execute(new prAddCommand(protocol, exercise));
+        return new AdditionResult(true, "Added " + exercise.name() + " to " + protocol.name() + ".");
     }
 
     boolean canRemoveUpcomingExercise(int index, RehabilitationExercise exercise) {
@@ -59,9 +104,7 @@ final class SessionMonitorController {
         if (!state.canRemoveUpcomingExercise(index, exercise)) {
             return failure("The protocol changed. Refresh the session plan before removing this exercise.");
         }
-        if (!state.removeUpcomingExercise(index, exercise)) {
-            return failure("The session plan changed. Select the exercise again before removing it.");
-        }
+        executorFor(run.protocol()).execute(new prRemoveCommand(run.protocol(), index));
         return new RemovalResult(true, "Removed " + exercise.name() + " from the upcoming session plan.");
     }
 
