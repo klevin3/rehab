@@ -253,6 +253,50 @@ public class ProtocolEditorController {
         }
     }
 
+    /** Outcome of an undo or redo attempt for one registered protocol. */
+    public record HistoryResult(boolean changed, String errorMessage) {
+        public boolean isSuccess() {
+            return changed;
+        }
+    }
+
+    /** Undoes the most recent protocol edit when the protocol is available and editable. */
+    public HistoryResult tryUndoProtocolChange(TherapyProtocol protocol, prCommandExecutor executor) {
+        return applyProtocolHistory(protocol, executor, true);
+    }
+
+    /** Redoes the next protocol edit when the protocol is available and editable. */
+    public HistoryResult tryRedoProtocolChange(TherapyProtocol protocol, prCommandExecutor executor) {
+        return applyProtocolHistory(protocol, executor, false);
+    }
+
+    private HistoryResult applyProtocolHistory(
+            TherapyProtocol protocol,
+            prCommandExecutor executor,
+            boolean undo) {
+        if (protocol == null) {
+            return new HistoryResult(false, "Select a protocol.");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return new HistoryResult(false, "The protocol does not exist.");
+        }
+        if (executor == null) {
+            return new HistoryResult(false, "Protocol history is unavailable.");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return new HistoryResult(false,
+                    "Choose New Session before undoing or redoing edits to this protocol.");
+        }
+        try {
+            boolean changed = undo ? executor.undo() : executor.redo();
+            return changed
+                    ? new HistoryResult(true, null)
+                    : new HistoryResult(false, undo ? "There are no changes to undo." : "There are no changes to redo.");
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            return new HistoryResult(false, exception.getMessage());
+        }
+    }
+
     /** Moves an existing top-level module unless its protocol is retained by the current session. */
     public String tryMoveModuleInProtocol(TherapyProtocol protocol, TherapyModule module, int toIndex) {
         if (protocol == null) {

@@ -17,9 +17,21 @@ import java.util.List;
 import java.util.Set;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Map;
 
 /** A named therapy protocol. */
 public class TherapyProtocol {
+    /** Immutable deep snapshot of protocol module structure; exercise leaves retain catalog identity. */
+    public static final class StructureSnapshot {
+        private final TherapyProtocol owner;
+        private final List<ProtocolComponent> components;
+
+        private StructureSnapshot(TherapyProtocol owner, List<ProtocolComponent> components) {
+            this.owner = owner;
+            this.components = copyComponents(components);
+        }
+    }
+
     private final ReadOnlyStringWrapper name = new ReadOnlyStringWrapper();
     private final ReadOnlyObjectWrapper<ClinicalProfileType> targetProfile = new ReadOnlyObjectWrapper<>();
     private final ObservableList<ProtocolComponent> components = FXCollections.observableArrayList();
@@ -95,6 +107,85 @@ public class TherapyProtocol {
     /** Read-only observable view of top-level exercises and modules in protocol order. */
     public ObservableList<ProtocolComponent> getComponents() {
         return componentView;
+    }
+
+    /** Captures the current module tree for an atomic undoable module operation. */
+    public StructureSnapshot captureStructure() {
+        return new StructureSnapshot(this, components);
+    }
+
+    /** Reports whether the current protocol has the exact component tree stored in the snapshot. */
+    public boolean hasStructure(StructureSnapshot snapshot) {
+        return snapshot != null && snapshot.owner == this && sameComponents(components, snapshot.components);
+    }
+
+    /** Restores a prior module tree and reconciles prescription counts for its exercise occurrences. */
+    public void restoreStructure(StructureSnapshot snapshot) {
+        if (snapshot == null || snapshot.owner != this) {
+            throw new IllegalArgumentException("The protocol snapshot is invalid");
+        }
+        Map<RehabilitationExercise, Integer> currentCounts = exerciseOccurrenceCounts(components);
+        Map<RehabilitationExercise, Integer> targetCounts = exerciseOccurrenceCounts(snapshot.components);
+        Set<RehabilitationExercise> exercisesToUpdate =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        exercisesToUpdate.addAll(currentCounts.keySet());
+        exercisesToUpdate.addAll(targetCounts.keySet());
+        for (RehabilitationExercise exercise : exercisesToUpdate) {
+            int current = currentCounts.getOrDefault(exercise, 0);
+            int target = targetCounts.getOrDefault(exercise, 0);
+            if (current > target && exercise.getPrescriptionCount() < current - target) {
+                throw new IllegalStateException("Exercise prescription counts are no longer valid");
+            }
+        }
+        for (RehabilitationExercise exercise : exercisesToUpdate) {
+            int difference = targetCounts.getOrDefault(exercise, 0) - currentCounts.getOrDefault(exercise, 0);
+            for (int count = 0; count < difference; count++) {
+                exercise.recordPrescription();
+            }
+            for (int count = difference; count < 0; count++) {
+                exercise.removePrescriptionRecord();
+            }
+        }
+        components.setAll(copyComponents(snapshot.components));
+        refreshExerciseView();
+    }
+
+    private static List<ProtocolComponent> copyComponents(List<ProtocolComponent> source) {
+        return source.stream()
+                .map(component -> component instanceof TherapyModule module
+                        ? module.copyStructure()
+                        : component)
+                .toList();
+    }
+
+    private static boolean sameComponents(List<ProtocolComponent> first, List<ProtocolComponent> second) {
+        if (first.size() != second.size()) {
+            return false;
+        }
+        for (int index = 0; index < first.size(); index++) {
+            ProtocolComponent left = first.get(index);
+            ProtocolComponent right = second.get(index);
+            if (left instanceof TherapyModule leftModule && right instanceof TherapyModule rightModule) {
+                if (!leftModule.getName().equals(rightModule.getName())
+                        || !sameComponents(leftModule.getComponents(), rightModule.getComponents())) {
+                    return false;
+                }
+            } else if (left != right) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Map<RehabilitationExercise, Integer> exerciseOccurrenceCounts(
+            List<ProtocolComponent> source) {
+        Map<RehabilitationExercise, Integer> counts = new IdentityHashMap<>();
+        for (ProtocolComponent component : source) {
+            for (RehabilitationExercise exercise : component.getExercises()) {
+                counts.merge(exercise, 1, Integer::sum);
+            }
+        }
+        return counts;
     }
 
     /** Moves a standalone exercise to its final index among the top-level items. */

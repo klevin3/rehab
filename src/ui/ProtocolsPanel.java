@@ -5,13 +5,13 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseContraindication;
 import Funcions.prCommands.prCommandExecutor;
+import Funcions.prCommands.prModuleOperationCommand;
 import Funcions.prCommands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
@@ -401,9 +401,9 @@ public class ProtocolsPanel extends BorderPane {
             refreshProtocolTree(protocolRoot, protocol);
         };
         undo.setOnAction(event -> applyHistoryAction(
-                protocol, executor::undo, refreshAfterHistory, status, "Exercise change undone"));
+                protocol, executor, true, refreshAfterHistory, status, "Protocol change undone"));
         redo.setOnAction(event -> applyHistoryAction(
-                protocol, executor::redo, refreshAfterHistory, status, "Exercise change redone"));
+                protocol, executor, false, refreshAfterHistory, status, "Protocol change redone"));
 
         Button add = new Button("Add");
         add.getStyleClass().addAll("protocol-action-button", "protocol-catalog-add-button");
@@ -458,13 +458,17 @@ public class ProtocolsPanel extends BorderPane {
                 status.setText("Select a module to duplicate");
                 return;
             }
-            var result = controller.tryDuplicateModule(protocol, module);
-            if (!result.isSuccess()) {
-                status.setText(result.errorMessage());
+            Organization.TherapyModule[] duplicateResult = new Organization.TherapyModule[1];
+            if (!recordModuleChange(protocol, executor, () -> {
+                var result = controller.tryDuplicateModule(protocol, module);
+                if (!result.isSuccess()) {
+                    throw new IllegalArgumentException(result.errorMessage());
+                }
+                duplicateResult[0] = result.module();
+            }, status)) {
                 return;
             }
-            status.setText("Created module: " + result.module().getName());
-            executor.clear();
+            status.setText("Created module: " + duplicateResult[0].getName());
             refreshProtocolTree(protocolRoot, protocol);
         });
 
@@ -475,15 +479,17 @@ public class ProtocolsPanel extends BorderPane {
                 status.setText("Select a module to delete");
                 return;
             }
-            var result = controller.tryDeleteModule(protocol, module);
-            if (!result.isSuccess()) {
-                status.setText(result.errorMessage());
+            if (!recordModuleChange(protocol, executor, () -> {
+                var result = controller.tryDeleteModule(protocol, module);
+                if (!result.isSuccess()) {
+                    throw new IllegalArgumentException(result.errorMessage());
+                }
+            }, status)) {
                 return;
             }
             protocolExercises.getSelectionModel().clearSelection();
             refreshProtocolTree(protocolRoot, protocol);
             status.setText("Deleted module: " + module.getName());
-            executor.clear();
         });
 
         Button ungroupModule = new Button("Ungroup");
@@ -493,15 +499,17 @@ public class ProtocolsPanel extends BorderPane {
                 status.setText("Select a module to ungroup");
                 return;
             }
-            var result = controller.tryUngroupModule(protocol, module);
-            if (!result.isSuccess()) {
-                status.setText(result.errorMessage());
+            if (!recordModuleChange(protocol, executor, () -> {
+                var result = controller.tryUngroupModule(protocol, module);
+                if (!result.isSuccess()) {
+                    throw new IllegalArgumentException(result.errorMessage());
+                }
+            }, status)) {
                 return;
             }
             protocolExercises.getSelectionModel().clearSelection();
             refreshProtocolTree(protocolRoot, protocol);
             status.setText("Ungrouped module: " + module.getName());
-            executor.clear();
         });
 
         Button moveModuleUp = new Button("↑");
@@ -524,13 +532,15 @@ public class ProtocolsPanel extends BorderPane {
             }
             List<RehabilitationExercise> selectedExercises =
                     List.copyOf(catalogExercises.getSelectionModel().getSelectedItems());
-            var result = controller.tryAddExercisesToModule(protocol, module, selectedExercises);
-            if (!result.isSuccess()) {
-                status.setText(result.errorMessage());
+            if (!recordModuleChange(protocol, executor, () -> {
+                var result = controller.tryAddExercisesToModule(protocol, module, selectedExercises);
+                if (!result.isSuccess()) {
+                    throw new IllegalArgumentException(result.errorMessage());
+                }
+            }, status)) {
                 return;
             }
             status.setText("Added exercises to " + module.getName());
-            executor.clear();
             refreshProtocolTree(protocolRoot, protocol);
             protocolRoot.getChildren().stream()
                     .filter(item -> item.getValue() == module)
@@ -574,13 +584,17 @@ public class ProtocolsPanel extends BorderPane {
             nameDialog.setHeaderText("Group the selected exercises");
             nameDialog.setContentText("Module name:");
             nameDialog.showAndWait().ifPresent(moduleName -> {
-                var result = controller.tryGroupExercisesInModule(protocol, moduleName, selectedExercises);
-                if (!result.isSuccess()) {
-                    status.setText(result.errorMessage());
+                Organization.TherapyModule[] createdModule = new Organization.TherapyModule[1];
+                if (!recordModuleChange(protocol, executor, () -> {
+                    var result = controller.tryGroupExercisesInModule(protocol, moduleName, selectedExercises);
+                    if (!result.isSuccess()) {
+                        throw new IllegalArgumentException(result.errorMessage());
+                    }
+                    createdModule[0] = result.module();
+                }, status)) {
                     return;
                 }
-                status.setText("Created module: " + result.module().getName());
-                executor.clear();
+                status.setText("Created module: " + createdModule[0].getName());
                 protocolExercises.getSelectionModel().clearSelection();
                 refreshProtocolTree(protocolRoot, protocol);
             });
@@ -624,8 +638,15 @@ public class ProtocolsPanel extends BorderPane {
                     setActionsVisible(moduleActions, moduleSelected);
                     if (moduleSelected) {
                         int index = protocolRoot.getChildren().indexOf(selected.get(0));
-                        moveModuleUp.setDisable(index <= 0);
-                        moveModuleDown.setDisable(index < 0 || index >= protocolRoot.getChildren().size() - 1);
+                        boolean sessionLocked = controller.isCurrentSessionProtocol(protocol);
+                        moveModuleUp.setDisable(sessionLocked || index <= 0);
+                        moveModuleDown.setDisable(sessionLocked
+                                || index < 0 || index >= protocolRoot.getChildren().size() - 1);
+                        String movementHelp = sessionLocked
+                                ? "Choose New Session before moving this module"
+                                : "Move module";
+                        moveModuleUp.setTooltip(new Tooltip(movementHelp + " up"));
+                        moveModuleDown.setTooltip(new Tooltip(movementHelp + " down"));
                     }
                     setActionsVisible(exerciseActions, standaloneSelected);
                     boolean singleExercise = standaloneSelected && selected.size() == 1;
@@ -732,19 +753,28 @@ public class ProtocolsPanel extends BorderPane {
         return item;
     }
 
-    private void applyHistoryAction(TherapyProtocol protocol, BooleanSupplier action, Runnable refresh,
+    private void applyHistoryAction(TherapyProtocol protocol, prCommandExecutor executor, boolean undo,
+                                    Runnable refresh,
                                     Label status, String successMessage) {
-        if (controller.isCurrentSessionProtocol(protocol)) {
-            status.setText("Choose New Session before undoing or redoing edits to this protocol.");
+        var result = undo
+                ? controller.tryUndoProtocolChange(protocol, executor)
+                : controller.tryRedoProtocolChange(protocol, executor);
+        if (!result.isSuccess()) {
+            status.setText(result.errorMessage());
             return;
         }
+        refresh.run();
+        status.setText(successMessage);
+    }
+
+    private boolean recordModuleChange(TherapyProtocol protocol, prCommandExecutor executor,
+                                       Runnable change, Label status) {
         try {
-            if (action.getAsBoolean()) {
-                refresh.run();
-                status.setText(successMessage);
-            }
-        } catch (IllegalArgumentException exception) {
+            executor.execute(new prModuleOperationCommand(protocol, change));
+            return true;
+        } catch (IllegalArgumentException | IllegalStateException exception) {
             status.setText(exception.getMessage());
+            return false;
         }
     }
 
@@ -798,18 +828,27 @@ public class ProtocolsPanel extends BorderPane {
         if (from < 0 || to < 0 || to >= siblings.size()) {
             return;
         }
-        String error = controller.tryMoveModuleInProtocol(protocol, module, to);
-        if (error != null) {
-            status.setText(error);
+        if (!recordModuleChange(protocol, executor, () -> {
+            String error = controller.tryMoveModuleInProtocol(protocol, module, to);
+            if (error != null) {
+                throw new IllegalArgumentException(error);
+            }
+        }, status)) {
             return;
         }
-        var reordered = new ArrayList<>(siblings);
-        reordered.add(to, reordered.remove(from));
-        siblings.setAll(reordered);
-        int row = tree.getRow(selected);
-        selection.clearAndSelect(row);
-        tree.scrollTo(row);
-        executor.clear();
+        TreeItem<ProtocolComponent> root = tree.getRoot();
+        refreshProtocolTree(root, protocol);
+        TreeItem<ProtocolComponent> movedModule = root.getChildren().stream()
+                .filter(item -> item.getValue() == module)
+                .findFirst()
+                .orElse(null);
+        if (movedModule != null) {
+            int row = tree.getRow(movedModule);
+            if (row >= 0) {
+                selection.clearAndSelect(row);
+                tree.scrollTo(row);
+            }
+        }
         status.setText("Module moved");
     }
 }

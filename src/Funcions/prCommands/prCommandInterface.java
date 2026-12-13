@@ -8,6 +8,11 @@ public interface prCommandInterface {
 
     void redo();
 
+    /** Indicates that execute completed without changing the protocol and should not enter history. */
+    default boolean isNoOp() {
+        return false;
+    }
+
     /** Returns the first exercise position affected by undo, or -1 if the position is no longer valid. */
     int firstAffectedIndexOnUndo();
 

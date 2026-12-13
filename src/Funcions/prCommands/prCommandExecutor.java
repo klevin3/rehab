@@ -17,9 +17,12 @@ public class prCommandExecutor {
     private final ReadOnlyObjectWrapper<prCommandInterface> nextRedoCommand = new ReadOnlyObjectWrapper<>();
 
     public void execute(prCommandInterface command) {
-        Objects.requireNonNull(command, "command").execute();
-        undoStack.push(command);
-        redoStack.clear();
+        prCommandInterface operation = Objects.requireNonNull(command, "command");
+        operation.execute();
+        if (!operation.isNoOp()) {
+            undoStack.push(operation);
+            redoStack.clear();
+        }
         updateAvailability();
     }
 
