@@ -320,6 +320,10 @@ public class TherapyProtocol {
                 .map(position -> (RehabilitationExercise) components.get(position))
                 .toList();
         TherapyModule module = TherapyModule.createFromSelection(moduleName, orderedSelection, exercises);
+        if (containsModuleName(module.getName(), null)) {
+            throw new IllegalArgumentException(
+                    "A module named \"" + module.getName() + "\" already exists in this protocol");
+        }
 
         List<ProtocolComponent> regrouped = new ArrayList<>();
         int firstSelectedPosition = positions.first();
@@ -473,7 +477,7 @@ public class TherapyProtocol {
     private boolean containsModuleName(String candidate, TherapyModule ignored) {
         return components.stream().filter(TherapyModule.class::isInstance)
                 .map(TherapyModule.class::cast)
-                .anyMatch(existing -> existing != ignored && existing.getName().equalsIgnoreCase(candidate));
+                .anyMatch(existing -> existing != ignored && existing.getName().equals(candidate));
     }
 
     private boolean isCopyOf(TherapyModule candidate, String originalName) {

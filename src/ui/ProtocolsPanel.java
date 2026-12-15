@@ -32,7 +32,6 @@ import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
@@ -578,27 +577,46 @@ public class ProtocolsPanel extends BorderPane {
                     .map(displayedRows::indexOf)
                     .toList();
             List<ProtocolComponent> displayedOrder = displayedRows.stream().map(TreeItem::getValue).toList();
-            TextInputDialog nameDialog = new TextInputDialog();
+            TextField moduleNameField = new TextField();
+            moduleNameField.setPromptText("Module name");
+            Label moduleNameError = new Label();
+            moduleNameError.setWrapText(true);
+            Dialog<Void> nameDialog = new Dialog<>();
             nameDialog.initOwner(getScene().getWindow());
             nameDialog.setTitle("Create Therapy Module");
             nameDialog.setHeaderText("Group the selected exercises");
-            nameDialog.setContentText("Module name:");
-            nameDialog.showAndWait().ifPresent(moduleName -> {
+            nameDialog.getDialogPane().setPrefWidth(360);
+            GridPane moduleNameFields = new GridPane();
+            moduleNameFields.setHgap(10);
+            moduleNameFields.setVgap(8);
+            moduleNameFields.addRow(0, new Label("Module name:"), moduleNameField);
+            moduleNameFields.add(moduleNameError, 0, 1, 2, 1);
+            GridPane.setHgrow(moduleNameField, Priority.ALWAYS);
+            moduleNameError.setStyle("-fx-text-fill: #b42318;");
+            nameDialog.getDialogPane().setContent(moduleNameFields);
+            ButtonType createModule = new ButtonType("Create", ButtonType.OK.getButtonData());
+            nameDialog.getDialogPane().getButtonTypes().addAll(createModule, ButtonType.CANCEL);
+            nameDialog.getDialogPane().lookupButton(createModule).addEventFilter(ActionEvent.ACTION, actionEvent -> {
                 Organization.TherapyModule[] createdModule = new Organization.TherapyModule[1];
-                if (!recordModuleChange(protocol, executor, () -> {
-                    var result = controller.tryGroupExercisesInModule(
-                            protocol, moduleName, selectedPositions, displayedOrder);
-                    if (!result.isSuccess()) {
-                        throw new IllegalArgumentException(result.errorMessage());
-                    }
-                    createdModule[0] = result.module();
-                }, status)) {
+                try {
+                    executor.execute(new moEditCommand(protocol, () -> {
+                        var result = controller.tryGroupExercisesInModule(
+                                protocol, moduleNameField.getText(), selectedPositions, displayedOrder);
+                        if (!result.isSuccess()) {
+                            throw new IllegalArgumentException(result.errorMessage());
+                        }
+                        createdModule[0] = result.module();
+                    }));
+                } catch (IllegalArgumentException | IllegalStateException exception) {
+                    moduleNameError.setText(exception.getMessage());
+                    actionEvent.consume();
                     return;
                 }
                 status.setText("Created module: " + createdModule[0].getName());
                 protocolExercises.getSelectionModel().clearSelection();
                 refreshProtocolTree(protocolRoot, protocol);
             });
+            nameDialog.showAndWait();
         });
 
         Button moveUp = new Button("↑");
