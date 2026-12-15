@@ -388,6 +388,13 @@ public class TherapyProtocol {
 
     /** Deletes a top-level module and all nested exercise occurrences from this protocol. */
     public void deleteModule(TherapyModule module) {
+        removeModuleForUndo(module);
+    }
+
+    public record ModuleRemoval(TherapyModule module, int exerciseIndex, Runnable restore) {}
+
+    /** Removes a top-level module and captures its exact position and exercise counts for undo. */
+    public ModuleRemoval removeModuleForUndo(TherapyModule module) {
         if (module == null) {
             throw new IllegalArgumentException("Select a module to delete");
         }
@@ -401,10 +408,20 @@ public class TherapyProtocol {
         if (index < 0) {
             throw new IllegalArgumentException("The selected module is no longer in this protocol");
         }
+        int exerciseIndex = 0;
+        for (int position = 0; position < index; position++) {
+            exerciseIndex += components.get(position).getExercises().size();
+        }
         List<RehabilitationExercise> removedExercises = module.getExercises();
+        int originalIndex = index;
         components.remove(index);
         removedExercises.forEach(RehabilitationExercise::removePrescriptionRecord);
         refreshExerciseView();
+        return new ModuleRemoval(module, exerciseIndex, () -> {
+            components.add(originalIndex, module);
+            removedExercises.forEach(RehabilitationExercise::recordPrescription);
+            refreshExerciseView();
+        });
     }
 
     // E1-12: remove the exercise at this position; the same exercise may appear several times,
