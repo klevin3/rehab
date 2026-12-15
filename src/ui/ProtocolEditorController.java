@@ -433,6 +433,33 @@ public class ProtocolEditorController {
         }
     }
 
+    /** Ejects selected direct exercise occurrences from a module without deleting them. */
+    public ModuleCreationResult tryRemoveExercisesFromModule(
+            TherapyProtocol protocol,
+            TherapyModule module,
+            List<Integer> selectedPositions) {
+        if (protocol == null) {
+            return new ModuleCreationResult(null, "Select a protocol");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return new ModuleCreationResult(null, "The protocol does not exist");
+        }
+        if (module == null || protocol.getComponents().stream().noneMatch(component -> component == module)) {
+            return new ModuleCreationResult(null, "Select a module that belongs to this protocol");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return new ModuleCreationResult(null,
+                    "Cannot remove exercises from a module in the current session's protocol. "
+                            + "Choose New Session to release it.");
+        }
+        try {
+            protocol.removeExercisesFromModule(module, selectedPositions);
+            return new ModuleCreationResult(module, null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return new ModuleCreationResult(null, exception.getMessage());
+        }
+    }
+
     /** Adds selected current catalog exercises to a module, rejecting stale or invalid selections. */
     public ModuleCreationResult tryAddExercisesToModule(
             TherapyProtocol protocol,

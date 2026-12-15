@@ -359,6 +359,58 @@ public class TherapyProtocol {
         refreshExerciseView();
     }
 
+    /** Moves selected direct exercise children out of a module to the protocol level. */
+    public void removeExercisesFromModule(TherapyModule module, List<Integer> selectedPositions) {
+        if (module == null || components.stream().noneMatch(component -> component == module)) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+        Objects.requireNonNull(selectedPositions, "Selected module exercises are required");
+        if (selectedPositions.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one exercise to remove from the module");
+        }
+
+        List<Integer> positions = selectedPositions.stream()
+                .map(position -> Objects.requireNonNull(position, "Exercise position is required"))
+                .distinct()
+                .sorted()
+                .toList();
+        if (positions.size() != selectedPositions.size()) {
+            throw new IllegalArgumentException("An exercise was selected more than once");
+        }
+        List<ProtocolComponent> moduleChildren = module.getComponents();
+        for (int position : positions) {
+            if (position < 0 || position >= moduleChildren.size()
+                    || !(moduleChildren.get(position) instanceof RehabilitationExercise)) {
+                throw new IllegalArgumentException("A selected exercise is no longer in the module");
+            }
+        }
+
+        List<RehabilitationExercise> extracted = positions.stream()
+                .map(position -> (RehabilitationExercise) moduleChildren.get(position))
+                .toList();
+        for (int index = positions.size() - 1; index >= 0; index--) {
+            module.removeComponentAt(positions.get(index));
+        }
+
+        int moduleIndex = 0;
+        while (components.get(moduleIndex) != module) {
+            moduleIndex++;
+        }
+        List<ProtocolComponent> updated = new ArrayList<>(components);
+        int insertionIndex = moduleIndex + 1;
+        if (module.getExercises().size() < 2) {
+            // A protocol module is valid only while it contains at least two exercises.
+            // If extraction would leave a singleton, eject that last exercise too.
+            extracted = new ArrayList<>(extracted);
+            extracted.addAll(module.getExercises());
+            updated.remove(moduleIndex);
+            insertionIndex = moduleIndex;
+        }
+        updated.addAll(insertionIndex, extracted);
+        components.setAll(updated);
+        refreshExerciseView();
+    }
+
     private boolean containsModuleName(String candidate, TherapyModule ignored) {
         return components.stream().filter(TherapyModule.class::isInstance)
                 .map(TherapyModule.class::cast)
