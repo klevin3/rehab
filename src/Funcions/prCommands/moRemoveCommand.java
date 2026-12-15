@@ -5,12 +5,12 @@ import Organization.TherapyProtocol;
 import java.util.Objects;
 
 /** Removes one whole therapy module and supports undo and redo. */
-public final class prRemoveModuleCommand implements prCommandInterface {
+public final class moRemoveCommand implements prCommandInterface {
     private final TherapyProtocol protocol;
     private final TherapyModule module;
     private TherapyProtocol.ModuleRemoval removal;
 
-    public prRemoveModuleCommand(TherapyProtocol protocol, TherapyModule module) {
+    public moRemoveCommand(TherapyProtocol protocol, TherapyModule module) {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.module = Objects.requireNonNull(module, "module");
     }

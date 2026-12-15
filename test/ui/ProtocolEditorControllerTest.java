@@ -12,7 +12,7 @@ import Exercise.ExerciseGoal;
 import Exercise.ExerciseContraindication;
 import Exercise.RehabilitationExercise;
 import Funcions.prCommands.prCommandExecutor;
-import Funcions.prCommands.prModuleOperationCommand;
+import Funcions.prCommands.moEditCommand;
 import Funcions.prCommands.prCommandExecutor;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
@@ -581,7 +581,7 @@ class ProtocolEditorControllerTest {
         protocol.addExercise(first);
         protocol.addExercise(second);
         var history = new prCommandExecutor();
-        history.execute(new prModuleOperationCommand(protocol,
+        history.execute(new moEditCommand(protocol,
                 () -> protocol.groupExercises("Warm-up module", List.of(first, second))));
 
         var undo = editor.tryUndoProtocolChange(protocol, history);
@@ -610,7 +610,7 @@ class ProtocolEditorControllerTest {
         protocol.addExercise(first);
         protocol.addExercise(second);
         var history = new prCommandExecutor();
-        history.execute(new prModuleOperationCommand(protocol,
+        history.execute(new moEditCommand(protocol,
                 () -> protocol.groupExercises("Warm-up module", List.of(first, second))));
         session.startProtocolSession(protocol);
 
@@ -645,7 +645,7 @@ class ProtocolEditorControllerTest {
         List<ProtocolComponent> displayedOrder = List.copyOf(protocol.getComponents());
         var history = new prCommandExecutor();
 
-        history.execute(new prModuleOperationCommand(protocol, () -> {
+        history.execute(new moEditCommand(protocol, () -> {
             var result = editor.tryGroupExercisesInModule(protocol, "Module", List.of(1, 3), displayedOrder);
             assertTrue(result.isSuccess(), result.errorMessage());
         }));
@@ -679,7 +679,7 @@ class ProtocolEditorControllerTest {
         assertEquals(displayedOrder, protocol.getComponents());
         assertEquals(List.of(first, second), module.getExercises());
 
-        history.execute(new prModuleOperationCommand(protocol, () -> {
+        history.execute(new moEditCommand(protocol, () -> {
             var result = editor.tryMoveExercisesToModule(protocol, module, List.of(3, 1), displayedOrder);
             assertTrue(result.isSuccess(), result.errorMessage());
         }));

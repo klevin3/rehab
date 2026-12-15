@@ -6,7 +6,7 @@ import Organization.TherapyProtocol;
 import java.util.Objects;
 
 /** Reorders one exercise occurrence within its module and supports undo and redo. */
-public final class prMoveExerciseWithinModuleCommand implements prCommandInterface {
+public final class moMoveCommand implements prCommandInterface {
     private final TherapyProtocol protocol;
     private final TherapyModule module;
     private final int fromIndex;
@@ -14,7 +14,7 @@ public final class prMoveExerciseWithinModuleCommand implements prCommandInterfa
     private final int toIndex;
     private final RehabilitationExercise exercise;
 
-    public prMoveExerciseWithinModuleCommand(
+    public moMoveCommand(
             TherapyProtocol protocol, TherapyModule module, int fromIndex, int direction) {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.module = Objects.requireNonNull(module, "module");

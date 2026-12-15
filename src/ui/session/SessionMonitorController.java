@@ -4,10 +4,10 @@ import Exercise.RehabilitationExercise;
 import Funcions.prCommands.prAddCommand;
 import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.prMoveCommand;
-import Funcions.prCommands.prMoveExerciseWithinModuleCommand;
+import Funcions.prCommands.moMoveCommand;
 import Funcions.prCommands.protocolUndoManager;
 import Funcions.prCommands.prRemoveCommand;
-import Funcions.prCommands.prRemoveModuleCommand;
+import Funcions.prCommands.moRemoveCommand;
 import Organization.TherapyProtocol;
 import Organization.TherapyModule;
 import java.util.List;
@@ -127,7 +127,7 @@ final class SessionMonitorController {
         int moduleStart = protocol.indexOfModule(module);
         int localIndex = index - moduleStart;
         int destination = moduleStart + module.exerciseMoveDestinationIndex(localIndex, direction);
-        var command = new prMoveExerciseWithinModuleCommand(protocol, module, localIndex, direction);
+        var command = new moMoveCommand(protocol, module, localIndex, direction);
         executorFor(protocol).execute(command);
         return OptionalInt.of(destination);
     }
@@ -234,7 +234,7 @@ final class SessionMonitorController {
         if (!canRemoveUpcomingModule(selectedExerciseIndex, module)) {
             return failure("The whole module must be upcoming before it can be removed.");
         }
-        executorFor(protocol).execute(new prRemoveModuleCommand(protocol, module));
+        executorFor(protocol).execute(new moRemoveCommand(protocol, module));
         return new RemovalResult(true, "Removed module " + module.getName() + " from the session plan.");
     }
 

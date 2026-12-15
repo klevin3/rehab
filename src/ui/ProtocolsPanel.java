@@ -5,7 +5,7 @@ import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.ExerciseContraindication;
 import Funcions.prCommands.prCommandExecutor;
-import Funcions.prCommands.prModuleOperationCommand;
+import Funcions.prCommands.moEditCommand;
 import Funcions.prCommands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
@@ -822,7 +822,7 @@ public class ProtocolsPanel extends BorderPane {
     private boolean recordModuleChange(TherapyProtocol protocol, prCommandExecutor executor,
                                        Runnable change, Label status) {
         try {
-            executor.execute(new prModuleOperationCommand(protocol, change));
+            executor.execute(new moEditCommand(protocol, change));
             return true;
         } catch (IllegalArgumentException | IllegalStateException exception) {
             status.setText(exception.getMessage());

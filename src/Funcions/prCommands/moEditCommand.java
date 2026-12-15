@@ -4,14 +4,14 @@ import Organization.TherapyProtocol;
 import java.util.Objects;
 
 /** Records a module structure change as an atomic protocol snapshot operation. */
-public final class prModuleOperationCommand implements prCommandInterface {
+public final class moEditCommand implements prCommandInterface {
     private final TherapyProtocol protocol;
     private final Runnable change;
     private TherapyProtocol.StructureSnapshot before;
     private TherapyProtocol.StructureSnapshot after;
     private boolean noOp;
 
-    public prModuleOperationCommand(TherapyProtocol protocol, Runnable change) {
+    public moEditCommand(TherapyProtocol protocol, Runnable change) {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.change = Objects.requireNonNull(change, "change");
     }

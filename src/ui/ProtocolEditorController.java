@@ -6,7 +6,7 @@ import Exercise.ExerciseContraindication;
 import Funcions.prCommands.prAddCommand;
 import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.prMoveCommand;
-import Funcions.prCommands.prMoveExerciseWithinModuleCommand;
+import Funcions.prCommands.moMoveCommand;
 import Funcions.prCommands.prRemoveCommand;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
@@ -267,7 +267,7 @@ public class ProtocolEditorController {
             return "The selected module is no longer in this protocol.";
         }
         try {
-            executor.execute(new prMoveExerciseWithinModuleCommand(protocol, module, fromIndex, direction));
+            executor.execute(new moMoveCommand(protocol, module, fromIndex, direction));
             return null;
         } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
             return exception.getMessage();
