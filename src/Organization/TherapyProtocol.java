@@ -262,19 +262,10 @@ public class TherapyProtocol {
 
     /** Groups the selected top-level rows in protocol order at the first selected position. */
     public TherapyModule groupExercisesAtPositions(String moduleName, Collection<Integer> selectedPositions) {
-        var positions = new TreeSet<>(selectedPositions);
-        if (positions.size() != selectedPositions.size()) {
-            throw new IllegalArgumentException("Select each exercise row only once");
-        }
-        List<RehabilitationExercise> orderedSelection = new ArrayList<>();
-        for (int position : positions) {
-            if (position < 0 || position >= components.size()
-                    || !(components.get(position) instanceof RehabilitationExercise exercise)) {
-                throw new IllegalArgumentException(
-                        "Every selected exercise must be a top-level item in this protocol");
-            }
-            orderedSelection.add(exercise);
-        }
+        var positions = topLevelExercisePositions(selectedPositions);
+        List<RehabilitationExercise> orderedSelection = positions.stream()
+                .map(position -> (RehabilitationExercise) components.get(position))
+                .toList();
         TherapyModule module = TherapyModule.createFromSelection(moduleName, orderedSelection, exercises);
 
         List<ProtocolComponent> regrouped = new ArrayList<>();
@@ -291,6 +282,21 @@ public class TherapyProtocol {
         components.setAll(regrouped);
         refreshExerciseView();
         return module;
+    }
+
+    private TreeSet<Integer> topLevelExercisePositions(Collection<Integer> selectedPositions) {
+        var positions = new TreeSet<>(selectedPositions);
+        if (positions.size() != selectedPositions.size()) {
+            throw new IllegalArgumentException("Select each exercise row only once");
+        }
+        for (int position : positions) {
+            if (position < 0 || position >= components.size()
+                    || !(components.get(position) instanceof RehabilitationExercise)) {
+                throw new IllegalArgumentException(
+                        "Every selected exercise must be a top-level item in this protocol");
+            }
+        }
+        return positions;
     }
 
     /** Duplicates a top-level module and inserts the independent copy immediately after it. */
@@ -435,6 +441,27 @@ public class TherapyProtocol {
         }
         module.addExercises(selectedExercises, availableCatalogExercises);
         selectedExercises.forEach(RehabilitationExercise::recordPrescription);
+        refreshExerciseView();
+    }
+
+    /** Appends existing top-level exercise occurrences to the module in protocol order. */
+    public void moveExercisesToModule(TherapyModule module, List<Integer> selectedPositions) {
+        if (module == null || components.stream().noneMatch(component -> component == module)) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+        var positions = topLevelExercisePositions(selectedPositions);
+        if (positions.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one exercise to add");
+        }
+
+        var remaining = new ArrayList<>(components);
+        for (int position : positions.descendingSet()) {
+            remaining.remove(position);
+        }
+        for (int position : positions) {
+            module.addComponent(components.get(position));
+        }
+        components.setAll(remaining);
         refreshExerciseView();
     }
 

@@ -465,6 +465,24 @@ public class ProtocolEditorController {
             TherapyProtocol protocol,
             TherapyModule module,
             List<RehabilitationExercise> exercises) {
+        return tryAddExercisesToModule(protocol, module,
+                () -> protocol.addExercisesToModule(module, exercises, catalog.getExercises()));
+    }
+
+    ModuleCreationResult tryMoveExercisesToModule(
+            TherapyProtocol protocol,
+            TherapyModule module,
+            List<Integer> selectedPositions,
+            List<ProtocolComponent> displayedOrder) {
+        return tryAddExercisesToModule(protocol, module, () -> {
+            if (!protocol.getComponents().equals(displayedOrder)) {
+                throw new IllegalArgumentException("The protocol order changed. Reopen the editor and try again.");
+            }
+            protocol.moveExercisesToModule(module, selectedPositions);
+        });
+    }
+
+    private ModuleCreationResult tryAddExercisesToModule(TherapyProtocol protocol, TherapyModule module, Runnable add) {
         if (protocol == null) {
             return new ModuleCreationResult(null, "Select a protocol");
         }
@@ -479,7 +497,7 @@ public class ProtocolEditorController {
                     "Cannot edit a module in the current session's protocol. Choose New Session to release it.");
         }
         try {
-            protocol.addExercisesToModule(module, exercises, catalog.getExercises());
+            add.run();
             return new ModuleCreationResult(module, null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return new ModuleCreationResult(null, exception.getMessage());

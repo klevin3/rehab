@@ -661,6 +661,39 @@ class ProtocolEditorControllerTest {
     }
 
     @Test
+    void movesOnlySelectedStandaloneRowsIntoModuleAndSupportsUndoAndRedo() {
+        var catalog = new ExerciseCatalog();
+        var protocols = new Protocols();
+        var editor = new ProtocolEditorController(protocols, catalog);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var repeated = catalog.createExercise("Repeated", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var first = catalog.createExercise("First", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var second = catalog.createExercise("Second", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var last = catalog.createExercise("Last", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        List.of(repeated, repeated, first, second, last).forEach(protocol::addExercise);
+        var module = protocol.groupExercises("Module", List.of(first, second));
+        List<ProtocolComponent> displayedOrder = List.copyOf(protocol.getComponents());
+        var history = new prCommandExecutor();
+
+        assertFalse(editor.tryMoveExercisesToModule(protocol, module, List.of(1, 2), displayedOrder).isSuccess());
+        assertEquals(displayedOrder, protocol.getComponents());
+        assertEquals(List.of(first, second), module.getExercises());
+
+        history.execute(new prModuleOperationCommand(protocol, () -> {
+            var result = editor.tryMoveExercisesToModule(protocol, module, List.of(3, 1), displayedOrder);
+            assertTrue(result.isSuccess(), result.errorMessage());
+        }));
+        assertEquals(List.of(repeated, module), protocol.getComponents());
+        assertEquals(List.of(first, second, repeated, last), module.getExercises());
+        assertTrue(editor.tryUndoProtocolChange(protocol, history).isSuccess());
+        assertEquals(List.of(repeated, repeated, first, second, last), protocol.getExercises());
+        assertTrue(editor.tryRedoProtocolChange(protocol, history).isSuccess());
+        assertEquals(List.of(repeated, first, second, repeated, last), protocol.getExercises());
+        assertEquals(2, repeated.getPrescriptionCount());
+        assertEquals(1, last.getPrescriptionCount());
+    }
+
+    @Test
     void deletionWithoutASelectionDoesNothing() {
         Protocols protocols = new Protocols();
         ProtocolEditorController controller = new ProtocolEditorController(protocols);

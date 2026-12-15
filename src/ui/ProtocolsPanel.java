@@ -526,15 +526,22 @@ public class ProtocolsPanel extends BorderPane {
 
         Button addToModule = new Button("Add to group");
         addToModule.setOnAction(event -> {
-            TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
-            if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
-                status.setText("Select a module to add exercises to");
+            List<TreeItem<ProtocolComponent>> selectedItems =
+                    List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
+            var destination = selectedDestinationModule(selectedItems, protocolRoot);
+            if (destination == null) {
+                status.setText("Select one module and at least one standalone exercise");
                 return;
             }
-            List<RehabilitationExercise> selectedExercises =
-                    List.copyOf(catalogExercises.getSelectionModel().getSelectedItems());
+            var module = (Organization.TherapyModule) destination.getValue();
+            var displayedRows = protocolRoot.getChildren();
+            List<Integer> selectedPositions = selectedItems.stream()
+                    .filter(item -> item != destination)
+                    .map(displayedRows::indexOf)
+                    .toList();
+            List<ProtocolComponent> displayedOrder = displayedRows.stream().map(TreeItem::getValue).toList();
             if (!recordModuleChange(protocol, executor, () -> {
-                var result = controller.tryAddExercisesToModule(protocol, module, selectedExercises);
+                var result = controller.tryMoveExercisesToModule(protocol, module, selectedPositions, displayedOrder);
                 if (!result.isSuccess()) {
                     throw new IllegalArgumentException(result.errorMessage());
                 }
@@ -542,6 +549,7 @@ public class ProtocolsPanel extends BorderPane {
                 return;
             }
             status.setText("Added exercises to " + module.getName());
+            protocolExercises.getSelectionModel().clearSelection();
             refreshProtocolTree(protocolRoot, protocol);
             protocolRoot.getChildren().stream()
                     .filter(item -> item.getValue() == module)
@@ -602,7 +610,7 @@ public class ProtocolsPanel extends BorderPane {
         moveDown.setTooltip(new Tooltip("Move exercise down"));
         moveDown.setOnAction(event -> moveSelectedExercise(protocol, protocolExercises, 1, executor, status));
 
-        Button[] moduleActions = {moveModuleUp, moveModuleDown, duplicate, addToModule, deleteModule, ungroupModule};
+        Button[] moduleActions = {moveModuleUp, moveModuleDown, duplicate, deleteModule, ungroupModule};
         Button[] exerciseActions = {group, remove};
         Button[] moveActions = {moveUp, moveDown};
         for (Button button : new Button[] {group, remove, moveUp, moveDown,
@@ -633,6 +641,9 @@ public class ProtocolsPanel extends BorderPane {
                     boolean standaloneSelected = !selected.isEmpty()
                             && selected.stream().allMatch(item -> item.getParent() == protocolRoot
                                     && item.getValue() instanceof RehabilitationExercise);
+                    boolean canAddToModule = selectedDestinationModule(selected, protocolRoot) != null;
+                    addToModule.setVisible(canAddToModule);
+                    addToModule.setManaged(canAddToModule);
                     setActionsVisible(moduleActions, moduleSelected);
                     setActionsVisible(new Button[] {removeFromModule}, nestedExercisesSelected);
                     if (moduleSelected) {
@@ -655,8 +666,9 @@ public class ProtocolsPanel extends BorderPane {
                         moveUp.setDisable(index <= 0);
                         moveDown.setDisable(index < 0 || index >= protocolRoot.getChildren().size() - 1);
                     }
-                    protocolActionArea.setVisible(moduleSelected || nestedExercisesSelected || standaloneSelected);
-                    protocolActionArea.setManaged(moduleSelected || nestedExercisesSelected || standaloneSelected);
+                    boolean showActions = moduleSelected || nestedExercisesSelected || standaloneSelected || canAddToModule;
+                    protocolActionArea.setVisible(showActions);
+                    protocolActionArea.setManaged(showActions);
                     if (standaloneSelected) {
                         group.setVisible(selected.size() >= 2);
                         group.setManaged(selected.size() >= 2);
@@ -722,6 +734,28 @@ public class ProtocolsPanel extends BorderPane {
         section.setMinWidth(360);
         HBox.setHgrow(section, Priority.ALWAYS);
         return section;
+    }
+
+    private static TreeItem<ProtocolComponent> selectedDestinationModule(
+            List<TreeItem<ProtocolComponent>> selected, TreeItem<ProtocolComponent> protocolRoot) {
+        if (selected.size() < 2) {
+            return null;
+        }
+        TreeItem<ProtocolComponent> destination = null;
+        for (var item : selected) {
+            if (item.getParent() != protocolRoot) {
+                return null;
+            }
+            if (item.getValue() instanceof Organization.TherapyModule) {
+                if (destination != null) {
+                    return null;
+                }
+                destination = item;
+            } else if (!(item.getValue() instanceof RehabilitationExercise)) {
+                return null;
+            }
+        }
+        return destination;
     }
 
     private static void setActionsVisible(Button[] actions, boolean visible) {
