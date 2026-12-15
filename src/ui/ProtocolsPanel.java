@@ -776,6 +776,8 @@ public class ProtocolsPanel extends BorderPane {
         }
         var reordered = new ArrayList<>(siblings);
         reordered.add(to, reordered.remove(from));
+        // Restore selection after reordering so the move buttons use the new position.
+        selection.clearSelection();
         siblings.setAll(reordered);
         int row = tree.getRow(selected);
         selection.clearAndSelect(row);
@@ -806,6 +808,7 @@ public class ProtocolsPanel extends BorderPane {
             return;
         }
         TreeItem<ProtocolComponent> root = tree.getRoot();
+        selection.clearSelection();
         refreshProtocolTree(root, protocol);
         TreeItem<ProtocolComponent> movedModule = root.getChildren().stream()
                 .filter(item -> item.getValue() == module)
