@@ -644,6 +644,11 @@ public class ProtocolsPanel extends BorderPane {
                     boolean canAddToModule = selectedDestinationModule(selected, protocolRoot) != null;
                     addToModule.setVisible(canAddToModule);
                     addToModule.setManaged(canAddToModule);
+                    boolean singleExerciseInModule = selected.size() == 1
+                            && selected.get(0).getParent() != protocolRoot
+                            && selected.get(0).getParent() != null
+                            && selected.get(0).getParent().getValue() instanceof Organization.TherapyModule
+                            && selected.get(0).getValue() instanceof RehabilitationExercise;
                     setActionsVisible(moduleActions, moduleSelected);
                     setActionsVisible(new Button[] {removeFromModule}, nestedExercisesSelected);
                     if (moduleSelected) {
@@ -660,13 +665,27 @@ public class ProtocolsPanel extends BorderPane {
                     }
                     setActionsVisible(exerciseActions, standaloneSelected);
                     boolean singleExercise = standaloneSelected && selected.size() == 1;
-                    setActionsVisible(moveActions, singleExercise);
+                    setActionsVisible(moveActions, singleExercise || singleExerciseInModule);
                     if (singleExercise) {
                         int index = protocolRoot.getChildren().indexOf(selected.get(0));
                         moveUp.setDisable(index <= 0);
                         moveDown.setDisable(index < 0 || index >= protocolRoot.getChildren().size() - 1);
+                    } else if (singleExerciseInModule) {
+                        TreeItem<ProtocolComponent> selectedExercise = selected.get(0);
+                        var moduleItem = selectedExercise.getParent();
+                        var module = (Organization.TherapyModule) moduleItem.getValue();
+                        int index = exerciseIndexWithinModule(moduleItem, selectedExercise);
+                        boolean sessionLocked = controller.isCurrentSessionProtocol(protocol);
+                        moveUp.setDisable(sessionLocked || !canMoveModuleExercise(module, index, -1));
+                        moveDown.setDisable(sessionLocked || !canMoveModuleExercise(module, index, 1));
+                        String movementHelp = sessionLocked
+                                ? "Choose New Session before reordering exercises in this module"
+                                : "Move exercise within module";
+                        moveUp.setTooltip(new Tooltip(movementHelp + " up"));
+                        moveDown.setTooltip(new Tooltip(movementHelp + " down"));
                     }
-                    boolean showActions = moduleSelected || nestedExercisesSelected || standaloneSelected || canAddToModule;
+                    boolean showActions = moduleSelected || nestedExercisesSelected || standaloneSelected
+                            || singleExerciseInModule || canAddToModule;
                     protocolActionArea.setVisible(showActions);
                     protocolActionArea.setManaged(showActions);
                     if (standaloneSelected) {
@@ -826,6 +845,42 @@ public class ProtocolsPanel extends BorderPane {
         if (selection.getSelectedItems().size() != 1 || selected == null) {
             return;
         }
+        if (selected.getParent() != tree.getRoot()) {
+            if (!(selected.getValue() instanceof RehabilitationExercise)
+                    || !(selected.getParent().getValue() instanceof Organization.TherapyModule module)) {
+                return;
+            }
+            TreeItem<ProtocolComponent> moduleItem = selected.getParent();
+            int from = exerciseIndexWithinModule(moduleItem, selected);
+            int destination;
+            try {
+                destination = module.exerciseMoveDestinationIndex(from, direction);
+            } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
+                status.setText(exception.getMessage());
+                return;
+            }
+            String error = controller.tryMoveExerciseWithinModule(protocol, module, from, direction, executor);
+            if (error != null) {
+                status.setText(error);
+                return;
+            }
+            boolean expanded = moduleItem.isExpanded();
+            moduleItem.getChildren().setAll(module.getComponents().stream()
+                    .map(this::createProtocolTreeItem)
+                    .toList());
+            moduleItem.setExpanded(expanded);
+            TreeItem<ProtocolComponent> moved = exerciseTreeItemAt(moduleItem, destination);
+            selection.clearSelection();
+            if (moved != null) {
+                int row = tree.getRow(moved);
+                if (row >= 0) {
+                    selection.clearAndSelect(row);
+                    tree.scrollTo(row);
+                }
+            }
+            status.setText("Exercise reordered within module");
+            return;
+        }
         var siblings = tree.getRoot().getChildren();
         int from = siblings.indexOf(selected);
         int to = from + direction;
@@ -847,6 +902,45 @@ public class ProtocolsPanel extends BorderPane {
         selection.clearAndSelect(row);
         tree.scrollTo(row);
         status.setText("Exercise reordered");
+    }
+
+    private boolean canMoveModuleExercise(Organization.TherapyModule module, int index, int direction) {
+        try {
+            module.exerciseMoveDestinationIndex(index, direction);
+            return true;
+        } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
+            return false;
+        }
+    }
+
+    private int exerciseIndexWithinModule(
+            TreeItem<ProtocolComponent> moduleItem, TreeItem<ProtocolComponent> selectedExercise) {
+        int index = 0;
+        for (TreeItem<ProtocolComponent> child : moduleItem.getChildren()) {
+            if (child == selectedExercise) {
+                return index;
+            }
+            index += child.getValue().getExercises().size();
+        }
+        return -1;
+    }
+
+    private TreeItem<ProtocolComponent> exerciseTreeItemAt(
+            TreeItem<ProtocolComponent> parent, int exerciseIndex) {
+        int offset = 0;
+        for (TreeItem<ProtocolComponent> child : parent.getChildren()) {
+            int childSize = child.getValue().getExercises().size();
+            if (exerciseIndex < offset + childSize) {
+                if (child.getValue() instanceof RehabilitationExercise) {
+                    return child;
+                }
+                if (child.getValue() instanceof Organization.TherapyModule nested) {
+                    return exerciseTreeItemAt(child, exerciseIndex - offset);
+                }
+            }
+            offset += childSize;
+        }
+        return null;
     }
 
     private void moveSelectedModule(TherapyProtocol protocol, TreeView<ProtocolComponent> tree, int direction,

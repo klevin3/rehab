@@ -4,6 +4,7 @@ import Exercise.RehabilitationExercise;
 import Funcions.prCommands.prAddCommand;
 import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.prMoveCommand;
+import Funcions.prCommands.prMoveExerciseWithinModuleCommand;
 import Funcions.prCommands.protocolUndoManager;
 import Funcions.prCommands.prRemoveCommand;
 import Funcions.prCommands.prRemoveModuleCommand;
@@ -94,6 +95,41 @@ final class SessionMonitorController {
         }
         executorFor(move.protocol()).execute(new prMoveCommand(move.protocol(), move.fromComponent(), move.toComponent()));
         return OptionalInt.of(move.destinationIndex());
+    }
+
+    boolean canMoveUpcomingExerciseWithinModule(
+            int index, int direction, TherapyModule module, RehabilitationExercise exercise) {
+        TherapyProtocol protocol = protocolForExerciseEdits();
+        if (protocol == null || module == null || exercise == null) {
+            return false;
+        }
+        int moduleStart = protocol.indexOfModule(module);
+        int localIndex = index - moduleStart;
+        if (moduleStart < 0 || localIndex < 0 || localIndex >= module.getExercises().size()
+                || protocol.getExercises().get(index) != exercise
+                || module.getExercises().get(localIndex) != exercise) {
+            return false;
+        }
+        try {
+            int destination = moduleStart + module.exerciseMoveDestinationIndex(localIndex, direction);
+            return affectsOnlyUpcomingExercises(protocol, Math.min(index, destination));
+        } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
+            return false;
+        }
+    }
+
+    OptionalInt moveUpcomingExerciseWithinModule(
+            int index, int direction, TherapyModule module, RehabilitationExercise exercise) {
+        if (!canMoveUpcomingExerciseWithinModule(index, direction, module, exercise)) {
+            return OptionalInt.empty();
+        }
+        TherapyProtocol protocol = protocolForExerciseEdits();
+        int moduleStart = protocol.indexOfModule(module);
+        int localIndex = index - moduleStart;
+        int destination = moduleStart + module.exerciseMoveDestinationIndex(localIndex, direction);
+        var command = new prMoveExerciseWithinModuleCommand(protocol, module, localIndex, direction);
+        executorFor(protocol).execute(command);
+        return OptionalInt.of(destination);
     }
 
     private ExerciseMove findUpcomingMove(int index, int direction, RehabilitationExercise exercise) {

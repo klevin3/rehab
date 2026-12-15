@@ -6,6 +6,7 @@ import Exercise.ExerciseContraindication;
 import Funcions.prCommands.prAddCommand;
 import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.prMoveCommand;
+import Funcions.prCommands.prMoveExerciseWithinModuleCommand;
 import Funcions.prCommands.prRemoveCommand;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
@@ -249,6 +250,26 @@ public class ProtocolEditorController {
             executor.execute(new prMoveCommand(protocol, fromIndex, toIndex));
             return null;
         } catch (IllegalArgumentException exception) {
+            return exception.getMessage();
+        }
+    }
+
+    String tryMoveExerciseWithinModule(
+            TherapyProtocol protocol, TherapyModule module, int fromIndex, int direction,
+            prCommandExecutor executor) {
+        if (!protocols.getProtocols().contains(protocol)) {
+            return "The protocol does not exist.";
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return "Choose New Session before reordering exercises in this module.";
+        }
+        if (protocol.indexOfModule(module) < 0) {
+            return "The selected module is no longer in this protocol.";
+        }
+        try {
+            executor.execute(new prMoveExerciseWithinModuleCommand(protocol, module, fromIndex, direction));
+            return null;
+        } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
             return exception.getMessage();
         }
     }

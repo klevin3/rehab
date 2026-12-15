@@ -232,6 +232,59 @@ public class TherapyProtocol {
         refreshExerciseView();
     }
 
+    /** Moves an exercise within a selected module and returns its new flattened protocol position. */
+    public int moveExerciseWithinModule(TherapyModule module, int moduleExerciseIndex, int direction) {
+        int moduleStart = indexOfModule(module);
+        if (moduleStart < 0) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+        int destination = module.exerciseMoveDestinationIndex(moduleExerciseIndex, direction);
+        int movedTo = module.moveExerciseAt(moduleExerciseIndex, direction);
+        refreshExerciseView();
+        if (movedTo != destination) {
+            throw new IllegalStateException("The exercise position changed while it was being moved.");
+        }
+        return moduleStart + movedTo;
+    }
+
+    /** Returns the flattened protocol index where this module starts, or -1 if it is absent. */
+    public int indexOfModule(TherapyModule module) {
+        if (module == null) {
+            return -1;
+        }
+        int offset = 0;
+        for (ProtocolComponent component : components) {
+            if (component == module) {
+                return offset;
+            }
+            if (component instanceof TherapyModule nested) {
+                int nestedStart = findModuleStart(nested, module, offset);
+                if (nestedStart >= 0) {
+                    return nestedStart;
+                }
+            }
+            offset += component.getExercises().size();
+        }
+        return -1;
+    }
+
+    private int findModuleStart(TherapyModule parent, TherapyModule target, int baseIndex) {
+        int offset = baseIndex;
+        for (ProtocolComponent component : parent.getComponents()) {
+            if (component == target) {
+                return offset;
+            }
+            if (component instanceof TherapyModule nested) {
+                int nestedStart = findModuleStart(nested, target, offset);
+                if (nestedStart >= 0) {
+                    return nestedStart;
+                }
+            }
+            offset += component.getExercises().size();
+        }
+        return -1;
+    }
+
     /** Groups the earliest top-level occurrences matching the selected exercises. */
     public TherapyModule groupExercises(String moduleName, Collection<RehabilitationExercise> selectedExercises) {
         Objects.requireNonNull(selectedExercises, "selectedExercises");

@@ -6,6 +6,7 @@ import Organization.TherapyProtocol;
 import Organization.TherapyModule;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.function.Function;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
@@ -258,13 +259,6 @@ public final class ExerciseProgressPane extends TitledPane {
                 refreshAfterRemoval(progress.getValue());
             }
         });
-        BooleanBinding moveActionsVisible = Bindings.createBooleanBinding(
-                () -> selectedRowModule() == null || selectedModule.get() == selectedRowModule(),
-                selection.selectedItemProperty(), selectedModule);
-        for (var button : List.of(up, down)) {
-            button.visibleProperty().bind(moveActionsVisible);
-            button.managedProperty().bind(button.visibleProperty());
-        }
         var buttons = new HBox(3, up, down, remove);
         buttons.setAlignment(Pos.CENTER);
         buttons.setPrefHeight(ACTION_BUTTON_HEIGHT);
@@ -314,22 +308,35 @@ public final class ExerciseProgressPane extends TitledPane {
         button.setAccessibleText(label);
         button.setTooltip(new Tooltip(label));
         button.disableProperty().bind(Bindings.createBooleanBinding(
-                () -> !controller.canMoveUpcomingExercise(selection.getSelectedIndex(), direction, selectedRowExercise()),
+                () -> {
+                    TherapyModule module = selectedRowModule();
+                    if (module != null && selectedModule.get() != module) {
+                        return !controller.canMoveUpcomingExerciseWithinModule(
+                                selection.getSelectedIndex(), direction, module, selectedRowExercise());
+                    }
+                    return !controller.canMoveUpcomingExercise(
+                            selection.getSelectedIndex(), direction, selectedRowExercise());
+                },
                 selection.selectedIndexProperty(), selection.selectedItemProperty(), activeRow, exerciseListSource,
-                sessionState));
+                selectedModule, sessionState));
         button.setOnAction(event -> {
             TherapyModule module = selectedRowModule();
             boolean wholeModuleSelected = module != null && selectedModule.get() == module;
-            controller.moveUpcomingExercise(selection.getSelectedIndex(), direction, selectedRowExercise())
-                    .ifPresent(index -> {
-                        if (wholeModuleSelected) {
-                            selectModuleRows(module);
-                        } else {
-                            selection.clearAndSelect(index);
-                        }
-                        exerciseTable.scrollTo(selection.getSelectedIndex());
-                        upcomingExerciseMessage.setText("Exercise reordered.");
-                    });
+            OptionalInt destination = module != null && !wholeModuleSelected
+                    ? controller.moveUpcomingExerciseWithinModule(
+                            selection.getSelectedIndex(), direction, module, selectedRowExercise())
+                    : controller.moveUpcomingExercise(
+                            selection.getSelectedIndex(), direction, selectedRowExercise());
+            destination.ifPresent(index -> {
+                if (wholeModuleSelected) {
+                    selectModuleRows(module);
+                } else {
+                    selection.clearAndSelect(index);
+                    selectedModule.set(null);
+                }
+                exerciseTable.scrollTo(selection.getSelectedIndex());
+                upcomingExerciseMessage.setText("Exercise reordered.");
+            });
         });
         return button;
     }
