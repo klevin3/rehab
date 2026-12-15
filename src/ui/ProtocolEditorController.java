@@ -331,6 +331,23 @@ public class ProtocolEditorController {
             TherapyProtocol protocol,
             String moduleName,
             List<RehabilitationExercise> selectedExercises) {
+        return tryGroupExercisesInModule(protocol, () -> protocol.groupExercises(moduleName, selectedExercises));
+    }
+
+    ModuleCreationResult tryGroupExercisesInModule(
+            TherapyProtocol protocol,
+            String moduleName,
+            List<Integer> selectedPositions,
+            List<ProtocolComponent> displayedOrder) {
+        return tryGroupExercisesInModule(protocol, () -> {
+            if (!protocol.getComponents().equals(displayedOrder)) {
+                throw new IllegalArgumentException("The protocol order changed. Reopen the editor and try again.");
+            }
+            return protocol.groupExercisesAtPositions(moduleName, selectedPositions);
+        });
+    }
+
+    private ModuleCreationResult tryGroupExercisesInModule(TherapyProtocol protocol, Supplier<TherapyModule> group) {
         if (protocol == null) {
             return new ModuleCreationResult(null, "Select a protocol");
         }
@@ -342,7 +359,7 @@ public class ProtocolEditorController {
                     "Cannot group exercises in the current session's protocol. Choose New Session to release it.");
         }
         try {
-            return new ModuleCreationResult(protocol.groupExercises(moduleName, selectedExercises), null);
+            return new ModuleCreationResult(group.get(), null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return new ModuleCreationResult(null, exception.getMessage());
         }

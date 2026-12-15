@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
-import java.util.HashSet;
+import java.util.TreeSet;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -232,7 +232,7 @@ public class TherapyProtocol {
         refreshExerciseView();
     }
 
-    /** Groups selected top-level exercise leaves into one module at the first selected position. */
+    /** Groups the earliest top-level occurrences matching the selected exercises. */
     public TherapyModule groupExercises(String moduleName, Collection<RehabilitationExercise> selectedExercises) {
         Objects.requireNonNull(selectedExercises, "selectedExercises");
         IdentityHashMap<RehabilitationExercise, Integer> remainingSelections = new IdentityHashMap<>();
@@ -240,13 +240,11 @@ public class TherapyProtocol {
             RehabilitationExercise validExercise = Objects.requireNonNull(exercise, "selected exercise");
             remainingSelections.merge(validExercise, 1, Integer::sum);
         }
-        List<RehabilitationExercise> orderedSelection = new ArrayList<>();
         List<Integer> selectedPositions = new ArrayList<>();
         for (int position = 0; position < components.size(); position++) {
             ProtocolComponent component = components.get(position);
             if (component instanceof RehabilitationExercise exercise
                     && remainingSelections.getOrDefault(exercise, 0) > 0) {
-                orderedSelection.add(exercise);
                 selectedPositions.add(position);
                 int remaining = remainingSelections.get(exercise) - 1;
                 if (remaining == 0) {
@@ -259,23 +257,34 @@ public class TherapyProtocol {
         if (!remainingSelections.isEmpty()) {
             throw new IllegalArgumentException("Every selected exercise must be a top-level item in this protocol");
         }
-        for (int index = 1; index < selectedPositions.size(); index++) {
-            if (selectedPositions.get(index) != selectedPositions.get(index - 1) + 1) {
+        return groupExercisesAtPositions(moduleName, selectedPositions);
+    }
+
+    /** Groups the selected top-level rows in protocol order at the first selected position. */
+    public TherapyModule groupExercisesAtPositions(String moduleName, Collection<Integer> selectedPositions) {
+        var positions = new TreeSet<>(selectedPositions);
+        if (positions.size() != selectedPositions.size()) {
+            throw new IllegalArgumentException("Select each exercise row only once");
+        }
+        List<RehabilitationExercise> orderedSelection = new ArrayList<>();
+        for (int position : positions) {
+            if (position < 0 || position >= components.size()
+                    || !(components.get(position) instanceof RehabilitationExercise exercise)) {
                 throw new IllegalArgumentException(
-                        "Select consecutive exercises to preserve the protocol order");
+                        "Every selected exercise must be a top-level item in this protocol");
             }
+            orderedSelection.add(exercise);
         }
         TherapyModule module = TherapyModule.createFromSelection(moduleName, orderedSelection, exercises);
 
         List<ProtocolComponent> regrouped = new ArrayList<>();
-        int firstSelectedPosition = selectedPositions.get(0);
-        Set<Integer> selectedPositionSet = new HashSet<>(selectedPositions);
+        int firstSelectedPosition = positions.first();
         for (int position = 0; position < components.size(); position++) {
             ProtocolComponent component = components.get(position);
             if (position == firstSelectedPosition) {
                 regrouped.add(module);
             }
-            if (!selectedPositionSet.contains(position)) {
+            if (!positions.contains(position)) {
                 regrouped.add(component);
             }
         }

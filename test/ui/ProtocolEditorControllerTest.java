@@ -630,6 +630,37 @@ class ProtocolEditorControllerTest {
     }
 
     @Test
+    void groupsTheSelectedOccurrenceOfARepeatedExerciseAndSupportsUndoAndRedo() {
+        var catalog = new ExerciseCatalog();
+        var protocols = new Protocols();
+        var editor = new ProtocolEditorController(protocols, catalog);
+        var protocol = protocols.createProtocol("Warm-up", ClinicalProfileType.ATHLETIC);
+        var repeated = catalog.createExercise("Repeated", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var middle = catalog.createExercise("Middle", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        var last = catalog.createExercise("Last", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        protocol.addExercise(repeated);
+        protocol.addExercise(repeated);
+        protocol.addExercise(middle);
+        protocol.addExercise(last);
+        List<ProtocolComponent> displayedOrder = List.copyOf(protocol.getComponents());
+        var history = new prCommandExecutor();
+
+        history.execute(new prModuleOperationCommand(protocol, () -> {
+            var result = editor.tryGroupExercisesInModule(protocol, "Module", List.of(1, 3), displayedOrder);
+            assertTrue(result.isSuccess(), result.errorMessage());
+        }));
+
+        var module = (TherapyModule) protocol.getComponents().get(1);
+        assertEquals(List.of(repeated, module, middle), protocol.getComponents());
+        assertEquals(List.of(repeated, last), module.getExercises());
+        assertTrue(editor.tryUndoProtocolChange(protocol, history).isSuccess());
+        assertEquals(displayedOrder, protocol.getComponents());
+        assertTrue(editor.tryRedoProtocolChange(protocol, history).isSuccess());
+        assertEquals(List.of(repeated, repeated, last, middle), protocol.getExercises());
+        assertEquals(2, repeated.getPrescriptionCount());
+    }
+
+    @Test
     void deletionWithoutASelectionDoesNothing() {
         Protocols protocols = new Protocols();
         ProtocolEditorController controller = new ProtocolEditorController(protocols);

@@ -37,20 +37,22 @@ class TherapyModuleTest {
     }
 
     @Test
-    void rejectsNonConsecutiveSelectionWithoutChangingProtocol() {
+    void groupsNonConsecutiveExercisesAtTheFirstSelectedPosition() {
         TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise before = exercise("Before");
         RehabilitationExercise first = exercise("First");
         RehabilitationExercise middle = exercise("Middle");
         RehabilitationExercise last = exercise("Last");
+        protocol.addExercise(before);
         protocol.addExercise(first);
         protocol.addExercise(middle);
         protocol.addExercise(last);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> protocol.groupExercises("Module", List.of(first, last)));
+        TherapyModule module = protocol.groupExercises("Module", List.of(last, first));
 
-        assertEquals(List.of(first, middle, last), protocol.getComponents());
-        assertEquals(List.of(first, middle, last), protocol.getExercises());
+        assertEquals(List.of(first, last), module.getExercises());
+        assertEquals(List.of(before, module, middle), protocol.getComponents());
+        assertEquals(List.of(before, first, last, middle), protocol.getExercises());
     }
 
     @Test

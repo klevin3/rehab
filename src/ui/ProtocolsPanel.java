@@ -521,16 +521,11 @@ public class ProtocolsPanel extends BorderPane {
         group.setOnAction(event -> {
             List<TreeItem<ProtocolComponent>> selectedItems =
                     List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
-            List<ProtocolComponent> selected = selectedItems.stream().map(TreeItem::getValue).toList();
-            List<Integer> selectedIndices = selectedItems.stream()
-                    .map(protocolRoot.getChildren()::indexOf)
-                    .sorted()
-                    .toList();
-            if (selected.size() < 2) {
-                status.setText("Select at least two consecutive exercises");
+            if (selectedItems.size() < 2) {
+                status.setText("Select at least two exercises");
                 return;
             }
-            if (selected.stream().anyMatch(component -> !(component instanceof RehabilitationExercise))) {
+            if (selectedItems.stream().anyMatch(item -> !(item.getValue() instanceof RehabilitationExercise))) {
                 status.setText("Select individual exercises to create a module");
                 return;
             }
@@ -538,15 +533,11 @@ public class ProtocolsPanel extends BorderPane {
                 status.setText("Select exercises at the protocol level to create a module");
                 return;
             }
-            for (int index = 1; index < selectedIndices.size(); index++) {
-                if (selectedIndices.get(index) != selectedIndices.get(index - 1) + 1) {
-                    status.setText("Select consecutive exercises to preserve the protocol order");
-                    return;
-                }
-            }
-            List<RehabilitationExercise> selectedExercises = selected.stream()
-                    .map(RehabilitationExercise.class::cast)
+            var displayedRows = protocolRoot.getChildren();
+            List<Integer> selectedPositions = selectedItems.stream()
+                    .map(displayedRows::indexOf)
                     .toList();
+            List<ProtocolComponent> displayedOrder = displayedRows.stream().map(TreeItem::getValue).toList();
             TextInputDialog nameDialog = new TextInputDialog();
             nameDialog.initOwner(getScene().getWindow());
             nameDialog.setTitle("Create Therapy Module");
@@ -555,7 +546,8 @@ public class ProtocolsPanel extends BorderPane {
             nameDialog.showAndWait().ifPresent(moduleName -> {
                 Organization.TherapyModule[] createdModule = new Organization.TherapyModule[1];
                 if (!recordModuleChange(protocol, executor, () -> {
-                    var result = controller.tryGroupExercisesInModule(protocol, moduleName, selectedExercises);
+                    var result = controller.tryGroupExercisesInModule(
+                            protocol, moduleName, selectedPositions, displayedOrder);
                     if (!result.isSuccess()) {
                         throw new IllegalArgumentException(result.errorMessage());
                     }
