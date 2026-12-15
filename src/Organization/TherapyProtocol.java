@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.HashSet;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -234,23 +235,28 @@ public class TherapyProtocol {
     /** Groups selected top-level exercise leaves into one module at the first selected position. */
     public TherapyModule groupExercises(String moduleName, Collection<RehabilitationExercise> selectedExercises) {
         Objects.requireNonNull(selectedExercises, "selectedExercises");
-        Set<RehabilitationExercise> selected = Collections.newSetFromMap(new IdentityHashMap<>());
+        IdentityHashMap<RehabilitationExercise, Integer> remainingSelections = new IdentityHashMap<>();
         for (RehabilitationExercise exercise : selectedExercises) {
             RehabilitationExercise validExercise = Objects.requireNonNull(exercise, "selected exercise");
-            if (!selected.add(validExercise)) {
-                throw new IllegalArgumentException("An exercise cannot be selected more than once");
-            }
+            remainingSelections.merge(validExercise, 1, Integer::sum);
         }
         List<RehabilitationExercise> orderedSelection = new ArrayList<>();
         List<Integer> selectedPositions = new ArrayList<>();
         for (int position = 0; position < components.size(); position++) {
             ProtocolComponent component = components.get(position);
-            if (component instanceof RehabilitationExercise exercise && selected.contains(exercise)) {
+            if (component instanceof RehabilitationExercise exercise
+                    && remainingSelections.getOrDefault(exercise, 0) > 0) {
                 orderedSelection.add(exercise);
                 selectedPositions.add(position);
+                int remaining = remainingSelections.get(exercise) - 1;
+                if (remaining == 0) {
+                    remainingSelections.remove(exercise);
+                } else {
+                    remainingSelections.put(exercise, remaining);
+                }
             }
         }
-        if (orderedSelection.size() != selected.size()) {
+        if (!remainingSelections.isEmpty()) {
             throw new IllegalArgumentException("Every selected exercise must be a top-level item in this protocol");
         }
         for (int index = 1; index < selectedPositions.size(); index++) {
@@ -262,14 +268,14 @@ public class TherapyProtocol {
         TherapyModule module = TherapyModule.createFromSelection(moduleName, orderedSelection, exercises);
 
         List<ProtocolComponent> regrouped = new ArrayList<>();
-        boolean moduleInserted = false;
-        for (ProtocolComponent component : components) {
-            if (component instanceof RehabilitationExercise exercise && selected.contains(exercise)) {
-                if (!moduleInserted) {
-                    regrouped.add(module);
-                    moduleInserted = true;
-                }
-            } else {
+        int firstSelectedPosition = selectedPositions.get(0);
+        Set<Integer> selectedPositionSet = new HashSet<>(selectedPositions);
+        for (int position = 0; position < components.size(); position++) {
+            ProtocolComponent component = components.get(position);
+            if (position == firstSelectedPosition) {
+                regrouped.add(module);
+            }
+            if (!selectedPositionSet.contains(position)) {
                 regrouped.add(component);
             }
         }

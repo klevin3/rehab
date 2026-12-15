@@ -30,7 +30,7 @@ public final class TherapyModule implements ProtocolComponent {
 
     /**
      * Creates a module from a valid selection in a protocol. The selection must contain at least
-     * two distinct exercises, and every selected exercise must still occur in that protocol.
+     * two exercises, and every selected occurrence must still occur in that protocol.
      * Selection order becomes module order.
      */
     public static TherapyModule createFromSelection(
@@ -43,13 +43,8 @@ public final class TherapyModule implements ProtocolComponent {
             throw new IllegalArgumentException("Select at least two exercises to create a module");
         }
 
-        Set<RehabilitationExercise> selectedIdentities =
-                Collections.newSetFromMap(new IdentityHashMap<>());
         for (RehabilitationExercise exercise : selectedExercises) {
             RehabilitationExercise selected = Objects.requireNonNull(exercise, "selected exercise");
-            if (!selectedIdentities.add(selected)) {
-                throw new IllegalArgumentException("An exercise cannot be selected more than once");
-            }
             if (protocolExercises.stream().noneMatch(existing -> existing == selected)) {
                 throw new IllegalArgumentException("A selected exercise is no longer in the protocol");
             }
@@ -96,15 +91,16 @@ public final class TherapyModule implements ProtocolComponent {
         return copy;
     }
 
-    /** Adds a child component while preventing duplicate members and cyclic trees. */
+    /** Adds a child component while preventing duplicate module containers and cyclic trees. */
     public void addComponent(ProtocolComponent component) {
         insertComponentAt(components.size(), component);
     }
 
     void insertComponentAt(int index, ProtocolComponent component) {
         ProtocolComponent child = Objects.requireNonNull(component, "component");
-        if (components.stream().anyMatch(existing -> existing == child)) {
-            throw new IllegalArgumentException("The component is already in this module");
+        if (child instanceof TherapyModule
+                && components.stream().anyMatch(existing -> existing == child)) {
+            throw new IllegalArgumentException("The module is already in this module");
         }
         if (containsIdentity(child, this, Collections.newSetFromMap(new IdentityHashMap<>()))) {
             throw new IllegalArgumentException("A module cannot contain itself or one of its ancestors");
@@ -144,14 +140,10 @@ public final class TherapyModule implements ProtocolComponent {
                 Collections.newSetFromMap(new IdentityHashMap<>());
         available.addAll(availableCatalogExercises);
         List<RehabilitationExercise> validated = new ArrayList<>();
-        Set<RehabilitationExercise> selected = Collections.newSetFromMap(new IdentityHashMap<>());
         for (RehabilitationExercise exercise : exercises) {
             RehabilitationExercise candidate = Objects.requireNonNull(exercise, "exercise");
             if (!available.contains(candidate)) {
                 throw new IllegalArgumentException("A selected exercise is no longer available in the catalog");
-            }
-            if (!selected.add(candidate)) {
-                throw new IllegalArgumentException("An exercise cannot be selected more than once");
             }
             validated.add(candidate);
         }

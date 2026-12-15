@@ -68,7 +68,7 @@ class TherapyModuleTest {
     }
 
     @Test
-    void rejectsNullDuplicateAndOutOfProtocolSelections() {
+    void allowsRepeatedOccurrencesAndRejectsNullOrOutOfProtocolSelections() {
         RehabilitationExercise first = exercise("First");
         RehabilitationExercise second = exercise("Second");
         RehabilitationExercise outsider = exercise("Outsider");
@@ -76,10 +76,25 @@ class TherapyModuleTest {
 
         assertThrows(NullPointerException.class,
                 () -> TherapyModule.createFromSelection("Module", Arrays.asList(first, null), protocolExercises));
-        assertThrows(IllegalArgumentException.class,
-                () -> TherapyModule.createFromSelection("Module", List.of(first, first), protocolExercises));
+        TherapyModule repeated = TherapyModule.createFromSelection(
+                "Repeated", List.of(first, first), protocolExercises);
+        assertEquals(List.of(first, first), repeated.getExercises());
         assertThrows(IllegalArgumentException.class,
                 () -> TherapyModule.createFromSelection("Module", List.of(first, outsider), protocolExercises));
+    }
+
+    @Test
+    void groupsRepeatedOccurrencesOfTheSameExercise() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise repeated = exercise("Repeated");
+        protocol.addExercise(repeated);
+        protocol.addExercise(repeated);
+
+        TherapyModule module = protocol.groupExercises("Module", List.of(repeated, repeated));
+
+        assertEquals(List.of(repeated, repeated), module.getExercises());
+        assertEquals(List.of(module), protocol.getComponents());
+        assertEquals(List.of(repeated, repeated), protocol.getExercises());
     }
 
     @Test
@@ -227,6 +242,23 @@ class TherapyModuleTest {
     }
 
     @Test
+    void addsSameCatalogExerciseMoreThanOnceAsSeparateOccurrences() {
+        TherapyProtocol protocol = new TherapyProtocol("Protocol");
+        RehabilitationExercise first = exercise("First");
+        RehabilitationExercise second = exercise("Second");
+        RehabilitationExercise repeated = exercise("Repeated");
+        protocol.addExercise(first);
+        protocol.addExercise(second);
+        TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
+        int countBefore = repeated.getPrescriptionCount();
+
+        protocol.addExercisesToModule(module, List.of(repeated, repeated), List.of(repeated));
+
+        assertEquals(List.of(first, second, repeated, repeated), module.getExercises());
+        assertEquals(countBefore + 2, repeated.getPrescriptionCount());
+    }
+
+    @Test
     void rejectsInvalidModuleExerciseRequestsWithoutPartialChanges() {
         TherapyProtocol protocol = new TherapyProtocol("Protocol");
         RehabilitationExercise first = exercise("First");
@@ -243,8 +275,6 @@ class TherapyModuleTest {
                 () -> protocol.addExercisesToModule(module, List.of(), List.of(available)));
         assertThrows(IllegalArgumentException.class,
                 () -> protocol.addExercisesToModule(module, List.of(available, stale), List.of(available)));
-        assertThrows(IllegalArgumentException.class,
-                () -> protocol.addExercisesToModule(module, List.of(available, available), List.of(available)));
         assertThrows(IllegalArgumentException.class,
                 () -> protocol.addExercisesToModule(new TherapyModule("Missing"), List.of(available), List.of(available)));
 
