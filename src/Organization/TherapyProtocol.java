@@ -48,7 +48,11 @@ public class TherapyProtocol {
         if (name.isBlank()) {
             throw new IllegalArgumentException("Protocol name must not be empty or blank");
         }
-        return name.strip();
+        String normalizedName = name.strip();
+        if (normalizedName.codePoints().noneMatch(Character::isLetterOrDigit)) {
+            throw new IllegalArgumentException("Protocol name must contain at least one letter or number");
+        }
+        return normalizedName;
     }
 
     public TherapyProtocol(String name, ClinicalProfileType targetProfile) {

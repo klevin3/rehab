@@ -63,6 +63,8 @@ class ProtocolsTest {
     void nullOrBlankNameIsRejectedWithoutChangingCollection() {
         assertThrows(NullPointerException.class, () -> protocols.createProtocol(null));
         assertThrows(IllegalArgumentException.class, () -> protocols.createProtocol("   "));
+        assertThrows(IllegalArgumentException.class, () -> protocols.createProtocol("."));
+        assertThrows(IllegalArgumentException.class, () -> protocols.createProtocol("!?-"));
 
         assertTrue(protocols.getProtocols().isEmpty());
     }
@@ -97,6 +99,7 @@ class ProtocolsTest {
         protocols.createProtocol("Strength");
 
         assertThrows(IllegalArgumentException.class, () -> protocols.renameProtocol(protocol, "   "));
+        assertThrows(IllegalArgumentException.class, () -> protocols.renameProtocol(protocol, "."));
         assertThrows(IllegalArgumentException.class, () -> protocols.renameProtocol(protocol, "  STRENGTH  "));
         assertEquals("Warm-up", protocol.name());
     }
