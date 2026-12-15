@@ -40,8 +40,6 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.scene.input.MouseButton;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -76,7 +74,6 @@ public class ProtocolsPanel extends BorderPane {
         name.setSortable(false);
         profile.setSortable(false);
         table.getColumns().setAll(List.of(name, profile));
-        ToggleRowSelection.install(table);
         table.getItems().setAll(controller.getProtocols());
         Label emptyProtocols = new Label("No protocols");
         emptyProtocols.setGraphic(EmptyStateIllustration.create());
@@ -334,34 +331,6 @@ public class ProtocolsPanel extends BorderPane {
         protocolExercises.setShowRoot(false);
         protocolExercises.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         protocolExercises.setCellFactory(tree -> new TreeCell<>() {
-            {
-                addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-                    if (event.getButton() == MouseButton.PRIMARY && !isEmpty()) {
-                        TreeItem<ProtocolComponent> treeItem = getTreeItem();
-                        if (treeItem.getValue() instanceof Organization.TherapyModule) {
-                            int row = getTreeView().getRow(treeItem);
-                            if (!getTreeView().getSelectionModel().isSelected(row)) {
-                                getTreeView().getSelectionModel().clearSelection();
-                                getTreeView().getSelectionModel().select(row);
-                            }
-                            treeItem.setExpanded(!treeItem.isExpanded());
-                        } else if (treeItem.getParent() == protocolRoot) {
-                            int row = getTreeView().getRow(treeItem);
-                            if (getTreeView().getSelectionModel().isSelected(row)) {
-                                getTreeView().getSelectionModel().clearSelection(row);
-                            } else {
-                                getTreeView().getSelectionModel().select(row);
-                            }
-                            getTreeView().getFocusModel().focus(row);
-                        } else {
-                            event.consume();
-                            return;
-                        }
-                        event.consume();
-                    }
-                });
-            }
-
             @Override
             protected void updateItem(ProtocolComponent component, boolean empty) {
                 super.updateItem(component, empty);
