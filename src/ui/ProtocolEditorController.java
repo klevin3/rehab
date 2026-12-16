@@ -2,7 +2,7 @@ package ui;
 
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
-import Exercise.ExerciseContraindication;
+import Exercise.ClinicalTag;
 import Funcions.prCommands.prAddCommand;
 import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.prMoveCommand;
@@ -55,30 +55,22 @@ public class ProtocolEditorController {
             String name,
             ClinicalProfileType targetProfile,
             AnatomicalDistrict district,
-            Integer maximumDifficulty
-    ) {
-        return tryGenerateSmartProtocol(name, targetProfile, district, maximumDifficulty, java.util.Set.of());
-    }
-
-    public CreationResult tryGenerateSmartProtocol(
-            String name,
-            ClinicalProfileType targetProfile,
-            AnatomicalDistrict district,
             Integer maximumDifficulty,
-            java.util.Set<ExerciseContraindication> selectedContraindications
+            java.util.Set<ClinicalTag> requiredTags,
+            java.util.Set<ClinicalTag> excludedTags,
+            int requestedCount
     ) {
         try {
             List<RehabilitationExercise> candidates = smartProtocolGenerator.getEligibleExercises(catalog);
             if (district != null) {
                 candidates = smartProtocolGenerator.filterByAnatomicalDistrict(candidates, district);
             }
-            candidates = smartProtocolGenerator.excludeContraindicatedExercises(
-                    candidates, selectedContraindications);
+            candidates = smartProtocolGenerator.filterByClinicalTags(candidates, requiredTags, excludedTags);
             if (maximumDifficulty != null) {
                 candidates = smartProtocolGenerator.filterByMaximumDifficulty(candidates, maximumDifficulty);
             }
             return new CreationResult(
-                    smartProtocolGenerator.generateProtocol(protocols, name, targetProfile, candidates), null);
+                    smartProtocolGenerator.generateProtocol(protocols, name, targetProfile, candidates, requestedCount), null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return failure(exception.getMessage());
         }

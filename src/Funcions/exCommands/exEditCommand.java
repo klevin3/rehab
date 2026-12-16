@@ -2,7 +2,6 @@ package Funcions.exCommands;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ClinicalTag;
-import Exercise.ExerciseContraindication;
 import Exercise.ExerciseGoal;
 import Exercise.RehabilitationExercise;
 import Organization.ExerciseCatalog;
@@ -19,16 +18,14 @@ public class exEditCommand implements exCommandInterface {
 
     public exEditCommand(ExerciseCatalog catalog, RehabilitationExercise exercise, String name,
                                AnatomicalDistrict district, ExerciseGoal goal, int targetIntensity,
-                               int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags,
-                               Collection<ExerciseContraindication> contraindications) {
+                               int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.exercise = Objects.requireNonNull(exercise, "exercise");
         this.before = new ExerciseValues(exercise.name(), exercise.getAnatomicalDistrict(), exercise.getGoal(),
                 exercise.getTargetIntensity(), exercise.getMaxSafeHeartRateBpm(),
-                Set.copyOf(exercise.getClinicalTags()), Set.copyOf(exercise.getContraindications()));
+                Set.copyOf(exercise.getClinicalTags()));
         this.after = new ExerciseValues(name, district, goal, targetIntensity, maxSafeHeartRateBpm,
-                new ArrayList<>(Objects.requireNonNull(clinicalTags, "Clinical tags are required")),
-                new ArrayList<>(Objects.requireNonNull(contraindications, "Exercise contraindications are required")));
+                new ArrayList<>(Objects.requireNonNull(clinicalTags, "Clinical tags are required")));
     }
 
     @Override
@@ -53,10 +50,9 @@ public class exEditCommand implements exCommandInterface {
 
     private void apply(ExerciseValues values) {
         catalog.updateExercise(exercise, values.name(), values.district(), values.goal(), values.targetIntensity(),
-                values.maxSafeHeartRateBpm(), values.clinicalTags(), values.contraindications());
+                values.maxSafeHeartRateBpm(), values.clinicalTags());
     }
 
     private record ExerciseValues(String name, AnatomicalDistrict district, ExerciseGoal goal, int targetIntensity,
-                                  int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags,
-                                  Collection<ExerciseContraindication> contraindications) {}
+                                  int maxSafeHeartRateBpm, Collection<ClinicalTag> clinicalTags) {}
 }

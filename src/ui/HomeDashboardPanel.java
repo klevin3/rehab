@@ -1,7 +1,5 @@
 package ui;
 
-import Exercise.AnatomicalDistrict;
-import Exercise.ExerciseGoal;
 import Funcions.prCommands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
@@ -38,7 +36,6 @@ import javafx.scene.shape.Path;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.stage.Stage;
-import medsim.ClinicalProfileType;
 import ui.session.SessionMonitorPane;
 import ui.session.SafetyAlertPopup;
 import Exercise.RehabilitationExercise;
@@ -63,28 +60,8 @@ public class HomeDashboardPanel extends Application {
     @Override
     public void init() {
         if (getParameters().getRaw().contains("--demo")) {
-            populateDemoData();
+            DemoData.populate(catalog, protocols);
         }
-    }
-
-    private void populateDemoData() {
-        var safety = protocols.createProtocol("Safety Alert Demo", ClinicalProfileType.PULMONARY_COPD);
-        // The simulator clamps heart rate to at least 40 BPM, so the first tick exceeds this demo limit.
-        safety.addExercise(catalog.createExercise("Seated March (Safety Demo)", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 8, 39));
-
-        var modalities = protocols.createProtocol("Modalities Demo", ClinicalProfileType.ATHLETIC);
-        modalities.addExercise(catalog.createExercise("Seated March", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10), 1, 220));
-        modalities.addExercise(catalog.createExercise("Sit-to-Stand", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 8, 150));
-        modalities.addExercise(catalog.createExercise("Standing Balance", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.DURATION, 20), 4, 150));
-
-        catalog.createExercise("Seated Heel Raises", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.DURATION, 10), 1, 220);
-        catalog.createExercise("Shoulder Rolls", AnatomicalDistrict.UPPER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.DURATION, 10), 1, 220);
     }
 
     @Override
@@ -333,7 +310,7 @@ public class HomeDashboardPanel extends Application {
             Label name = new Label(exercise.name());
             name.getStyleClass().add("dashboard-exercise-name");
             VBox exerciseDetails = new VBox(2, name);
-            Label tags = new Label("Clinical tags / contraindications:");
+            Label tags = new Label("Clinical tags:");
             tags.getStyleClass().add("dashboard-exercise-tags");
             exerciseDetails.getChildren().addAll(tags, new ClinicalTagsView(exercise));
             Label count = new Label(exercise.getPrescriptionCount() + " prescriptions");

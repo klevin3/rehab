@@ -31,7 +31,7 @@ public final class ClinicalTagsView extends FlowPane {
             Label none = new Label("None");
             none.getStyleClass().add("clinical-tag-none");
             getChildren().add(none);
-            setAccessibleText("Clinical tags / contraindications: None");
+            setAccessibleText("Clinical tags: None");
             return;
         }
 
@@ -44,7 +44,7 @@ public final class ClinicalTagsView extends FlowPane {
             getChildren().add(item);
         }
         setAccessibleRole(AccessibleRole.TEXT);
-        setAccessibleText("Clinical tags / contraindications: "
+        setAccessibleText("Clinical tags: "
                 + String.join(", ", orderedTags.stream().map(ClinicalTag::displayName).toList()));
     }
 

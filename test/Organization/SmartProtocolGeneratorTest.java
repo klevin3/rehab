@@ -8,10 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
 import Exercise.ExerciseIntensityLimits;
-import Exercise.ExerciseContraindication;
+import Exercise.ClinicalTag;
 import Exercise.RehabilitationExercise;
 import java.util.List;
-import java.util.Random;
 import java.util.Set;
 import medsim.ClinicalProfileType;
 import org.junit.jupiter.api.Test;
@@ -19,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class SmartProtocolGeneratorTest {
 
     @Test
-    void generatedProtocolContainsExpectedRandomCountForSelectedProfileAndIsRegistered() {
+    void generatedProtocolContainsRequestedCountForSelectedProfileAndIsRegistered() {
         ExerciseCatalog catalog = new ExerciseCatalog();
         catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10));
@@ -27,19 +26,16 @@ class SmartProtocolGeneratorTest {
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10));
         catalog.createExercise("Bridge", AnatomicalDistrict.LOWER_LIMB,
                 new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 10));
-        long seed = 41L;
-        SmartProtocolGenerator generator = new SmartProtocolGenerator(new Random(seed));
+        SmartProtocolGenerator generator = new SmartProtocolGenerator();
         Protocols protocols = new Protocols();
 
         List<RehabilitationExercise> candidates = generator.getEligibleExercises(catalog);
-        int expectedCount = new Random(seed).nextInt(1, candidates.size() + 1);
         TherapyProtocol generated = generator.generateProtocol(protocols, "Lower limb plan",
-                ClinicalProfileType.CARDIAC_REHAB, candidates);
+                ClinicalProfileType.CARDIAC_REHAB, candidates, 2);
 
         assertEquals("Lower limb plan", generated.name());
         assertSame(ClinicalProfileType.CARDIAC_REHAB, generated.getTargetProfile());
-        assertTrue(expectedCount >= 1 && expectedCount <= candidates.size());
-        assertEquals(candidates.subList(0, expectedCount), generated.getExercises());
+        assertEquals(candidates.subList(0, 2), generated.getExercises());
         assertSame(generated, protocols.getProtocols().get(0));
     }
 
@@ -49,7 +45,7 @@ class SmartProtocolGeneratorTest {
         SmartProtocolGenerator generator = new SmartProtocolGenerator();
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> generator.generateProtocol(protocols, "Empty plan", ClinicalProfileType.ATHLETIC, List.of()));
+                () -> generator.generateProtocol(protocols, "Empty plan", ClinicalProfileType.ATHLETIC, List.of(), 3));
 
         assertTrue(error.getMessage().contains("No eligible exercises"));
         assertTrue(protocols.getProtocols().isEmpty());
@@ -74,22 +70,26 @@ class SmartProtocolGeneratorTest {
     }
 
     @Test
-    void contraindicationFilterExcludesMatchesAndKeepsExercisesWithoutRecordedData() {
-        ExerciseCatalog catalog = new ExerciseCatalog();
-        RehabilitationExercise incompatible = catalog.createExercise(
-                "Jump", AnatomicalDistrict.LOWER_LIMB, new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8));
-        incompatible.setContraindications(Set.of(ExerciseContraindication.FALL_RISK));
-        RehabilitationExercise compatible = catalog.createExercise(
-                "Seated march", AnatomicalDistrict.LOWER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8));
-        RehabilitationExercise noContraindicationData = catalog.createExercise(
-                "Arm raise", AnatomicalDistrict.UPPER_LIMB,
-                new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8));
-        SmartProtocolGenerator generator = new SmartProtocolGenerator();
+    void matchesAllRequiredTagsAndRejectsAnyExcludedTag() {
+        var catalog = new ExerciseCatalog();
+        var goal = new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 8);
+        var cycling = catalog.createExercise("Cycling", AnatomicalDistrict.CARDIO, goal);
+        cycling.setClinicalTags(Set.of(ClinicalTag.SEATED_ONLY, ClinicalTag.LOW_IMPACT, ClinicalTag.CARDIO_SAFE));
+        var march = catalog.createExercise("Seated march", AnatomicalDistrict.LOWER_LIMB, goal);
+        march.setClinicalTags(Set.of(ClinicalTag.SEATED_ONLY, ClinicalTag.LOW_IMPACT));
+        var rolls = catalog.createExercise("Shoulder rolls", AnatomicalDistrict.UPPER_LIMB, goal);
+        rolls.setClinicalTags(Set.of(ClinicalTag.LOW_IMPACT));
+        var untagged = catalog.createExercise("Arm raise", AnatomicalDistrict.UPPER_LIMB, goal);
+        var generator = new SmartProtocolGenerator();
+        var candidates = generator.getEligibleExercises(catalog);
 
-        assertEquals(List.of(compatible, noContraindicationData), generator.excludeContraindicatedExercises(
-                generator.getEligibleExercises(catalog), Set.of(ExerciseContraindication.FALL_RISK)));
-        assertEquals(generator.getEligibleExercises(catalog), generator.excludeContraindicatedExercises(
-                generator.getEligibleExercises(catalog), Set.of()));
+        assertEquals(List.of(march), generator.filterByClinicalTags(candidates,
+                Set.of(ClinicalTag.SEATED_ONLY, ClinicalTag.LOW_IMPACT),
+                Set.of(ClinicalTag.CARDIO_SAFE, ClinicalTag.HIGH_FALL_RISK)));
+        assertEquals(List.of(march, rolls, untagged), generator.filterByClinicalTags(
+                candidates, Set.of(), Set.of(ClinicalTag.CARDIO_SAFE)));
+        assertEquals(candidates, generator.filterByClinicalTags(candidates, Set.of(), Set.of()));
+        assertThrows(IllegalArgumentException.class, () -> generator.filterByClinicalTags(
+                candidates, Set.of(ClinicalTag.SEATED_ONLY), Set.of(ClinicalTag.SEATED_ONLY)));
     }
 }

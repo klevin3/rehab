@@ -3,7 +3,6 @@ package ui;
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
-import Exercise.ExerciseContraindication;
 import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.moEditCommand;
 import Funcions.prCommands.protocolUndoManager;
@@ -32,9 +31,11 @@ import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -128,66 +129,56 @@ public class ProtocolsPanel extends BorderPane {
                 .toList();
         MenuButton maximumDifficulty = createExclusiveMenu("No maximum", "No maximum", difficultyItems);
         maximumDifficulty.setAccessibleText("Maximum exercise difficulty, using target intensity levels");
-        MenuButton contraindicationChoices = new MenuButton("No contraindications selected");
-        contraindicationChoices.setAccessibleText("Select patient contraindications");
-        List<CheckMenuItem> contraindicationItems = java.util.Arrays.stream(ExerciseContraindication.values())
-                .map(value -> {
-                    CheckMenuItem item = new CheckMenuItem(value.displayName());
-                    item.setUserData(value);
-                    return item;
-                })
-                .toList();
-        contraindicationChoices.getItems().setAll(contraindicationItems);
-        Runnable refreshContraindicationLabel = () -> {
-            List<String> selectedNames = contraindicationItems.stream()
-                    .filter(CheckMenuItem::isSelected)
-                    .map(CheckMenuItem::getText)
-                    .toList();
-            contraindicationChoices.setText(selectedNames.isEmpty()
-                    ? "No contraindications selected"
-                    : String.join(", ", selectedNames));
-        };
-        contraindicationItems.forEach(item -> item.setOnAction(event -> refreshContraindicationLabel.run()));
-        contraindicationChoices.setMaxWidth(Double.MAX_VALUE);
+        ClinicalTagMenu requiredTags = ClinicalTagMenu.forFilter("Required tags");
+        ClinicalTagMenu excludedTags = ClinicalTagMenu.forFilter("Excluded tags");
+        requiredTags.disableSelectedIn(excludedTags);
+        excludedTags.disableSelectedIn(requiredTags);
         Label error = new Label();
         error.setWrapText(true);
 
         GridPane fields = new GridPane();
+        ColumnConstraints labels = new ColumnConstraints();
+        labels.setMinWidth(GridPane.USE_PREF_SIZE);
+        fields.getColumnConstraints().add(labels);
         fields.setHgap(12);
         fields.setVgap(8);
         fields.addRow(0, new Label("Name"), name);
         fields.addRow(1, new Label("Target profile"), profile);
         fields.addRow(2, new Label("Anatomical district"), district);
         fields.addRow(3, new Label("Maximum difficulty"), maximumDifficulty);
-        fields.addRow(4, new Label("Patient contraindications"), contraindicationChoices);
+        fields.addRow(4, new Label("Required tags"), requiredTags);
+        fields.addRow(5, new Label("Excluded tags"), excludedTags);
+        TextField exerciseCount = createExerciseCountField();
+        fields.addRow(6, new Label("Number of exercises"), exerciseCount);
         GridPane.setHgrow(name, Priority.ALWAYS);
         GridPane.setHgrow(profile, Priority.ALWAYS);
         GridPane.setHgrow(district, Priority.ALWAYS);
         GridPane.setHgrow(maximumDifficulty, Priority.ALWAYS);
-        GridPane.setHgrow(contraindicationChoices, Priority.ALWAYS);
-        Label contraindicationHelp = new Label(
-                "Exercises with no contraindications recorded remain eligible.");
-        contraindicationHelp.setWrapText(true);
+        Label tagHelp = new Label("Exercises must have all required tags and none of the excluded tags.");
+        tagHelp.setWrapText(true);
 
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
         dialog.setTitle("Generate Smart Protocol");
         dialog.getDialogPane().setPrefWidth(430);
         dialog.getDialogPane().setContent(new VBox(10,
-                new Label("Create a protocol using the selected patient constraints."),
-                fields, contraindicationHelp, error));
+                tagHelp, fields, new Label("If fewer exercises match, all matches are included."), error));
         ButtonType generate = new ButtonType("Generate", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(generate);
         dialog.getDialogPane().lookupButton(generate).addEventFilter(ActionEvent.ACTION, event -> {
-            java.util.Set<ExerciseContraindication> selectedContraindications = contraindicationItems.stream()
-                    .filter(CheckMenuItem::isSelected)
-                    .map(check -> (ExerciseContraindication) check.getUserData())
-                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if (exerciseCount.getText().isEmpty()) {
+                error.setText("Enter the number of exercises.");
+                exerciseCount.requestFocus();
+                event.consume();
+                return;
+            }
+            int requestedCount = Integer.parseInt(exerciseCount.getText());
             ClinicalProfileType selectedProfile = selectedMenuValue(profileItems);
             AnatomicalDistrict selectedDistrict = selectedMenuValue(districtItems);
             Integer selectedMaximumDifficulty = selectedMenuValue(difficultyItems);
             var result = controller.tryGenerateSmartProtocol(name.getText(), selectedProfile,
-                    selectedDistrict, selectedMaximumDifficulty, selectedContraindications);
+                    selectedDistrict, selectedMaximumDifficulty, requiredTags.selectedTags(),
+                    excludedTags.selectedTags(), requestedCount);
             if (!result.isSuccess()) {
                 error.setText(result.errorMessage());
                 event.consume();
@@ -195,11 +186,27 @@ public class ProtocolsPanel extends BorderPane {
             }
             table.getItems().add(result.protocol());
             table.getSelectionModel().select(result.protocol());
+            int actualCount = result.protocol().getExercises().size();
             message.setText("Generated: " + result.protocol().name() + " ("
-                    + result.protocol().getExercises().size() + " exercises)");
+                    + actualCount + (actualCount == 1 ? " exercise)" : " exercises)"));
             onProtocolsChanged.run();
         });
         dialog.showAndWait();
+    }
+
+    private static TextField createExerciseCountField() {
+        TextField count = new TextField();
+        count.setPromptText("e.g. 5");
+        count.setAccessibleText("Number of exercises");
+        count.setTextFormatter(new TextFormatter<>(change -> {
+            String text = change.getControlNewText();
+            if (text.isEmpty()) {
+                return change;
+            }
+            return text.matches("[1-9][0-9]{0,9}") && Long.parseLong(text) <= Integer.MAX_VALUE
+                    ? change : null;
+        }));
+        return count;
     }
 
     private static CheckMenuItem checkMenuItem(String label, Object value) {

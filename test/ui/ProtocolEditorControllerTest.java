@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseGoal;
-import Exercise.ExerciseContraindication;
+import Exercise.ClinicalTag;
 import Exercise.RehabilitationExercise;
 import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.moEditCommand;
@@ -78,13 +78,12 @@ class ProtocolEditorControllerTest {
                 "Bridge", AnatomicalDistrict.LOWER_LIMB, GOAL);
 
         var result = controller.tryGenerateSmartProtocol(
-                "Lower limb plan", ClinicalProfileType.CARDIAC_REHAB, AnatomicalDistrict.LOWER_LIMB, null);
+                "Lower limb plan", ClinicalProfileType.CARDIAC_REHAB, AnatomicalDistrict.LOWER_LIMB, null, Set.of(), Set.of(), 5);
 
         assertTrue(result.isSuccess());
         List<RehabilitationExercise> protocolExercises = List.copyOf(result.protocol().getExercises());
         List<RehabilitationExercise> matchingExercises = List.of(firstLowerLimb, secondLowerLimb);
-        assertTrue(protocolExercises.size() >= 1 && protocolExercises.size() <= matchingExercises.size());
-        assertEquals(matchingExercises.subList(0, protocolExercises.size()), protocolExercises);
+        assertEquals(matchingExercises, protocolExercises);
         assertTrue(protocolExercises.stream()
                 .allMatch(exercise -> exercise.getAnatomicalDistrict() == AnatomicalDistrict.LOWER_LIMB));
     }
@@ -97,7 +96,7 @@ class ProtocolEditorControllerTest {
         ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
 
         var result = controller.tryGenerateSmartProtocol(
-                "Cardio plan", ClinicalProfileType.ATHLETIC, AnatomicalDistrict.CARDIO, null);
+                "Cardio plan", ClinicalProfileType.ATHLETIC, AnatomicalDistrict.CARDIO, null, Set.of(), Set.of(), 1);
 
         assertFalse(result.isSuccess());
         assertNotNull(result.errorMessage());
@@ -114,13 +113,12 @@ class ProtocolEditorControllerTest {
         ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
 
         var result = controller.tryGenerateSmartProtocol(
-                "Capped plan", ClinicalProfileType.ATHLETIC, null, 5);
+                "Capped plan", ClinicalProfileType.ATHLETIC, null, 5, Set.of(), Set.of(), 2);
 
         assertTrue(result.isSuccess());
         List<RehabilitationExercise> protocolExercises = List.copyOf(result.protocol().getExercises());
         List<RehabilitationExercise> eligible = List.of(easy, atLimit);
-        assertTrue(protocolExercises.size() >= 1 && protocolExercises.size() <= eligible.size());
-        assertEquals(eligible.subList(0, protocolExercises.size()), protocolExercises);
+        assertEquals(eligible, protocolExercises);
         assertTrue(protocolExercises.stream().allMatch(exercise -> exercise.getTargetIntensity() <= 5));
     }
 
@@ -132,7 +130,7 @@ class ProtocolEditorControllerTest {
         ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
 
         var result = controller.tryGenerateSmartProtocol(
-                "No match", ClinicalProfileType.ATHLETIC, null, 5);
+                "No match", ClinicalProfileType.ATHLETIC, null, 5, Set.of(), Set.of(), 1);
 
         assertFalse(result.isSuccess());
         assertNotNull(result.errorMessage());
@@ -148,23 +146,23 @@ class ProtocolEditorControllerTest {
         ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
 
         var result = controller.tryGenerateSmartProtocol(
-                "Uncapped plan", ClinicalProfileType.ATHLETIC, null, null);
+                "Uncapped plan", ClinicalProfileType.ATHLETIC, null, null, Set.of(), Set.of(), 1);
 
         assertTrue(result.isSuccess());
         assertSame(highIntensity, result.protocol().getExercises().get(0));
     }
 
     @Test
-    void smartProtocolExcludesExercisesMatchingPatientContraindicationsAndKeepsUnmarkedExercises() {
+    void smartProtocolExcludesExercisesWithExcludedTagsAndKeepsUnmarkedExercises() {
         Protocols protocols = new Protocols();
         ExerciseCatalog catalog = new ExerciseCatalog();
         RehabilitationExercise incompatible = catalog.createExercise("Jump", AnatomicalDistrict.LOWER_LIMB, GOAL);
-        incompatible.setContraindications(Set.of(ExerciseContraindication.FALL_RISK));
+        incompatible.setClinicalTags(Set.of(ClinicalTag.HIGH_FALL_RISK));
         RehabilitationExercise unmarked = catalog.createExercise("Arm raise", AnatomicalDistrict.UPPER_LIMB, GOAL);
         ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
 
         var result = controller.tryGenerateSmartProtocol("Safe plan", ClinicalProfileType.ATHLETIC,
-                null, null, Set.of(ExerciseContraindication.FALL_RISK));
+                null, null, Set.of(), Set.of(ClinicalTag.HIGH_FALL_RISK), 3);
 
         assertTrue(result.isSuccess());
         assertEquals(List.of(unmarked), result.protocol().getExercises());
@@ -172,19 +170,34 @@ class ProtocolEditorControllerTest {
     }
 
     @Test
-    void smartProtocolWithOnlyContraindicatedExercisesReturnsErrorWithoutCreatingProtocol() {
+    void smartProtocolWithOnlyExcludedExercisesReturnsErrorWithoutCreatingProtocol() {
         Protocols protocols = new Protocols();
         ExerciseCatalog catalog = new ExerciseCatalog();
         RehabilitationExercise incompatible = catalog.createExercise("Jump", AnatomicalDistrict.LOWER_LIMB, GOAL);
-        incompatible.setContraindications(Set.of(ExerciseContraindication.FALL_RISK));
+        incompatible.setClinicalTags(Set.of(ClinicalTag.HIGH_FALL_RISK));
         ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
 
         var result = controller.tryGenerateSmartProtocol("No safe exercises", ClinicalProfileType.ATHLETIC,
-                null, null, Set.of(ExerciseContraindication.FALL_RISK));
+                null, null, Set.of(), Set.of(ClinicalTag.HIGH_FALL_RISK), 3);
 
         assertFalse(result.isSuccess());
         assertNotNull(result.errorMessage());
         assertTrue(protocols.getProtocols().isEmpty());
+    }
+
+    @Test
+    void nonPositiveExerciseCountsDoNotCreateProtocols() {
+        Protocols protocols = new Protocols();
+        ExerciseCatalog catalog = new ExerciseCatalog();
+        catalog.createExercise("Squat", AnatomicalDistrict.LOWER_LIMB, GOAL);
+        ProtocolEditorController controller = new ProtocolEditorController(protocols, catalog);
+
+        for (int count : List.of(0, -1)) {
+            var result = controller.tryGenerateSmartProtocol(
+                    "Invalid count", ClinicalProfileType.ATHLETIC, null, null, Set.of(), Set.of(), count);
+            assertFalse(result.isSuccess());
+            assertTrue(protocols.getProtocols().isEmpty());
+        }
     }
 
     @Test

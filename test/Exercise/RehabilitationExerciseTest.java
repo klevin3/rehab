@@ -65,7 +65,7 @@ class RehabilitationExerciseTest {
     void toStringClearlyShowsWhenNoClinicalTagsAreAssigned() {
         RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
 
-        assertEquals("Squat · Clinical tags / contraindications: None", exercise.toString());
+        assertEquals("Squat · Clinical tags: None", exercise.toString());
     }
 
     @Test
@@ -73,12 +73,12 @@ class RehabilitationExerciseTest {
         RehabilitationExercise exercise = new RehabilitationExercise("Squat", AnatomicalDistrict.CORE, TIMED_GOAL);
         exercise.setClinicalTags(EnumSet.of(ClinicalTag.LOW_IMPACT, ClinicalTag.POST_OP));
 
-        assertEquals("Clinical tags / contraindications: Post-Op, Low-Impact",
+        assertEquals("Clinical tags: Post-Op, Low-Impact",
                 exercise.getClinicalTagsDescription());
-        assertEquals("Squat · Clinical tags / contraindications: Post-Op, Low-Impact",
+        assertEquals("Squat · Clinical tags: Post-Op, Low-Impact",
                 exercise.getNameWithClinicalTags());
         assertEquals(exercise.getNameWithClinicalTags(), exercise.toString());
-        assertEquals("Squat — maximum safe heart rate not set · Clinical tags / contraindications: Post-Op, Low-Impact",
+        assertEquals("Squat — maximum safe heart rate not set · Clinical tags: Post-Op, Low-Impact",
                 exercise.getDisplayText());
     }
 

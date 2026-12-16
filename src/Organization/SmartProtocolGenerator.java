@@ -2,45 +2,34 @@ package Organization;
 
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
-import Exercise.ExerciseContraindication;
+import Exercise.ClinicalTag;
 import Exercise.RehabilitationExercise;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import medsim.ClinicalProfileType;
-import java.util.random.RandomGenerator;
 
 /** Supplies catalog exercises as the candidate pool for smart-protocol generation. */
 public class SmartProtocolGenerator {
-    private final RandomGenerator random;
-
-    public SmartProtocolGenerator() {
-        this(RandomGenerator.getDefault());
-    }
-
-    SmartProtocolGenerator(RandomGenerator random) {
-        this.random = Objects.requireNonNull(random, "Random generator is required");
-    }
-
-    /**
-     * Creates and registers a protocol with a random number of eligible exercises.
-     * The count is chosen inclusively from one through the candidate count, and selected
-     * exercises retain candidate order. The returned protocol is ready to display/edit.
-     */
+    /** Uses up to the requested number of eligible exercises in catalog order. */
     public TherapyProtocol generateProtocol(
             Protocols protocols,
             String name,
             ClinicalProfileType targetProfile,
-            List<RehabilitationExercise> filteredExercises
+            List<RehabilitationExercise> filteredExercises,
+            int requestedCount
     ) {
         Objects.requireNonNull(protocols, "Protocols collection is required");
         Objects.requireNonNull(targetProfile, "A target patient profile is required");
         Objects.requireNonNull(filteredExercises, "Filtered exercises are required");
+        if (requestedCount < 1) {
+            throw new IllegalArgumentException("Enter at least 1 exercise.");
+        }
         if (filteredExercises.isEmpty()) {
             throw new IllegalArgumentException("No eligible exercises are available for protocol generation");
         }
         List<RehabilitationExercise> exercises = List.copyOf(filteredExercises);
-        int exerciseCount = random.nextInt(1, exercises.size() + 1);
+        int exerciseCount = Math.min(requestedCount, exercises.size());
 
         TherapyProtocol protocol = protocols.createProtocol(name, targetProfile);
         exercises.subList(0, exerciseCount).forEach(protocol::addExercise);
@@ -51,7 +40,7 @@ public class SmartProtocolGenerator {
      * Retrieves the exercises currently available in the catalog.
      *
      * <p>At this stage, eligibility means that an exercise is present in the catalog.
-     * Patient-specific district, contraindication, and difficulty filters are applied by
+     * Patient-specific district, clinical tag, and difficulty filters are applied by
      * the subsequent generation steps.</p>
      *
      * @param catalog source of available exercises
@@ -83,30 +72,18 @@ public class SmartProtocolGenerator {
                 .toList();
     }
 
-    /**
-     * Excludes candidate exercises whose contraindication labels intersect the patient's
-     * selected contraindications. Exercises without recorded contraindications have an empty
-     * set and remain eligible. Candidate order is preserved.
-     *
-     * @param candidates candidate exercises retrieved from the catalog
-     * @param contraindicationsByExercise contraindication labels recorded for each candidate
-     * @param selectedContraindications contraindications selected for the patient
-     * @return candidates with no matching contraindication, in their original order
-     * @throws NullPointerException if an input or candidate exercise is null
-     */
-    public List<RehabilitationExercise> excludeContraindicatedExercises(
+    /** Preserves catalog order while matching every required tag and no excluded tags. */
+    public List<RehabilitationExercise> filterByClinicalTags(
             List<RehabilitationExercise> candidates,
-            Set<ExerciseContraindication> selectedContraindications
+            Set<ClinicalTag> requiredTags,
+            Set<ClinicalTag> excludedTags
     ) {
-        Objects.requireNonNull(candidates, "Candidate exercises are required");
-        Objects.requireNonNull(selectedContraindications, "Selected contraindications are required");
-
+        if (!java.util.Collections.disjoint(requiredTags, excludedTags)) {
+            throw new IllegalArgumentException("A clinical tag cannot be both required and excluded.");
+        }
         return candidates.stream()
-                .filter(exercise -> {
-                    Objects.requireNonNull(exercise, "Candidate exercise is required");
-                    return exercise.getContraindications().stream()
-                            .noneMatch(selectedContraindications::contains);
-                })
+                .filter(exercise -> exercise.getClinicalTags().containsAll(requiredTags))
+                .filter(exercise -> java.util.Collections.disjoint(exercise.getClinicalTags(), excludedTags))
                 .toList();
     }
 
