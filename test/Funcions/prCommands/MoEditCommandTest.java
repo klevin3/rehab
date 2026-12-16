@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class PrModuleOperationCommandTest {
+class MoEditCommandTest {
     private static final ExerciseGoal GOAL = new ExerciseGoal(ExerciseGoal.Type.REPETITIONS, 5);
 
     @Test
@@ -28,7 +28,7 @@ class PrModuleOperationCommandTest {
         protocol.addExercise(third);
         prCommandExecutor history = new prCommandExecutor();
 
-        history.execute(new prModuleOperationCommand(protocol,
+        history.execute(new moEditCommand(protocol,
                 () -> protocol.groupExercises("Module", List.of(first, second))));
         assertEquals(2, protocol.getComponents().size());
         assertTrue(history.undo());
@@ -47,7 +47,7 @@ class PrModuleOperationCommandTest {
         int firstCount = first.getPrescriptionCount();
         int nestedCount = nested.getExercises().get(0).getPrescriptionCount();
 
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.ungroupModule(module)));
+        history.execute(new moEditCommand(protocol, () -> protocol.ungroupModule(module)));
         assertEquals(flattened, protocol.getExercises());
         assertTrue(history.undo());
         TherapyModule restored = (TherapyModule) protocol.getComponents().get(0);
@@ -75,7 +75,7 @@ class PrModuleOperationCommandTest {
         int firstCount = first.getPrescriptionCount();
         prCommandExecutor history = new prCommandExecutor();
 
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.moveModule(module, 1)));
+        history.execute(new moEditCommand(protocol, () -> protocol.moveModule(module, 1)));
         assertEquals(after, protocol.getComponents().get(0));
         assertEquals(List.of(first, second), protocol.getComponents().get(1).getExercises());
         assertTrue(history.undo());
@@ -98,7 +98,7 @@ class PrModuleOperationCommandTest {
         TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
         prCommandExecutor history = new prCommandExecutor();
 
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.duplicateModule(module)));
+        history.execute(new moEditCommand(protocol, () -> protocol.duplicateModule(module)));
         assertEquals(2, first.getPrescriptionCount());
         assertTrue(history.undo());
         assertEquals(1, first.getPrescriptionCount());
@@ -106,7 +106,7 @@ class PrModuleOperationCommandTest {
         assertEquals(2, first.getPrescriptionCount());
 
         TherapyModule copy = (TherapyModule) protocol.getComponents().get(1);
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.deleteModule(copy)));
+        history.execute(new moEditCommand(protocol, () -> protocol.deleteModule(copy)));
         assertEquals(1, first.getPrescriptionCount());
         assertTrue(history.undo());
         assertEquals(2, first.getPrescriptionCount());
@@ -114,7 +114,7 @@ class PrModuleOperationCommandTest {
         assertEquals(1, first.getPrescriptionCount());
 
         TherapyModule currentModule = (TherapyModule) protocol.getComponents().get(0);
-        history.execute(new prModuleOperationCommand(protocol,
+        history.execute(new moEditCommand(protocol,
                 () -> protocol.addExercisesToModule(currentModule, List.of(added), List.of(added))));
         assertEquals(1, added.getPrescriptionCount());
         assertTrue(history.undo());
@@ -134,16 +134,16 @@ class PrModuleOperationCommandTest {
         protocol.addExercise(after);
         TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
         prCommandExecutor history = new prCommandExecutor();
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.moveModule(module, 1)));
+        history.execute(new moEditCommand(protocol, () -> protocol.moveModule(module, 1)));
         assertTrue(history.undo());
 
         TherapyModule currentModule = (TherapyModule) protocol.getComponents().get(0);
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.moveModule(currentModule, 0)));
+        history.execute(new moEditCommand(protocol, () -> protocol.moveModule(currentModule, 0)));
         assertTrue(history.isRedoStackNotEmptyProperty().get());
         assertTrue(history.redo());
         assertEquals(List.of(after, first, second), protocol.getExercises());
 
-        assertThrows(IllegalArgumentException.class, () -> history.execute(new prModuleOperationCommand(
+        assertThrows(IllegalArgumentException.class, () -> history.execute(new moEditCommand(
                 protocol, () -> protocol.moveModule(new TherapyModule("Missing"), 0))));
         assertTrue(history.isUndoStackNotEmptyProperty().get());
     }
@@ -159,7 +159,7 @@ class PrModuleOperationCommandTest {
         protocol.addExercise(after);
         TherapyModule module = protocol.groupExercises("Module", List.of(first, second));
         prCommandExecutor history = new prCommandExecutor();
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.moveModule(module, 1)));
+        history.execute(new moEditCommand(protocol, () -> protocol.moveModule(module, 1)));
         RehabilitationExercise external = exercise("External");
         protocol.addExercise(external);
         List<ProtocolComponent> changedComponents = List.copyOf(protocol.getComponents());
@@ -184,11 +184,11 @@ class PrModuleOperationCommandTest {
         prCommandExecutor history = new prCommandExecutor();
         TherapyModule[] created = new TherapyModule[1];
 
-        history.execute(new prModuleOperationCommand(protocol,
+        history.execute(new moEditCommand(protocol,
                 () -> created[0] = protocol.groupExercises("Module", List.of(first, second))));
         TherapyModule groupedModule = created[0];
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.moveModule(groupedModule, 1)));
-        history.execute(new prModuleOperationCommand(protocol, () -> protocol.duplicateModule(groupedModule)));
+        history.execute(new moEditCommand(protocol, () -> protocol.moveModule(groupedModule, 1)));
+        history.execute(new moEditCommand(protocol, () -> protocol.duplicateModule(groupedModule)));
         assertEquals(2, first.getPrescriptionCount());
         assertEquals(List.of(after), protocol.getExercises().subList(0, 1));
         assertEquals(3, protocol.getComponents().size());
@@ -223,12 +223,12 @@ class PrModuleOperationCommandTest {
         protocol.addExercise(second);
         protocol.addExercise(third);
         prCommandExecutor history = new prCommandExecutor();
-        history.execute(new prModuleOperationCommand(protocol,
+        history.execute(new moEditCommand(protocol,
                 () -> protocol.groupExercises("First group", List.of(first, second))));
         assertTrue(history.undo());
         assertTrue(history.isRedoStackNotEmptyProperty().get());
 
-        history.execute(new prModuleOperationCommand(protocol,
+        history.execute(new moEditCommand(protocol,
                 () -> protocol.groupExercises("Second group", List.of(second, third))));
 
         assertFalse(history.isRedoStackNotEmptyProperty().get());

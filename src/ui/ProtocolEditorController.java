@@ -2,10 +2,11 @@ package ui;
 
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
-import Exercise.ExerciseContraindication;
+import Exercise.ClinicalTag;
 import Funcions.prCommands.prAddCommand;
 import Funcions.prCommands.prCommandExecutor;
 import Funcions.prCommands.prMoveCommand;
+import Funcions.prCommands.moMoveCommand;
 import Funcions.prCommands.prRemoveCommand;
 import Organization.ExerciseCatalog;
 import Organization.Protocols;
@@ -54,30 +55,22 @@ public class ProtocolEditorController {
             String name,
             ClinicalProfileType targetProfile,
             AnatomicalDistrict district,
-            Integer maximumDifficulty
-    ) {
-        return tryGenerateSmartProtocol(name, targetProfile, district, maximumDifficulty, java.util.Set.of());
-    }
-
-    public CreationResult tryGenerateSmartProtocol(
-            String name,
-            ClinicalProfileType targetProfile,
-            AnatomicalDistrict district,
             Integer maximumDifficulty,
-            java.util.Set<ExerciseContraindication> selectedContraindications
+            java.util.Set<ClinicalTag> requiredTags,
+            java.util.Set<ClinicalTag> excludedTags,
+            int requestedCount
     ) {
         try {
             List<RehabilitationExercise> candidates = smartProtocolGenerator.getEligibleExercises(catalog);
             if (district != null) {
                 candidates = smartProtocolGenerator.filterByAnatomicalDistrict(candidates, district);
             }
-            candidates = smartProtocolGenerator.excludeContraindicatedExercises(
-                    candidates, selectedContraindications);
+            candidates = smartProtocolGenerator.filterByClinicalTags(candidates, requiredTags, excludedTags);
             if (maximumDifficulty != null) {
                 candidates = smartProtocolGenerator.filterByMaximumDifficulty(candidates, maximumDifficulty);
             }
             return new CreationResult(
-                    smartProtocolGenerator.generateProtocol(protocols, name, targetProfile, candidates), null);
+                    smartProtocolGenerator.generateProtocol(protocols, name, targetProfile, candidates, requestedCount), null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return failure(exception.getMessage());
         }
@@ -253,6 +246,26 @@ public class ProtocolEditorController {
         }
     }
 
+    String tryMoveExerciseWithinModule(
+            TherapyProtocol protocol, TherapyModule module, int fromIndex, int direction,
+            prCommandExecutor executor) {
+        if (!protocols.getProtocols().contains(protocol)) {
+            return "The protocol does not exist.";
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return "Choose New Session before reordering exercises in this module.";
+        }
+        if (protocol.indexOfModule(module) < 0) {
+            return "The selected module is no longer in this protocol.";
+        }
+        try {
+            executor.execute(new moMoveCommand(protocol, module, fromIndex, direction));
+            return null;
+        } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
+            return exception.getMessage();
+        }
+    }
+
     /** Outcome of an undo or redo attempt for one registered protocol. */
     public record HistoryResult(boolean changed, String errorMessage) {
         public boolean isSuccess() {
@@ -331,6 +344,23 @@ public class ProtocolEditorController {
             TherapyProtocol protocol,
             String moduleName,
             List<RehabilitationExercise> selectedExercises) {
+        return tryGroupExercisesInModule(protocol, () -> protocol.groupExercises(moduleName, selectedExercises));
+    }
+
+    ModuleCreationResult tryGroupExercisesInModule(
+            TherapyProtocol protocol,
+            String moduleName,
+            List<Integer> selectedPositions,
+            List<ProtocolComponent> displayedOrder) {
+        return tryGroupExercisesInModule(protocol, () -> {
+            if (!protocol.getComponents().equals(displayedOrder)) {
+                throw new IllegalArgumentException("The protocol order changed. Reopen the editor and try again.");
+            }
+            return protocol.groupExercisesAtPositions(moduleName, selectedPositions);
+        });
+    }
+
+    private ModuleCreationResult tryGroupExercisesInModule(TherapyProtocol protocol, Supplier<TherapyModule> group) {
         if (protocol == null) {
             return new ModuleCreationResult(null, "Select a protocol");
         }
@@ -342,7 +372,7 @@ public class ProtocolEditorController {
                     "Cannot group exercises in the current session's protocol. Choose New Session to release it.");
         }
         try {
-            return new ModuleCreationResult(protocol.groupExercises(moduleName, selectedExercises), null);
+            return new ModuleCreationResult(group.get(), null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return new ModuleCreationResult(null, exception.getMessage());
         }
@@ -416,11 +446,56 @@ public class ProtocolEditorController {
         }
     }
 
+    /** Ejects selected direct exercise occurrences from a module without deleting them. */
+    public ModuleCreationResult tryRemoveExercisesFromModule(
+            TherapyProtocol protocol,
+            TherapyModule module,
+            List<Integer> selectedPositions) {
+        if (protocol == null) {
+            return new ModuleCreationResult(null, "Select a protocol");
+        }
+        if (protocols.getProtocols().stream().noneMatch(existing -> existing == protocol)) {
+            return new ModuleCreationResult(null, "The protocol does not exist");
+        }
+        if (module == null || protocol.getComponents().stream().noneMatch(component -> component == module)) {
+            return new ModuleCreationResult(null, "Select a module that belongs to this protocol");
+        }
+        if (isCurrentSessionProtocol(protocol)) {
+            return new ModuleCreationResult(null,
+                    "Cannot remove exercises from a module in the current session's protocol. "
+                            + "Choose New Session to release it.");
+        }
+        try {
+            protocol.removeExercisesFromModule(module, selectedPositions);
+            return new ModuleCreationResult(module, null);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return new ModuleCreationResult(null, exception.getMessage());
+        }
+    }
+
     /** Adds selected current catalog exercises to a module, rejecting stale or invalid selections. */
     public ModuleCreationResult tryAddExercisesToModule(
             TherapyProtocol protocol,
             TherapyModule module,
             List<RehabilitationExercise> exercises) {
+        return tryAddExercisesToModule(protocol, module,
+                () -> protocol.addExercisesToModule(module, exercises, catalog.getExercises()));
+    }
+
+    ModuleCreationResult tryMoveExercisesToModule(
+            TherapyProtocol protocol,
+            TherapyModule module,
+            List<Integer> selectedPositions,
+            List<ProtocolComponent> displayedOrder) {
+        return tryAddExercisesToModule(protocol, module, () -> {
+            if (!protocol.getComponents().equals(displayedOrder)) {
+                throw new IllegalArgumentException("The protocol order changed. Reopen the editor and try again.");
+            }
+            protocol.moveExercisesToModule(module, selectedPositions);
+        });
+    }
+
+    private ModuleCreationResult tryAddExercisesToModule(TherapyProtocol protocol, TherapyModule module, Runnable add) {
         if (protocol == null) {
             return new ModuleCreationResult(null, "Select a protocol");
         }
@@ -435,7 +510,7 @@ public class ProtocolEditorController {
                     "Cannot edit a module in the current session's protocol. Choose New Session to release it.");
         }
         try {
-            protocol.addExercisesToModule(module, exercises, catalog.getExercises());
+            add.run();
             return new ModuleCreationResult(module, null);
         } catch (IllegalArgumentException | NullPointerException exception) {
             return new ModuleCreationResult(null, exception.getMessage());

@@ -3,9 +3,8 @@ package ui;
 import Exercise.RehabilitationExercise;
 import Exercise.AnatomicalDistrict;
 import Exercise.ExerciseIntensityLimits;
-import Exercise.ExerciseContraindication;
 import Funcions.prCommands.prCommandExecutor;
-import Funcions.prCommands.prModuleOperationCommand;
+import Funcions.prCommands.moEditCommand;
 import Funcions.prCommands.protocolUndoManager;
 import Organization.ExerciseCatalog;
 import Organization.TherapyProtocol;
@@ -32,16 +31,15 @@ import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextInputDialog;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.scene.input.MouseButton;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -76,7 +74,6 @@ public class ProtocolsPanel extends BorderPane {
         name.setSortable(false);
         profile.setSortable(false);
         table.getColumns().setAll(List.of(name, profile));
-        ToggleRowSelection.install(table);
         table.getItems().setAll(controller.getProtocols());
         Label emptyProtocols = new Label("No protocols");
         emptyProtocols.setGraphic(EmptyStateIllustration.create());
@@ -132,66 +129,56 @@ public class ProtocolsPanel extends BorderPane {
                 .toList();
         MenuButton maximumDifficulty = createExclusiveMenu("No maximum", "No maximum", difficultyItems);
         maximumDifficulty.setAccessibleText("Maximum exercise difficulty, using target intensity levels");
-        MenuButton contraindicationChoices = new MenuButton("No contraindications selected");
-        contraindicationChoices.setAccessibleText("Select patient contraindications");
-        List<CheckMenuItem> contraindicationItems = java.util.Arrays.stream(ExerciseContraindication.values())
-                .map(value -> {
-                    CheckMenuItem item = new CheckMenuItem(value.displayName());
-                    item.setUserData(value);
-                    return item;
-                })
-                .toList();
-        contraindicationChoices.getItems().setAll(contraindicationItems);
-        Runnable refreshContraindicationLabel = () -> {
-            List<String> selectedNames = contraindicationItems.stream()
-                    .filter(CheckMenuItem::isSelected)
-                    .map(CheckMenuItem::getText)
-                    .toList();
-            contraindicationChoices.setText(selectedNames.isEmpty()
-                    ? "No contraindications selected"
-                    : String.join(", ", selectedNames));
-        };
-        contraindicationItems.forEach(item -> item.setOnAction(event -> refreshContraindicationLabel.run()));
-        contraindicationChoices.setMaxWidth(Double.MAX_VALUE);
+        ClinicalTagMenu requiredTags = ClinicalTagMenu.forFilter("Required tags");
+        ClinicalTagMenu excludedTags = ClinicalTagMenu.forFilter("Excluded tags");
+        requiredTags.disableSelectedIn(excludedTags);
+        excludedTags.disableSelectedIn(requiredTags);
         Label error = new Label();
         error.setWrapText(true);
 
         GridPane fields = new GridPane();
+        ColumnConstraints labels = new ColumnConstraints();
+        labels.setMinWidth(GridPane.USE_PREF_SIZE);
+        fields.getColumnConstraints().add(labels);
         fields.setHgap(12);
         fields.setVgap(8);
         fields.addRow(0, new Label("Name"), name);
         fields.addRow(1, new Label("Target profile"), profile);
         fields.addRow(2, new Label("Anatomical district"), district);
         fields.addRow(3, new Label("Maximum difficulty"), maximumDifficulty);
-        fields.addRow(4, new Label("Patient contraindications"), contraindicationChoices);
+        fields.addRow(4, new Label("Required tags"), requiredTags);
+        fields.addRow(5, new Label("Excluded tags"), excludedTags);
+        TextField exerciseCount = createExerciseCountField();
+        fields.addRow(6, new Label("Number of exercises"), exerciseCount);
         GridPane.setHgrow(name, Priority.ALWAYS);
         GridPane.setHgrow(profile, Priority.ALWAYS);
         GridPane.setHgrow(district, Priority.ALWAYS);
         GridPane.setHgrow(maximumDifficulty, Priority.ALWAYS);
-        GridPane.setHgrow(contraindicationChoices, Priority.ALWAYS);
-        Label contraindicationHelp = new Label(
-                "Exercises with no contraindications recorded remain eligible.");
-        contraindicationHelp.setWrapText(true);
+        Label tagHelp = new Label("Exercises must have all required tags and none of the excluded tags.");
+        tagHelp.setWrapText(true);
 
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(getScene().getWindow());
         dialog.setTitle("Generate Smart Protocol");
         dialog.getDialogPane().setPrefWidth(430);
         dialog.getDialogPane().setContent(new VBox(10,
-                new Label("Create a protocol using the selected patient constraints."),
-                fields, contraindicationHelp, error));
+                tagHelp, fields, new Label("If fewer exercises match, all matches are included."), error));
         ButtonType generate = new ButtonType("Generate", ButtonType.OK.getButtonData());
         dialog.getDialogPane().getButtonTypes().add(generate);
         dialog.getDialogPane().lookupButton(generate).addEventFilter(ActionEvent.ACTION, event -> {
-            java.util.Set<ExerciseContraindication> selectedContraindications = contraindicationItems.stream()
-                    .filter(CheckMenuItem::isSelected)
-                    .map(check -> (ExerciseContraindication) check.getUserData())
-                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if (exerciseCount.getText().isEmpty()) {
+                error.setText("Enter the number of exercises.");
+                exerciseCount.requestFocus();
+                event.consume();
+                return;
+            }
+            int requestedCount = Integer.parseInt(exerciseCount.getText());
             ClinicalProfileType selectedProfile = selectedMenuValue(profileItems);
             AnatomicalDistrict selectedDistrict = selectedMenuValue(districtItems);
             Integer selectedMaximumDifficulty = selectedMenuValue(difficultyItems);
             var result = controller.tryGenerateSmartProtocol(name.getText(), selectedProfile,
-                    selectedDistrict, selectedMaximumDifficulty, selectedContraindications);
+                    selectedDistrict, selectedMaximumDifficulty, requiredTags.selectedTags(),
+                    excludedTags.selectedTags(), requestedCount);
             if (!result.isSuccess()) {
                 error.setText(result.errorMessage());
                 event.consume();
@@ -199,11 +186,27 @@ public class ProtocolsPanel extends BorderPane {
             }
             table.getItems().add(result.protocol());
             table.getSelectionModel().select(result.protocol());
+            int actualCount = result.protocol().getExercises().size();
             message.setText("Generated: " + result.protocol().name() + " ("
-                    + result.protocol().getExercises().size() + " exercises)");
+                    + actualCount + (actualCount == 1 ? " exercise)" : " exercises)"));
             onProtocolsChanged.run();
         });
         dialog.showAndWait();
+    }
+
+    private static TextField createExerciseCountField() {
+        TextField count = new TextField();
+        count.setPromptText("e.g. 5");
+        count.setAccessibleText("Number of exercises");
+        count.setTextFormatter(new TextFormatter<>(change -> {
+            String text = change.getControlNewText();
+            if (text.isEmpty()) {
+                return change;
+            }
+            return text.matches("[1-9][0-9]{0,9}") && Long.parseLong(text) <= Integer.MAX_VALUE
+                    ? change : null;
+        }));
+        return count;
     }
 
     private static CheckMenuItem checkMenuItem(String label, Object value) {
@@ -334,34 +337,6 @@ public class ProtocolsPanel extends BorderPane {
         protocolExercises.setShowRoot(false);
         protocolExercises.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         protocolExercises.setCellFactory(tree -> new TreeCell<>() {
-            {
-                addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-                    if (event.getButton() == MouseButton.PRIMARY && !isEmpty()) {
-                        TreeItem<ProtocolComponent> treeItem = getTreeItem();
-                        if (treeItem.getValue() instanceof Organization.TherapyModule) {
-                            int row = getTreeView().getRow(treeItem);
-                            if (!getTreeView().getSelectionModel().isSelected(row)) {
-                                getTreeView().getSelectionModel().clearSelection();
-                                getTreeView().getSelectionModel().select(row);
-                            }
-                            treeItem.setExpanded(!treeItem.isExpanded());
-                        } else if (treeItem.getParent() == protocolRoot) {
-                            int row = getTreeView().getRow(treeItem);
-                            if (getTreeView().getSelectionModel().isSelected(row)) {
-                                getTreeView().getSelectionModel().clearSelection(row);
-                            } else {
-                                getTreeView().getSelectionModel().select(row);
-                            }
-                            getTreeView().getFocusModel().focus(row);
-                        } else {
-                            event.consume();
-                            return;
-                        }
-                        event.consume();
-                    }
-                });
-            }
-
             @Override
             protected void updateItem(ProtocolComponent component, boolean empty) {
                 super.updateItem(component, empty);
@@ -512,6 +487,38 @@ public class ProtocolsPanel extends BorderPane {
             status.setText("Ungrouped module: " + module.getName());
         });
 
+        Button removeFromModule = new Button("Remove from module");
+        removeFromModule.setOnAction(event -> {
+            List<TreeItem<ProtocolComponent>> selectedItems =
+                    List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
+            if (selectedItems.isEmpty()) {
+                status.setText("Select one or more exercises inside a module");
+                return;
+            }
+            TreeItem<ProtocolComponent> moduleItem = selectedItems.get(0).getParent();
+            if (moduleItem == null || !(moduleItem.getValue() instanceof Organization.TherapyModule module)
+                    || selectedItems.stream().anyMatch(item -> item.getParent() != moduleItem
+                            || !(item.getValue() instanceof RehabilitationExercise))) {
+                status.setText("Select exercises from the same module");
+                return;
+            }
+            List<Integer> selectedPositions = selectedItems.stream()
+                    .map(moduleItem.getChildren()::indexOf)
+                    .sorted()
+                    .toList();
+            if (!recordModuleChange(protocol, executor, () -> {
+                var result = controller.tryRemoveExercisesFromModule(protocol, module, selectedPositions);
+                if (!result.isSuccess()) {
+                    throw new IllegalArgumentException(result.errorMessage());
+                }
+            }, status)) {
+                return;
+            }
+            protocolExercises.getSelectionModel().clearSelection();
+            refreshProtocolTree(protocolRoot, protocol);
+            status.setText("Removed selected exercises from module: " + module.getName());
+        });
+
         Button moveModuleUp = new Button("↑");
         moveModuleUp.setAccessibleText("Move module up");
         moveModuleUp.setTooltip(new Tooltip("Move module up"));
@@ -525,15 +532,22 @@ public class ProtocolsPanel extends BorderPane {
 
         Button addToModule = new Button("Add to group");
         addToModule.setOnAction(event -> {
-            TreeItem<ProtocolComponent> selectedItem = protocolExercises.getSelectionModel().getSelectedItem();
-            if (selectedItem == null || !(selectedItem.getValue() instanceof Organization.TherapyModule module)) {
-                status.setText("Select a module to add exercises to");
+            List<TreeItem<ProtocolComponent>> selectedItems =
+                    List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
+            var destination = selectedDestinationModule(selectedItems, protocolRoot);
+            if (destination == null) {
+                status.setText("Select one module and at least one standalone exercise");
                 return;
             }
-            List<RehabilitationExercise> selectedExercises =
-                    List.copyOf(catalogExercises.getSelectionModel().getSelectedItems());
+            var module = (Organization.TherapyModule) destination.getValue();
+            var displayedRows = protocolRoot.getChildren();
+            List<Integer> selectedPositions = selectedItems.stream()
+                    .filter(item -> item != destination)
+                    .map(displayedRows::indexOf)
+                    .toList();
+            List<ProtocolComponent> displayedOrder = displayedRows.stream().map(TreeItem::getValue).toList();
             if (!recordModuleChange(protocol, executor, () -> {
-                var result = controller.tryAddExercisesToModule(protocol, module, selectedExercises);
+                var result = controller.tryMoveExercisesToModule(protocol, module, selectedPositions, displayedOrder);
                 if (!result.isSuccess()) {
                     throw new IllegalArgumentException(result.errorMessage());
                 }
@@ -541,6 +555,7 @@ public class ProtocolsPanel extends BorderPane {
                 return;
             }
             status.setText("Added exercises to " + module.getName());
+            protocolExercises.getSelectionModel().clearSelection();
             refreshProtocolTree(protocolRoot, protocol);
             protocolRoot.getChildren().stream()
                     .filter(item -> item.getValue() == module)
@@ -552,16 +567,11 @@ public class ProtocolsPanel extends BorderPane {
         group.setOnAction(event -> {
             List<TreeItem<ProtocolComponent>> selectedItems =
                     List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
-            List<ProtocolComponent> selected = selectedItems.stream().map(TreeItem::getValue).toList();
-            List<Integer> selectedIndices = selectedItems.stream()
-                    .map(protocolRoot.getChildren()::indexOf)
-                    .sorted()
-                    .toList();
-            if (selected.size() < 2) {
-                status.setText("Select at least two consecutive exercises");
+            if (selectedItems.size() < 2) {
+                status.setText("Select at least two exercises");
                 return;
             }
-            if (selected.stream().anyMatch(component -> !(component instanceof RehabilitationExercise))) {
+            if (selectedItems.stream().anyMatch(item -> !(item.getValue() instanceof RehabilitationExercise))) {
                 status.setText("Select individual exercises to create a module");
                 return;
             }
@@ -569,35 +579,51 @@ public class ProtocolsPanel extends BorderPane {
                 status.setText("Select exercises at the protocol level to create a module");
                 return;
             }
-            for (int index = 1; index < selectedIndices.size(); index++) {
-                if (selectedIndices.get(index) != selectedIndices.get(index - 1) + 1) {
-                    status.setText("Select consecutive exercises to preserve the protocol order");
-                    return;
-                }
-            }
-            List<RehabilitationExercise> selectedExercises = selected.stream()
-                    .map(RehabilitationExercise.class::cast)
+            var displayedRows = protocolRoot.getChildren();
+            List<Integer> selectedPositions = selectedItems.stream()
+                    .map(displayedRows::indexOf)
                     .toList();
-            TextInputDialog nameDialog = new TextInputDialog();
+            List<ProtocolComponent> displayedOrder = displayedRows.stream().map(TreeItem::getValue).toList();
+            TextField moduleNameField = new TextField();
+            moduleNameField.setPromptText("Module name");
+            Label moduleNameError = new Label();
+            moduleNameError.setWrapText(true);
+            Dialog<Void> nameDialog = new Dialog<>();
             nameDialog.initOwner(getScene().getWindow());
             nameDialog.setTitle("Create Therapy Module");
             nameDialog.setHeaderText("Group the selected exercises");
-            nameDialog.setContentText("Module name:");
-            nameDialog.showAndWait().ifPresent(moduleName -> {
+            nameDialog.getDialogPane().setPrefWidth(360);
+            GridPane moduleNameFields = new GridPane();
+            moduleNameFields.setHgap(10);
+            moduleNameFields.setVgap(8);
+            moduleNameFields.addRow(0, new Label("Module name:"), moduleNameField);
+            moduleNameFields.add(moduleNameError, 0, 1, 2, 1);
+            GridPane.setHgrow(moduleNameField, Priority.ALWAYS);
+            moduleNameError.setStyle("-fx-text-fill: #b42318;");
+            nameDialog.getDialogPane().setContent(moduleNameFields);
+            ButtonType createModule = new ButtonType("Create", ButtonType.OK.getButtonData());
+            nameDialog.getDialogPane().getButtonTypes().addAll(createModule, ButtonType.CANCEL);
+            nameDialog.getDialogPane().lookupButton(createModule).addEventFilter(ActionEvent.ACTION, actionEvent -> {
                 Organization.TherapyModule[] createdModule = new Organization.TherapyModule[1];
-                if (!recordModuleChange(protocol, executor, () -> {
-                    var result = controller.tryGroupExercisesInModule(protocol, moduleName, selectedExercises);
-                    if (!result.isSuccess()) {
-                        throw new IllegalArgumentException(result.errorMessage());
-                    }
-                    createdModule[0] = result.module();
-                }, status)) {
+                try {
+                    executor.execute(new moEditCommand(protocol, () -> {
+                        var result = controller.tryGroupExercisesInModule(
+                                protocol, moduleNameField.getText(), selectedPositions, displayedOrder);
+                        if (!result.isSuccess()) {
+                            throw new IllegalArgumentException(result.errorMessage());
+                        }
+                        createdModule[0] = result.module();
+                    }));
+                } catch (IllegalArgumentException | IllegalStateException exception) {
+                    moduleNameError.setText(exception.getMessage());
+                    actionEvent.consume();
                     return;
                 }
                 status.setText("Created module: " + createdModule[0].getName());
                 protocolExercises.getSelectionModel().clearSelection();
                 refreshProtocolTree(protocolRoot, protocol);
             });
+            nameDialog.showAndWait();
         });
 
         Button moveUp = new Button("↑");
@@ -609,17 +635,17 @@ public class ProtocolsPanel extends BorderPane {
         moveDown.setTooltip(new Tooltip("Move exercise down"));
         moveDown.setOnAction(event -> moveSelectedExercise(protocol, protocolExercises, 1, executor, status));
 
-        Button[] moduleActions = {moveModuleUp, moveModuleDown, duplicate, addToModule, deleteModule, ungroupModule};
+        Button[] moduleActions = {moveModuleUp, moveModuleDown, duplicate, deleteModule, ungroupModule};
         Button[] exerciseActions = {group, remove};
         Button[] moveActions = {moveUp, moveDown};
         for (Button button : new Button[] {group, remove, moveUp, moveDown,
-                duplicate, addToModule, deleteModule, ungroupModule, moveModuleUp, moveModuleDown}) {
+                duplicate, addToModule, deleteModule, ungroupModule, removeFromModule, moveModuleUp, moveModuleDown}) {
             button.getStyleClass().add("protocol-action-button");
             button.setVisible(false);
             button.setManaged(false);
         }
         HBox protocolActions = new HBox(8, group, remove, moveUp, moveDown,
-                moveModuleUp, moveModuleDown, duplicate, addToModule, deleteModule, ungroupModule);
+                moveModuleUp, moveModuleDown, duplicate, addToModule, deleteModule, ungroupModule, removeFromModule);
         protocolActions.setAlignment(Pos.CENTER_LEFT);
         protocolActions.getStyleClass().add("protocol-actions-bar");
         VBox protocolActionArea = new VBox(6, protocolActions);
@@ -632,10 +658,24 @@ public class ProtocolsPanel extends BorderPane {
                             List.copyOf(protocolExercises.getSelectionModel().getSelectedItems());
                     boolean moduleSelected = selected.size() == 1
                             && selected.get(0).getValue() instanceof Organization.TherapyModule;
+                    boolean nestedExercisesSelected = !selected.isEmpty()
+                            && selected.get(0).getParent() != null
+                            && selected.get(0).getParent().getValue() instanceof Organization.TherapyModule
+                            && selected.stream().allMatch(item -> item.getParent() == selected.get(0).getParent()
+                                    && item.getValue() instanceof RehabilitationExercise);
                     boolean standaloneSelected = !selected.isEmpty()
                             && selected.stream().allMatch(item -> item.getParent() == protocolRoot
                                     && item.getValue() instanceof RehabilitationExercise);
+                    boolean canAddToModule = selectedDestinationModule(selected, protocolRoot) != null;
+                    addToModule.setVisible(canAddToModule);
+                    addToModule.setManaged(canAddToModule);
+                    boolean singleExerciseInModule = selected.size() == 1
+                            && selected.get(0).getParent() != protocolRoot
+                            && selected.get(0).getParent() != null
+                            && selected.get(0).getParent().getValue() instanceof Organization.TherapyModule
+                            && selected.get(0).getValue() instanceof RehabilitationExercise;
                     setActionsVisible(moduleActions, moduleSelected);
+                    setActionsVisible(new Button[] {removeFromModule}, nestedExercisesSelected);
                     if (moduleSelected) {
                         int index = protocolRoot.getChildren().indexOf(selected.get(0));
                         boolean sessionLocked = controller.isCurrentSessionProtocol(protocol);
@@ -650,14 +690,29 @@ public class ProtocolsPanel extends BorderPane {
                     }
                     setActionsVisible(exerciseActions, standaloneSelected);
                     boolean singleExercise = standaloneSelected && selected.size() == 1;
-                    setActionsVisible(moveActions, singleExercise);
+                    setActionsVisible(moveActions, singleExercise || singleExerciseInModule);
                     if (singleExercise) {
                         int index = protocolRoot.getChildren().indexOf(selected.get(0));
                         moveUp.setDisable(index <= 0);
                         moveDown.setDisable(index < 0 || index >= protocolRoot.getChildren().size() - 1);
+                    } else if (singleExerciseInModule) {
+                        TreeItem<ProtocolComponent> selectedExercise = selected.get(0);
+                        var moduleItem = selectedExercise.getParent();
+                        var module = (Organization.TherapyModule) moduleItem.getValue();
+                        int index = exerciseIndexWithinModule(moduleItem, selectedExercise);
+                        boolean sessionLocked = controller.isCurrentSessionProtocol(protocol);
+                        moveUp.setDisable(sessionLocked || !canMoveModuleExercise(module, index, -1));
+                        moveDown.setDisable(sessionLocked || !canMoveModuleExercise(module, index, 1));
+                        String movementHelp = sessionLocked
+                                ? "Choose New Session before reordering exercises in this module"
+                                : "Move exercise within module";
+                        moveUp.setTooltip(new Tooltip(movementHelp + " up"));
+                        moveDown.setTooltip(new Tooltip(movementHelp + " down"));
                     }
-                    protocolActionArea.setVisible(moduleSelected || standaloneSelected);
-                    protocolActionArea.setManaged(moduleSelected || standaloneSelected);
+                    boolean showActions = moduleSelected || nestedExercisesSelected || standaloneSelected
+                            || singleExerciseInModule || canAddToModule;
+                    protocolActionArea.setVisible(showActions);
+                    protocolActionArea.setManaged(showActions);
                     if (standaloneSelected) {
                         group.setVisible(selected.size() >= 2);
                         group.setManaged(selected.size() >= 2);
@@ -725,6 +780,28 @@ public class ProtocolsPanel extends BorderPane {
         return section;
     }
 
+    private static TreeItem<ProtocolComponent> selectedDestinationModule(
+            List<TreeItem<ProtocolComponent>> selected, TreeItem<ProtocolComponent> protocolRoot) {
+        if (selected.size() < 2) {
+            return null;
+        }
+        TreeItem<ProtocolComponent> destination = null;
+        for (var item : selected) {
+            if (item.getParent() != protocolRoot) {
+                return null;
+            }
+            if (item.getValue() instanceof Organization.TherapyModule) {
+                if (destination != null) {
+                    return null;
+                }
+                destination = item;
+            } else if (!(item.getValue() instanceof RehabilitationExercise)) {
+                return null;
+            }
+        }
+        return destination;
+    }
+
     private static void setActionsVisible(Button[] actions, boolean visible) {
         for (Button action : actions) {
             action.setVisible(visible);
@@ -770,7 +847,7 @@ public class ProtocolsPanel extends BorderPane {
     private boolean recordModuleChange(TherapyProtocol protocol, prCommandExecutor executor,
                                        Runnable change, Label status) {
         try {
-            executor.execute(new prModuleOperationCommand(protocol, change));
+            executor.execute(new moEditCommand(protocol, change));
             return true;
         } catch (IllegalArgumentException | IllegalStateException exception) {
             status.setText(exception.getMessage());
@@ -793,6 +870,42 @@ public class ProtocolsPanel extends BorderPane {
         if (selection.getSelectedItems().size() != 1 || selected == null) {
             return;
         }
+        if (selected.getParent() != tree.getRoot()) {
+            if (!(selected.getValue() instanceof RehabilitationExercise)
+                    || !(selected.getParent().getValue() instanceof Organization.TherapyModule module)) {
+                return;
+            }
+            TreeItem<ProtocolComponent> moduleItem = selected.getParent();
+            int from = exerciseIndexWithinModule(moduleItem, selected);
+            int destination;
+            try {
+                destination = module.exerciseMoveDestinationIndex(from, direction);
+            } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
+                status.setText(exception.getMessage());
+                return;
+            }
+            String error = controller.tryMoveExerciseWithinModule(protocol, module, from, direction, executor);
+            if (error != null) {
+                status.setText(error);
+                return;
+            }
+            boolean expanded = moduleItem.isExpanded();
+            moduleItem.getChildren().setAll(module.getComponents().stream()
+                    .map(this::createProtocolTreeItem)
+                    .toList());
+            moduleItem.setExpanded(expanded);
+            TreeItem<ProtocolComponent> moved = exerciseTreeItemAt(moduleItem, destination);
+            selection.clearSelection();
+            if (moved != null) {
+                int row = tree.getRow(moved);
+                if (row >= 0) {
+                    selection.clearAndSelect(row);
+                    tree.scrollTo(row);
+                }
+            }
+            status.setText("Exercise reordered within module");
+            return;
+        }
         var siblings = tree.getRoot().getChildren();
         int from = siblings.indexOf(selected);
         int to = from + direction;
@@ -807,11 +920,52 @@ public class ProtocolsPanel extends BorderPane {
         }
         var reordered = new ArrayList<>(siblings);
         reordered.add(to, reordered.remove(from));
+        // Restore selection after reordering so the move buttons use the new position.
+        selection.clearSelection();
         siblings.setAll(reordered);
         int row = tree.getRow(selected);
         selection.clearAndSelect(row);
         tree.scrollTo(row);
         status.setText("Exercise reordered");
+    }
+
+    private boolean canMoveModuleExercise(Organization.TherapyModule module, int index, int direction) {
+        try {
+            module.exerciseMoveDestinationIndex(index, direction);
+            return true;
+        } catch (IllegalArgumentException | IndexOutOfBoundsException exception) {
+            return false;
+        }
+    }
+
+    private int exerciseIndexWithinModule(
+            TreeItem<ProtocolComponent> moduleItem, TreeItem<ProtocolComponent> selectedExercise) {
+        int index = 0;
+        for (TreeItem<ProtocolComponent> child : moduleItem.getChildren()) {
+            if (child == selectedExercise) {
+                return index;
+            }
+            index += child.getValue().getExercises().size();
+        }
+        return -1;
+    }
+
+    private TreeItem<ProtocolComponent> exerciseTreeItemAt(
+            TreeItem<ProtocolComponent> parent, int exerciseIndex) {
+        int offset = 0;
+        for (TreeItem<ProtocolComponent> child : parent.getChildren()) {
+            int childSize = child.getValue().getExercises().size();
+            if (exerciseIndex < offset + childSize) {
+                if (child.getValue() instanceof RehabilitationExercise) {
+                    return child;
+                }
+                if (child.getValue() instanceof Organization.TherapyModule nested) {
+                    return exerciseTreeItemAt(child, exerciseIndex - offset);
+                }
+            }
+            offset += childSize;
+        }
+        return null;
     }
 
     private void moveSelectedModule(TherapyProtocol protocol, TreeView<ProtocolComponent> tree, int direction,
@@ -837,6 +991,7 @@ public class ProtocolsPanel extends BorderPane {
             return;
         }
         TreeItem<ProtocolComponent> root = tree.getRoot();
+        selection.clearSelection();
         refreshProtocolTree(root, protocol);
         TreeItem<ProtocolComponent> movedModule = root.getChildren().stream()
                 .filter(item -> item.getValue() == module)

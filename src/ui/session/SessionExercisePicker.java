@@ -1,6 +1,5 @@
 package ui.session;
 
-import Exercise.ExerciseContraindication;
 import Exercise.RehabilitationExercise;
 import java.util.Locale;
 import javafx.beans.binding.Bindings;
@@ -131,11 +130,7 @@ final class SessionExercisePicker extends VBox {
             if (exercise == null) {
                 return "";
             }
-            var contraindications = exercise.getContraindications();
-            String tags = exercise.getClinicalTags().isEmpty() ? "None" : exercise.getClinicalTagsDisplayText();
-            return "Clinical tags: " + tags + (contraindications.isEmpty() ? ""
-                    : "\nContraindications: " + String.join(", ", contraindications.stream()
-                            .map(ExerciseContraindication::displayName).toList()));
+            return exercise.getClinicalTagsDescription();
         }, selection));
         search.tooltipProperty().bind(Bindings.createObjectBinding(
                 () -> selection.get() == null ? null : clinicalDetails, selection));

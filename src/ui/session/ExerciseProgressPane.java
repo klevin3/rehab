@@ -3,8 +3,10 @@ package ui.session;
 import Exercise.ExerciseIntensityLimits;
 import Exercise.RehabilitationExercise;
 import Organization.TherapyProtocol;
+import Organization.TherapyModule;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.function.Function;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
@@ -32,15 +34,20 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.skin.TableViewSkin;
+import javafx.scene.Node;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
+import javafx.scene.control.OverrunStyle;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import ui.ExerciseCatalogController;
 import ui.ExerciseCatalogTableModel;
 import ui.ClinicalTagsView;
@@ -48,10 +55,11 @@ import ui.session.RunningState.ExerciseProgress;
 import ui.session.SessionState.Action;
 
 public final class ExerciseProgressPane extends TitledPane {
-    private record ExerciseRow(RehabilitationExercise exercise) {}
+    private record ExerciseRow(RehabilitationExercise exercise, TherapyModule module, String moduleLabel) {}
 
-    private static final ExerciseRow ADD_ROW = new ExerciseRow(null);
+    private static final ExerciseRow ADD_ROW = new ExerciseRow(null, null, null);
     private static final PseudoClass ACTIVE_EXERCISE = PseudoClass.getPseudoClass("active-exercise");
+    private static final PseudoClass MODULE_SELECTED = PseudoClass.getPseudoClass("module-selected");
     private static final double ACTION_BUTTON_HEIGHT = 24;
     private static final String HEADER_STYLE = "-fx-background-color: -fx-inner-border, -fx-body-color; "
             + "-fx-background-insets: 0, 1; -fx-font-weight: bold;";
@@ -71,7 +79,9 @@ public final class ExerciseProgressPane extends TitledPane {
     private final ObservableList<RehabilitationExercise> catalogExercises = FXCollections.observableArrayList();
     private final ObjectProperty<RehabilitationExercise> selectedExercise = new SimpleObjectProperty<>();
     private final SimpleListProperty<RehabilitationExercise> exerciseListSource = new SimpleListProperty<>();
+    private final ObjectProperty<TherapyModule> selectedModule = new SimpleObjectProperty<>();
     private final TableView<ExerciseRow> exerciseTable;
+    private boolean selectingModuleRows;
 
     // Binds the exercise list and owns its progress and upcoming-exercise controls.
     ExerciseProgressPane(ObservableObjectValue<ObservableList<RehabilitationExercise>> exercises,
@@ -81,8 +91,7 @@ public final class ExerciseProgressPane extends TitledPane {
                          ObservableObjectValue<TherapyProtocol> additionProtocol) {
         exerciseTable = createExerciseTable();
         exerciseListSource.bind(exercises);
-        Runnable refreshTableRows = () -> refreshTableRows(
-                exerciseListSource.get(), additionProtocol.getValue() != null);
+        Runnable refreshTableRows = () -> refreshTableRows(exerciseListSource.get(), additionProtocol.getValue());
         exerciseListSource.addListener((ListChangeListener<RehabilitationExercise>) change -> refreshTableRows.run());
         additionProtocol.addListener((observable, old, current) -> {
             selectedExercise.set(null);
@@ -224,16 +233,29 @@ public final class ExerciseProgressPane extends TitledPane {
         var down = createMoveButton("↓", "Move exercise down", 1, controller, sessionState);
         var remove = new Button("Remove");
         remove.setStyle("-fx-padding: 2 6; -fx-font-size: 11px;");
-        remove.setAccessibleText("Remove upcoming exercise");
+        remove.setAccessibleText("Remove the selected exercise or module");
+        remove.setTooltip(new Tooltip("Remove the selected exercise, or the selected module"));
+        remove.disableProperty().bind(Bindings.createBooleanBinding(
+                () -> selectedModule.get() == null
+                        ? !controller.canRemoveUpcomingExercise(selectedIndex.get(), selectedRowExercise())
+                        : !controller.canRemoveUpcomingModule(selectedIndex.get(), selectedModule.get()),
+                selectedIndex, selection.selectedItemProperty(), selectedModule, activeRow,
+                exerciseListSource, sessionState));
         remove.visibleProperty().bind(Bindings.createBooleanBinding(
-                () -> controller.canRemoveUpcomingExercise(selectedIndex.get(), selectedRowExercise()),
-                selectedIndex, selection.selectedItemProperty(), activeRow, exerciseListSource, sessionState));
+                () -> selectedModule.get() == null
+                        ? controller.canRemoveUpcomingExercise(selectedIndex.get(), selectedRowExercise())
+                        : controller.canRemoveUpcomingModule(selectedIndex.get(), selectedModule.get()),
+                selectedIndex, selection.selectedItemProperty(), selectedModule, activeRow,
+                exerciseListSource, sessionState));
         remove.managedProperty().bind(remove.visibleProperty());
         remove.setOnAction(event -> {
-            var result = controller.removeUpcomingExercise(selectedIndex.get(), selectedRowExercise());
+            var result = selectedModule.get() == null
+                    ? controller.removeUpcomingExercise(selectedIndex.get(), selectedRowExercise())
+                    : controller.removeUpcomingModule(selectedIndex.get(), selectedModule.get());
             upcomingExerciseMessage.setText(result.message());
             if (result.successful()) {
                 selection.clearSelection();
+                selectedModule.set(null);
                 refreshAfterRemoval(progress.getValue());
             }
         });
@@ -286,21 +308,47 @@ public final class ExerciseProgressPane extends TitledPane {
         button.setAccessibleText(label);
         button.setTooltip(new Tooltip(label));
         button.disableProperty().bind(Bindings.createBooleanBinding(
-                () -> !controller.canMoveUpcomingExercise(selection.getSelectedIndex(), direction, selectedRowExercise()),
+                () -> {
+                    TherapyModule module = selectedRowModule();
+                    if (module != null && selectedModule.get() != module) {
+                        return !controller.canMoveUpcomingExerciseWithinModule(
+                                selection.getSelectedIndex(), direction, module, selectedRowExercise());
+                    }
+                    return !controller.canMoveUpcomingExercise(
+                            selection.getSelectedIndex(), direction, selectedRowExercise());
+                },
                 selection.selectedIndexProperty(), selection.selectedItemProperty(), activeRow, exerciseListSource,
-                sessionState));
-        button.setOnAction(event -> controller.moveUpcomingExercise(
-                selection.getSelectedIndex(), direction, selectedRowExercise()).ifPresent(index -> {
+                selectedModule, sessionState));
+        button.setOnAction(event -> {
+            TherapyModule module = selectedRowModule();
+            boolean wholeModuleSelected = module != null && selectedModule.get() == module;
+            OptionalInt destination = module != null && !wholeModuleSelected
+                    ? controller.moveUpcomingExerciseWithinModule(
+                            selection.getSelectedIndex(), direction, module, selectedRowExercise())
+                    : controller.moveUpcomingExercise(
+                            selection.getSelectedIndex(), direction, selectedRowExercise());
+            destination.ifPresent(index -> {
+                if (wholeModuleSelected) {
+                    selectModuleRows(module);
+                } else {
                     selection.clearAndSelect(index);
-                    exerciseTable.scrollTo(index);
-                    upcomingExerciseMessage.setText("Exercise reordered.");
-                }));
+                    selectedModule.set(null);
+                }
+                exerciseTable.scrollTo(selection.getSelectedIndex());
+                upcomingExerciseMessage.setText("Exercise reordered.");
+            });
+        });
         return button;
     }
 
     private RehabilitationExercise selectedRowExercise() {
         ExerciseRow row = exerciseTable.getSelectionModel().getSelectedItem();
         return row == null ? null : row.exercise();
+    }
+
+    private TherapyModule selectedRowModule() {
+        ExerciseRow row = exerciseTable.getSelectionModel().getSelectedItem();
+        return row == null ? null : row.module();
     }
 
     private Pane createStrategyLane(HBox progressCell, ObservableValue<ExerciseProgress> progress,
@@ -390,13 +438,30 @@ public final class ExerciseProgressPane extends TitledPane {
         return "%02d:%02d".formatted(seconds / 60, seconds % 60);
     }
 
-    private void refreshTableRows(List<RehabilitationExercise> exercises, boolean showAddRow) {
+    private void refreshTableRows(List<RehabilitationExercise> exercises, TherapyProtocol protocol) {
         var rows = new ArrayList<ExerciseRow>();
         if (exercises != null) {
-            for (var exercise : exercises) {
-                rows.add(new ExerciseRow(exercise));
+            var modulesByIndex = new ArrayList<TherapyModule>();
+            var labelsByIndex = new ArrayList<String>();
+            int moduleNumber = 0;
+            if (protocol != null) {
+                for (var component : protocol.getComponents()) {
+                    TherapyModule module = component instanceof TherapyModule therapyModule ? therapyModule : null;
+                    String moduleLabel = module == null ? null
+                            : "Module " + (++moduleNumber) + ": " + module.getName();
+                    for (int child = 0; child < component.getExercises().size(); child++) {
+                        modulesByIndex.add(module);
+                        labelsByIndex.add(moduleLabel);
+                    }
+                }
+            }
+            for (int index = 0; index < exercises.size(); index++) {
+                TherapyModule module = index < modulesByIndex.size() ? modulesByIndex.get(index) : null;
+                String moduleLabel = index < labelsByIndex.size() ? labelsByIndex.get(index) : null;
+                rows.add(new ExerciseRow(exercises.get(index), module, moduleLabel));
             }
         }
+        boolean showAddRow = protocol != null;
         if (showAddRow) {
             rows.add(ADD_ROW);
         }
@@ -414,6 +479,26 @@ public final class ExerciseProgressPane extends TitledPane {
     private TableView<ExerciseRow> createExerciseTable() {
         TableView<ExerciseRow> table = new TableView<>();
         table.setFocusTraversable(false);
+        table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        table.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() == MouseButton.PRIMARY) {
+                TherapyModule module = moduleBadgeFromTarget(event.getTarget());
+                if (module != null) {
+                    event.consume();
+                    if (selectedModule.get() == module) {
+                        exerciseTable.getSelectionModel().clearSelection();
+                        selectedModule.set(null);
+                    } else {
+                        selectModuleRows(module);
+                    }
+                }
+            }
+        });
+        table.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> {
+            if (moduleBadgeFromTarget(event.getTarget()) != null) {
+                event.consume();
+            }
+        });
         var position = new TableColumn<ExerciseRow, ExerciseRow>("#");
         position.setPrefWidth(28);
         position.setResizable(false);
@@ -450,10 +535,17 @@ public final class ExerciseProgressPane extends TitledPane {
         table.setRowFactory(view -> new TableRow<>() {
             private final BooleanBinding active = emptyProperty().not()
                     .and(indexProperty().isEqualTo(activeRow));
+            private final BooleanBinding partOfSelectedModule = Bindings.createBooleanBinding(
+                    () -> !isEmpty() && getItem() != null && getItem().module() != null
+                            && getItem().module() == selectedModule.get()
+                            && table.getSelectionModel().isSelected(getIndex()),
+                    itemProperty(), emptyProperty(), indexProperty(), selectedModule);
 
             {
                 active.addListener((observable, wasActive, isActive) ->
                         pseudoClassStateChanged(ACTIVE_EXERCISE, isActive));
+                partOfSelectedModule.addListener((observable, wasSelected, isSelected) ->
+                        pseudoClassStateChanged(MODULE_SELECTED, isSelected));
             }
         });
         table.setSkin(new TableViewSkin<>(table) {
@@ -480,11 +572,62 @@ public final class ExerciseProgressPane extends TitledPane {
         });
         activeRow.addListener(observable -> table.refresh());
         table.getSelectionModel().selectedIndexProperty().addListener(observable -> table.requestLayout());
+        table.getSelectionModel().selectedItemProperty().addListener((observable, old, selected) -> {
+            table.refresh();
+        });
+        table.getSelectionModel().getSelectedIndices().addListener(
+                (ListChangeListener<Integer>) change -> {
+                    if (!selectingModuleRows) {
+                        selectedModule.set(null);
+                    }
+                    table.refresh();
+                });
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPrefHeight(196);
         table.setPlaceholder(new Label("No exercises to run"));
         table.setAccessibleText("Exercises to run");
         return table;
+    }
+
+    private TherapyModule moduleBadgeFromTarget(Object target) {
+        if (!(target instanceof Node node)) {
+            return null;
+        }
+        while (node != null && node != exerciseTable) {
+            if (node.getStyleClass().contains("module-selection-badge")
+                    && node.getUserData() instanceof TherapyModule module) {
+                return module;
+            }
+            node = node.getParent();
+        }
+        return null;
+    }
+
+    private void selectModuleRows(TherapyModule module) {
+        if (module == null) {
+            return;
+        }
+        var selection = exerciseTable.getSelectionModel();
+        selectingModuleRows = true;
+        try {
+            selection.clearSelection();
+            int firstIndex = -1;
+            int lastIndex = -1;
+            for (int index = 0; index < exerciseTable.getItems().size(); index++) {
+                if (exerciseTable.getItems().get(index).module() == module) {
+                    if (firstIndex < 0) {
+                        firstIndex = index;
+                    }
+                    lastIndex = index;
+                }
+            }
+            if (firstIndex >= 0) {
+                selection.selectRange(firstIndex, lastIndex + 1);
+                selectedModule.set(module);
+            }
+        } finally {
+            selectingModuleRows = false;
+        }
     }
 
     // Positions controls beside a table row while the row is visible.
@@ -545,6 +688,8 @@ public final class ExerciseProgressPane extends TitledPane {
         column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
         column.setCellFactory(ignored -> new TableCell<>() {
             private final Text name = new Text();
+            private final Label moduleBadge = new Label();
+            private final HBox content = new HBox(6);
             private SessionExercisePicker picker;
 
             {
@@ -552,8 +697,21 @@ public final class ExerciseProgressPane extends TitledPane {
                 name.fillProperty().bind(textFillProperty());
                 name.wrappingWidthProperty().bind(Bindings.createDoubleBinding(() -> {
                     var insets = getInsets();
-                    return Math.max(0, column.getWidth() - insets.getLeft() - insets.getRight());
-                }, column.widthProperty(), insetsProperty()));
+                    return Math.max(0, column.getWidth() - insets.getLeft() - insets.getRight()
+                            - (moduleBadge.isVisible() ? moduleBadge.getWidth() + content.getSpacing() : 0));
+                }, column.widthProperty(), insetsProperty(), moduleBadge.widthProperty(),
+                        moduleBadge.visibleProperty(), content.spacingProperty()));
+                moduleBadge.setVisible(false);
+                moduleBadge.setManaged(false);
+                moduleBadge.setMinWidth(USE_PREF_SIZE);
+                moduleBadge.setPrefWidth(USE_COMPUTED_SIZE);
+                moduleBadge.setMaxWidth(180);
+                moduleBadge.setTextOverrun(OverrunStyle.CLIP);
+                moduleBadge.setStyle("-fx-background-color: #D5E9E7; -fx-text-fill: #134E4A; "
+                        + "-fx-background-radius: 8; -fx-padding: 2 6; -fx-font-size: 10px; -fx-font-weight: bold;");
+                content.setAlignment(Pos.CENTER_LEFT);
+                content.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(name, Priority.ALWAYS);
             }
 
             @Override
@@ -568,7 +726,26 @@ public final class ExerciseProgressPane extends TitledPane {
                     setGraphic(picker);
                 } else {
                     name.setText(row.exercise().name());
-                    setGraphic(name);
+                    if (row.moduleLabel() == null) {
+                        moduleBadge.setVisible(false);
+                        moduleBadge.setManaged(false);
+                        moduleBadge.setTooltip(null);
+                        content.getChildren().setAll(name);
+                    } else {
+                        moduleBadge.setText(row.module().getName());
+                        moduleBadge.setTooltip(new Tooltip("Click to select all exercises in " + row.moduleLabel()));
+                        if (!moduleBadge.getStyleClass().contains("module-selection-badge")) {
+                            moduleBadge.getStyleClass().add("module-selection-badge");
+                        }
+                        moduleBadge.setUserData(row.module());
+                        moduleBadge.setStyle("-fx-background-color: #D5E9E7; -fx-text-fill: #134E4A; "
+                                + "-fx-background-radius: 8; -fx-padding: 2 6; -fx-font-size: 10px; "
+                                + "-fx-font-weight: bold; -fx-cursor: hand;");
+                        moduleBadge.setVisible(true);
+                        moduleBadge.setManaged(true);
+                        content.getChildren().setAll(moduleBadge, name);
+                    }
+                    setGraphic(content);
                 }
             }
         });

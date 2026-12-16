@@ -1,18 +1,19 @@
 package Funcions.prCommands;
 
 import Exercise.RehabilitationExercise;
+import Organization.TherapyModule;
 import Organization.TherapyProtocol;
 import Protocol.ProtocolComponent;
 import java.util.List;
 import java.util.Objects;
 
-/** Moves a standalone exercise occurrence in a protocol. */
+/** Moves a standalone exercise occurrence or a complete module in a protocol. */
 public final class prMoveCommand implements prCommandInterface {
     private final TherapyProtocol protocol;
     private final int fromIndex;
     private final int toIndex;
     private final int componentCount;
-    private final RehabilitationExercise exercise;
+    private final ProtocolComponent component;
 
     public prMoveCommand(TherapyProtocol protocol, int fromIndex, int toIndex) {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
@@ -24,10 +25,11 @@ public final class prMoveCommand implements prCommandInterface {
                 || fromIndex == toIndex) {
             throw new IllegalArgumentException("Choose a different position for the exercise.");
         }
-        if (!(components.get(fromIndex) instanceof RehabilitationExercise selected)) {
-            throw new IllegalArgumentException("Select a standalone exercise to move.");
+        if (!(components.get(fromIndex) instanceof RehabilitationExercise)
+                && !(components.get(fromIndex) instanceof TherapyModule)) {
+            throw new IllegalArgumentException("Select an exercise or module to move.");
         }
-        exercise = selected;
+        component = components.get(fromIndex);
     }
 
     @Override
@@ -72,10 +74,14 @@ public final class prMoveCommand implements prCommandInterface {
         if (!matches(protocol.getComponents(), from)) {
             throw new IllegalArgumentException("The protocol order changed. Reopen the editor and try again.");
         }
-        protocol.moveStandaloneExercise(from, to);
+        if (component instanceof TherapyModule module) {
+            protocol.moveModule(module, to);
+        } else {
+            protocol.moveStandaloneExercise(from, to);
+        }
     }
 
     private boolean matches(List<ProtocolComponent> components, int currentIndex) {
-        return components.size() == componentCount && components.get(currentIndex) == exercise;
+        return components.size() == componentCount && components.get(currentIndex) == component;
     }
 }

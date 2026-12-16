@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -235,51 +236,128 @@ public class TherapyProtocol {
         refreshExerciseView();
     }
 
-    /** Groups selected top-level exercise leaves into one module at the first selected position. */
+    /** Moves an exercise within a selected module and returns its new flattened protocol position. */
+    public int moveExerciseWithinModule(TherapyModule module, int moduleExerciseIndex, int direction) {
+        int moduleStart = indexOfModule(module);
+        if (moduleStart < 0) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+        int destination = module.exerciseMoveDestinationIndex(moduleExerciseIndex, direction);
+        int movedTo = module.moveExerciseAt(moduleExerciseIndex, direction);
+        refreshExerciseView();
+        if (movedTo != destination) {
+            throw new IllegalStateException("The exercise position changed while it was being moved.");
+        }
+        return moduleStart + movedTo;
+    }
+
+    /** Returns the flattened protocol index where this module starts, or -1 if it is absent. */
+    public int indexOfModule(TherapyModule module) {
+        if (module == null) {
+            return -1;
+        }
+        int offset = 0;
+        for (ProtocolComponent component : components) {
+            if (component == module) {
+                return offset;
+            }
+            if (component instanceof TherapyModule nested) {
+                int nestedStart = findModuleStart(nested, module, offset);
+                if (nestedStart >= 0) {
+                    return nestedStart;
+                }
+            }
+            offset += component.getExercises().size();
+        }
+        return -1;
+    }
+
+    private int findModuleStart(TherapyModule parent, TherapyModule target, int baseIndex) {
+        int offset = baseIndex;
+        for (ProtocolComponent component : parent.getComponents()) {
+            if (component == target) {
+                return offset;
+            }
+            if (component instanceof TherapyModule nested) {
+                int nestedStart = findModuleStart(nested, target, offset);
+                if (nestedStart >= 0) {
+                    return nestedStart;
+                }
+            }
+            offset += component.getExercises().size();
+        }
+        return -1;
+    }
+
+    /** Groups the earliest top-level occurrences matching the selected exercises. */
     public TherapyModule groupExercises(String moduleName, Collection<RehabilitationExercise> selectedExercises) {
         Objects.requireNonNull(selectedExercises, "selectedExercises");
-        Set<RehabilitationExercise> selected = Collections.newSetFromMap(new IdentityHashMap<>());
+        IdentityHashMap<RehabilitationExercise, Integer> remainingSelections = new IdentityHashMap<>();
         for (RehabilitationExercise exercise : selectedExercises) {
             RehabilitationExercise validExercise = Objects.requireNonNull(exercise, "selected exercise");
-            if (!selected.add(validExercise)) {
-                throw new IllegalArgumentException("An exercise cannot be selected more than once");
-            }
+            remainingSelections.merge(validExercise, 1, Integer::sum);
         }
-        List<RehabilitationExercise> orderedSelection = new ArrayList<>();
         List<Integer> selectedPositions = new ArrayList<>();
         for (int position = 0; position < components.size(); position++) {
             ProtocolComponent component = components.get(position);
-            if (component instanceof RehabilitationExercise exercise && selected.contains(exercise)) {
-                orderedSelection.add(exercise);
+            if (component instanceof RehabilitationExercise exercise
+                    && remainingSelections.getOrDefault(exercise, 0) > 0) {
                 selectedPositions.add(position);
+                int remaining = remainingSelections.get(exercise) - 1;
+                if (remaining == 0) {
+                    remainingSelections.remove(exercise);
+                } else {
+                    remainingSelections.put(exercise, remaining);
+                }
             }
         }
-        if (orderedSelection.size() != selected.size()) {
+        if (!remainingSelections.isEmpty()) {
             throw new IllegalArgumentException("Every selected exercise must be a top-level item in this protocol");
         }
-        for (int index = 1; index < selectedPositions.size(); index++) {
-            if (selectedPositions.get(index) != selectedPositions.get(index - 1) + 1) {
-                throw new IllegalArgumentException(
-                        "Select consecutive exercises to preserve the protocol order");
-            }
-        }
+        return groupExercisesAtPositions(moduleName, selectedPositions);
+    }
+
+    /** Groups the selected top-level rows in protocol order at the first selected position. */
+    public TherapyModule groupExercisesAtPositions(String moduleName, Collection<Integer> selectedPositions) {
+        var positions = topLevelExercisePositions(selectedPositions);
+        List<RehabilitationExercise> orderedSelection = positions.stream()
+                .map(position -> (RehabilitationExercise) components.get(position))
+                .toList();
         TherapyModule module = TherapyModule.createFromSelection(moduleName, orderedSelection, exercises);
+        if (containsModuleName(module.getName(), null)) {
+            throw new IllegalArgumentException(
+                    "A module named \"" + module.getName() + "\" already exists in this protocol");
+        }
 
         List<ProtocolComponent> regrouped = new ArrayList<>();
-        boolean moduleInserted = false;
-        for (ProtocolComponent component : components) {
-            if (component instanceof RehabilitationExercise exercise && selected.contains(exercise)) {
-                if (!moduleInserted) {
-                    regrouped.add(module);
-                    moduleInserted = true;
-                }
-            } else {
+        int firstSelectedPosition = positions.first();
+        for (int position = 0; position < components.size(); position++) {
+            ProtocolComponent component = components.get(position);
+            if (position == firstSelectedPosition) {
+                regrouped.add(module);
+            }
+            if (!positions.contains(position)) {
                 regrouped.add(component);
             }
         }
         components.setAll(regrouped);
         refreshExerciseView();
         return module;
+    }
+
+    private TreeSet<Integer> topLevelExercisePositions(Collection<Integer> selectedPositions) {
+        var positions = new TreeSet<>(selectedPositions);
+        if (positions.size() != selectedPositions.size()) {
+            throw new IllegalArgumentException("Select each exercise row only once");
+        }
+        for (int position : positions) {
+            if (position < 0 || position >= components.size()
+                    || !(components.get(position) instanceof RehabilitationExercise)) {
+                throw new IllegalArgumentException(
+                        "Every selected exercise must be a top-level item in this protocol");
+            }
+        }
+        return positions;
     }
 
     /** Duplicates a top-level module and inserts the independent copy immediately after it. */
@@ -348,10 +426,62 @@ public class TherapyProtocol {
         refreshExerciseView();
     }
 
+    /** Moves selected direct exercise children out of a module to the protocol level. */
+    public void removeExercisesFromModule(TherapyModule module, List<Integer> selectedPositions) {
+        if (module == null || components.stream().noneMatch(component -> component == module)) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+        Objects.requireNonNull(selectedPositions, "Selected module exercises are required");
+        if (selectedPositions.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one exercise to remove from the module");
+        }
+
+        List<Integer> positions = selectedPositions.stream()
+                .map(position -> Objects.requireNonNull(position, "Exercise position is required"))
+                .distinct()
+                .sorted()
+                .toList();
+        if (positions.size() != selectedPositions.size()) {
+            throw new IllegalArgumentException("An exercise was selected more than once");
+        }
+        List<ProtocolComponent> moduleChildren = module.getComponents();
+        for (int position : positions) {
+            if (position < 0 || position >= moduleChildren.size()
+                    || !(moduleChildren.get(position) instanceof RehabilitationExercise)) {
+                throw new IllegalArgumentException("A selected exercise is no longer in the module");
+            }
+        }
+
+        List<RehabilitationExercise> extracted = positions.stream()
+                .map(position -> (RehabilitationExercise) moduleChildren.get(position))
+                .toList();
+        for (int index = positions.size() - 1; index >= 0; index--) {
+            module.removeComponentAt(positions.get(index));
+        }
+
+        int moduleIndex = 0;
+        while (components.get(moduleIndex) != module) {
+            moduleIndex++;
+        }
+        List<ProtocolComponent> updated = new ArrayList<>(components);
+        int insertionIndex = moduleIndex + 1;
+        if (module.getExercises().size() < 2) {
+            // A protocol module is valid only while it contains at least two exercises.
+            // If extraction would leave a singleton, eject that last exercise too.
+            extracted = new ArrayList<>(extracted);
+            extracted.addAll(module.getExercises());
+            updated.remove(moduleIndex);
+            insertionIndex = moduleIndex;
+        }
+        updated.addAll(insertionIndex, extracted);
+        components.setAll(updated);
+        refreshExerciseView();
+    }
+
     private boolean containsModuleName(String candidate, TherapyModule ignored) {
         return components.stream().filter(TherapyModule.class::isInstance)
                 .map(TherapyModule.class::cast)
-                .anyMatch(existing -> existing != ignored && existing.getName().equalsIgnoreCase(candidate));
+                .anyMatch(existing -> existing != ignored && existing.getName().equals(candidate));
     }
 
     private boolean isCopyOf(TherapyModule candidate, String originalName) {
@@ -375,8 +505,36 @@ public class TherapyProtocol {
         refreshExerciseView();
     }
 
+    /** Appends existing top-level exercise occurrences to the module in protocol order. */
+    public void moveExercisesToModule(TherapyModule module, List<Integer> selectedPositions) {
+        if (module == null || components.stream().noneMatch(component -> component == module)) {
+            throw new IllegalArgumentException("The selected module is no longer in this protocol");
+        }
+        var positions = topLevelExercisePositions(selectedPositions);
+        if (positions.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one exercise to add");
+        }
+
+        var remaining = new ArrayList<>(components);
+        for (int position : positions.descendingSet()) {
+            remaining.remove(position);
+        }
+        for (int position : positions) {
+            module.addComponent(components.get(position));
+        }
+        components.setAll(remaining);
+        refreshExerciseView();
+    }
+
     /** Deletes a top-level module and all nested exercise occurrences from this protocol. */
     public void deleteModule(TherapyModule module) {
+        removeModuleForUndo(module);
+    }
+
+    public record ModuleRemoval(TherapyModule module, int exerciseIndex, Runnable restore) {}
+
+    /** Removes a top-level module and captures its exact position and exercise counts for undo. */
+    public ModuleRemoval removeModuleForUndo(TherapyModule module) {
         if (module == null) {
             throw new IllegalArgumentException("Select a module to delete");
         }
@@ -390,10 +548,20 @@ public class TherapyProtocol {
         if (index < 0) {
             throw new IllegalArgumentException("The selected module is no longer in this protocol");
         }
+        int exerciseIndex = 0;
+        for (int position = 0; position < index; position++) {
+            exerciseIndex += components.get(position).getExercises().size();
+        }
         List<RehabilitationExercise> removedExercises = module.getExercises();
+        int originalIndex = index;
         components.remove(index);
         removedExercises.forEach(RehabilitationExercise::removePrescriptionRecord);
         refreshExerciseView();
+        return new ModuleRemoval(module, exerciseIndex, () -> {
+            components.add(originalIndex, module);
+            removedExercises.forEach(RehabilitationExercise::recordPrescription);
+            refreshExerciseView();
+        });
     }
 
     // E1-12: remove the exercise at this position; the same exercise may appear several times,

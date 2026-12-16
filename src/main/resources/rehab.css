@@ -333,6 +333,23 @@
     -fx-text-fill: #134E4A;
 }
 
+.table-row-cell:module-selected {
+    -fx-background-color: #D5E9E7;
+}
+
+.table-row-cell:module-selected .table-cell {
+    -fx-border-color: transparent transparent #B7D3D0 transparent;
+}
+
+.table-row-cell:module-selected:selected {
+    -fx-background-color: #99D5CF;
+}
+
+.table-row-cell:module-selected:active-exercise {
+    -fx-background-color: #0F766E, #D5E9E7;
+    -fx-background-insets: 0, 0 0 0 3;
+}
+
 /* titled boxes (session monitor, mode, telemetry) */
 .titled-pane > .title {
     -fx-background-color: #D5E9E7;
