@@ -651,7 +651,15 @@ public final class ExerciseProgressPane extends TitledPane {
                 double height = controls.getHeight();
                 double y = bounds.getMinY() + (bounds.getHeight() - height) / 2;
                 double bodyTop = actionHeader.getLayoutY() + actionHeader.getHeight();
-                return y >= bodyTop && y + height <= lane.getHeight() ? y : -1;
+                if (y >= bodyTop && y + height <= lane.getHeight()) {
+                    return y;
+                }
+                // A preview can expand the last row past the bottom of the table.
+                if (row.getItem() == ADD_ROW && bounds.getMinY() >= bodyTop
+                        && bounds.getMinY() + height <= lane.getHeight()) {
+                    return lane.getHeight() - height;
+                }
+                return -1.0;
             }, rowIndex, row.indexProperty(), row.sceneProperty(), row.visibleProperty(), row.localToSceneTransformProperty(),
                     row.layoutBoundsProperty(), lane.sceneProperty(), lane.localToSceneTransformProperty(),
                     lane.heightProperty(), controls.heightProperty(), actionHeader.layoutYProperty(),

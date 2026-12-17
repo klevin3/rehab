@@ -17,10 +17,14 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.VBox;
 import javafx.stage.Popup;
+import javafx.stage.PopupWindow.AnchorLocation;
+import javafx.stage.Screen;
 import ui.ExerciseCatalogController;
 
 /** Search field and catalog suggestions for the last row of the exercise table. */
 final class SessionExercisePicker extends VBox {
+    private static final double SUGGESTION_HEIGHT = 145;
+    private static final double FIELD_GAP = 3;
     private final TextField search = new TextField();
     private final ListView<RehabilitationExercise> choices = new ListView<>();
     private final Popup suggestions = new Popup();
@@ -57,7 +61,8 @@ final class SessionExercisePicker extends VBox {
 
         choices.setItems(matches);
         choices.setAccessibleText("Matching exercises");
-        choices.setPrefSize(260, 145);
+        choices.setPrefWidth(260);
+        choices.setMinHeight(0);
         choices.setPlaceholder(new Label("No matching exercises"));
         choices.setCellFactory(list -> {
             var cell = new ListCell<RehabilitationExercise>() {
@@ -139,8 +144,23 @@ final class SessionExercisePicker extends VBox {
 
     private void showSuggestions() {
         Bounds bounds = search.localToScreen(search.getBoundsInLocal());
-        if (!suggestions.isShowing() && bounds != null) {
-            suggestions.show(search, bounds.getMinX(), bounds.getMaxY());
+        if (bounds == null) {
+            return;
+        }
+        var screens = Screen.getScreensForRectangle(bounds.getMinX(), bounds.getMinY(),
+                bounds.getWidth(), bounds.getHeight());
+        var area = (screens.isEmpty() ? Screen.getPrimary() : screens.get(0)).getVisualBounds();
+        double below = area.getMaxY() - bounds.getMaxY() - FIELD_GAP;
+        double above = bounds.getMinY() - area.getMinY() - FIELD_GAP;
+        boolean openAbove = below < SUGGESTION_HEIGHT && above > below;
+        choices.setPrefHeight(Math.min(SUGGESTION_HEIGHT, Math.max(0, openAbove ? above : below)));
+        suggestions.setAnchorLocation(openAbove ? AnchorLocation.WINDOW_BOTTOM_LEFT : AnchorLocation.WINDOW_TOP_LEFT);
+        double y = openAbove ? bounds.getMinY() - FIELD_GAP : bounds.getMaxY() + FIELD_GAP;
+        if (suggestions.isShowing()) {
+            suggestions.setAnchorX(bounds.getMinX());
+            suggestions.setAnchorY(y);
+        } else {
+            suggestions.show(search, bounds.getMinX(), y);
         }
     }
 
